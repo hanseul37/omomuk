@@ -1,0 +1,72 @@
+# 점심 협상 에이전트 (lunch-agents)
+
+## 한 줄 요약
+팀원마다 개인 AI 에이전트가 있고, 에이전트들이 서로 협상해서 점심 식당을 정한다.
+식당별 "예상 만족도"는 우리가 직접 학습하는 ML 모델이 계산하고, 이 모델은 MLOps 파이프라인으로 계속 재학습된다.
+
+## 상세 문서 (작업 전 관련 문서를 먼저 읽을 것)
+- docs/architecture.md : 구성요소, 데이터 흐름, 두 종류의 모델
+- docs/negotiation_protocol.md : 협상 라운드, 메시지 형식, 거부권, 양보 포인트
+- docs/data_schema.md : 테이블 설계
+- docs/roadmap.md : 0~8단계 로드맵과 단계별 완료 기준
+- docs/scenarios.md : 사용자 시나리오, 시나리오 테스트 목록
+
+## 현재 단계
+**1단계 진행 중** (0단계 완료. 단계가 끝나면 이 줄을 갱신할 것)
+
+## 핵심 설계 원칙 (반드시 지킬 것)
+1. 매 단계가 끝날 때 처음부터 끝까지 돌아가는 시스템이 있어야 한다.
+2. 계산은 코드가, 협상은 LLM이 한다. 거리·예산·영업 여부 필터와 점수 계산은 코드로 결정론적으로 처리한다.
+3. 예측 함수 인터페이스는 고정한다: `predict(user_ids, restaurant_ids, context) -> dict[(user_id, restaurant_id), float]`
+   - 1단계는 규칙 기반 구현, 4단계부터 ML 모델로 교체. 협상 코드는 인터페이스만 의존한다.
+4. 모든 예측은 predictions 테이블에 model_version과 함께 기록한다 (재학습·평가에 필수).
+5. 모든 데이터에 source(real | sim)를 남긴다.
+6. 에이전트 메시지는 정해진 JSON 스키마로만 주고받는다. 모델이 지원하면 JSON 모드/function calling을 쓰고,
+   아니면 응답을 파싱·검증(pydantic)한다. 형식이 깨지면 최대 2회 재시도.
+7. LLM 호출은 `llm/` 모듈 한 곳에서만 한다. OpenAI 호환 클라이언트 하나로 만들고,
+   `LLM_PROVIDER`(mock | nvidia | ollama) 설정만으로 교체 가능해야 한다. 협상 코드는 provider를 몰라야 한다.
+   - nvidia: NVIDIA Build 무료 엔드포인트 (실사용·데모용). 분당 요청 제한(약 40 RPM)이 있으므로
+     클라이언트에 요청 속도 제한과 429/5xx 응답 시 지수 백오프 재시도를 반드시 넣는다.
+   - ollama: 로컬 모델 (대량 시뮬레이션·CI용, 선택)
+   - mock: 고정 응답 (단위 테스트·기능 개발용, 기본값)
+8. 프롬프트는 코드에 하드코딩하지 않고 `prompts/` 폴더의 파일로 관리한다 (버전 관리 대상).
+
+## 기술 스택 (단계별로 단순 → 고도화)
+- 언어/환경: Python 3.11+ (로컬은 3.13: 3.11/3.12는 경로의 한글 때문에 editable 설치 .pth를 못 읽음), uv
+- LLM: NVIDIA Build 무료 엔드포인트 (OpenAI 호환 API, `openai` 파이썬 SDK 사용)
+  - base_url: https://integrate.api.nvidia.com/v1, 키는 build.nvidia.com에서 발급 (nvapi- 로 시작)
+  - 개인 에이전트 `AGENT_MODEL`, 중재자 `MEDIATOR_MODEL` 환경 변수로 지정 (모델 ID는 build.nvidia.com/models에서 확인)
+  - 무료 등급은 프로토타이핑 용도이며 제한·정책이 바뀔 수 있음. 호출 수를 아끼는 설계를 우선한다
+  - 대량 시뮬레이션은 LLM 대신 규칙 기반 협상으로 돌리는 것을 기본으로 한다 (3단계)
+- 저장소: SQLite (1~3단계) → Postgres (5단계~)
+- 화면: Streamlit (2단계~)
+- ML: LightGBM (4단계~), MLflow 실험·레지스트리 (4단계~)
+- 예측 서비스: 함수 (1~4단계) → FastAPI 별도 서버 (5단계~)
+- 파이프라인: Airflow (6단계~), Evidently 드리프트 감지 (7단계~)
+- CI: GitLab CI (.gitlab-ci.yml)
+
+## 폴더 구조 (목표)
+```
+lunch-agents/
+  CLAUDE.md
+  docs/
+  data/                  # personas.json, restaurants.json (샘플 데이터)
+  prompts/               # agent.md, mediator.md
+  src/lunch/
+    negotiation/         # engine.py, agents.py, mediator.py, protocol.py
+    predictor/           # interface.py, rule_based.py
+    llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py
+    storage/             # db.py, schema.sql
+    app/                 # streamlit_app.py (2단계)
+  tests/
+    scenarios/           # 시나리오 회귀 테스트
+  .env.example
+```
+
+## 작업 규칙
+- 새 단계나 큰 기능은 먼저 계획을 제시하고 승인을 받은 뒤 구현한다.
+- 기능 하나가 동작하면 커밋한다. 커밋 메시지는 한국어로 간결하게.
+- API 키 등 비밀값은 .env에만 둔다. .env는 절대 커밋하지 않는다 (.env.example만 커밋).
+- 테스트는 기본적으로 mock LLM으로 돌린다. 실제 API를 쓰는 테스트는 별도 표시(marker)로 분리한다.
+- 실제 LLM 호출 횟수·토큰·지연 시간을 messages 테이블에 기록해서 무료 한도 사용량을 파악할 수 있게 한다.
+- 코드는 최소한으로 작성하되, LLM 응답 형식 오류·API 실패에 대한 에러 처리는 반드시 넣는다.

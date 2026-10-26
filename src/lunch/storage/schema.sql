@@ -1,0 +1,96 @@
+-- docs/data_schema.md 기준. json 컬럼은 TEXT로 저장한다.
+
+CREATE TABLE IF NOT EXISTS users (
+    id                TEXT PRIMARY KEY,
+    name              TEXT NOT NULL,
+    negotiation_style TEXT NOT NULL CHECK (negotiation_style IN ('peacemaker', 'negotiator', 'stubborn')),
+    created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS profiles (
+    user_id          TEXT PRIMARY KEY REFERENCES users(id),
+    hard_constraints TEXT NOT NULL DEFAULT '{}',
+    preferences      TEXT NOT NULL DEFAULT '{}',
+    private          TEXT NOT NULL DEFAULT '{}',
+    budget           INTEGER NOT NULL,
+    max_walk_min     INTEGER NOT NULL,
+    updated_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS restaurants (
+    id        TEXT PRIMARY KEY,
+    name      TEXT NOT NULL,
+    category  TEXT NOT NULL,
+    price     INTEGER NOT NULL,
+    walk_min  INTEGER NOT NULL,
+    tags      TEXT NOT NULL DEFAULT '[]',
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS negotiations (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at           TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    participants         TEXT NOT NULL,
+    context              TEXT NOT NULL DEFAULT '{}',
+    prompt_version       TEXT,
+    predictor_version    TEXT,
+    llm_models           TEXT,
+    status               TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'agreed', 'decided', 'failed')),
+    result_restaurant_id TEXT REFERENCES restaurants(id),
+    rounds               INTEGER NOT NULL DEFAULT 0,
+    total_tokens         INTEGER NOT NULL DEFAULT 0,
+    cost_usd             REAL NOT NULL DEFAULT 0,
+    source               TEXT NOT NULL CHECK (source IN ('real', 'sim'))
+);
+
+CREATE TABLE IF NOT EXISTS daily_notes (
+    negotiation_id INTEGER NOT NULL REFERENCES negotiations(id),
+    user_id        TEXT NOT NULL REFERENCES users(id),
+    note           TEXT NOT NULL,
+    PRIMARY KEY (negotiation_id, user_id)
+);
+
+-- agent는 user_id 또는 'mediator'라서 FK를 걸지 않는다.
+CREATE TABLE IF NOT EXISTS messages (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    negotiation_id       INTEGER NOT NULL REFERENCES negotiations(id),
+    round                INTEGER NOT NULL,
+    agent                TEXT NOT NULL,
+    action               TEXT NOT NULL CHECK (action IN ('propose', 'support', 'object', 'counter_propose', 'concede', 'veto', 'decide')),
+    target_restaurant_id TEXT REFERENCES restaurants(id),
+    score                REAL,
+    reason               TEXT,
+    concession           TEXT,
+    raw                  TEXT,
+    tokens_in            INTEGER,
+    tokens_out           INTEGER,
+    latency_ms           INTEGER,
+    created_at           TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS predictions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    negotiation_id  INTEGER REFERENCES negotiations(id),
+    user_id         TEXT NOT NULL REFERENCES users(id),
+    restaurant_id   TEXT NOT NULL REFERENCES restaurants(id),
+    predicted_score REAL NOT NULL,
+    model_version   TEXT NOT NULL,
+    created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS feedback (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    negotiation_id INTEGER NOT NULL REFERENCES negotiations(id),
+    user_id        TEXT NOT NULL REFERENCES users(id),
+    satisfaction   INTEGER NOT NULL CHECK (satisfaction BETWEEN 1 AND 5),
+    source         TEXT NOT NULL CHECK (source IN ('real', 'sim')),
+    created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 부분 수용 시 +0.5가 있어서 REAL.
+CREATE TABLE IF NOT EXISTS concessions (
+    user_id        TEXT NOT NULL REFERENCES users(id),
+    negotiation_id INTEGER NOT NULL REFERENCES negotiations(id),
+    points         REAL NOT NULL,
+    created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
