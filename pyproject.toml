@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.scripts]
-lunch = "lunch:main"
+lunch = "lunch.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
@@ -22,3 +22,7 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.1.1",
 ]
+
+[tool.pytest.ini_options]
+markers = ["nvidia: 실제 NVIDIA API를 호출한다 (uv run --env-file .env python -m pytest -m nvidia)"]
+addopts = "-m 'not nvidia'"

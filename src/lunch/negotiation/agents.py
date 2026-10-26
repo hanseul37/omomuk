@@ -1,0 +1,128 @@
+import hashlib
+import json
+from string import Template
+
+from lunch.llm.client import chat_json
+from lunch.negotiation.protocol import Message, State
+from lunch.storage.db import ROOT
+
+PROMPTS = ROOT / "prompts"
+PROMPT_FILES = ["agent.md", "mediator.md"]
+STYLES = {
+    "peacemaker": "평화주의자: 갈등을 피하고, 다수 의견이 보이면 먼저 양보한다",
+    "negotiator": "협상가: 모두가 받아들일 만한 절충안을 찾아 제안한다",
+    "stubborn": "고집쟁이: 자기 1순위를 끝까지 주장하다가 마지막에야 양보한다",
+}
+STUBBORN_UNTIL = 3  # 고집쟁이는 이 라운드까지 반대한다
+
+
+def prompt_version() -> str:
+    data = b"".join((PROMPTS / f).read_bytes() for f in PROMPT_FILES)
+    return hashlib.sha256(data).hexdigest()[:8]
+
+
+def render(prompt_file: str, /, **values) -> str:
+    return Template((PROMPTS / prompt_file).read_text(encoding="utf-8")).substitute(values)
+
+
+def dump(v) -> str:
+    return json.dumps(v, ensure_ascii=False)
+
+
+def candidate_lines(s: State, rids, uid=None) -> str:
+    lines = []
+    for rid in rids:
+        r = s.candidates[rid]
+        line = (f"- {rid} {r['name']} | {r['category']} | {r['price']}원 | 도보 {r['walk_min']}분"
+                f" | 태그: {', '.join(r['tags'])}")
+        if uid:
+            line += f" | 내 예상 만족도 {s.preds[(uid, rid)]:.1f}/5"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def history_lines(s: State) -> str:
+    if not s.history:
+        return "(아직 없음)"
+    names = {u: p["name"] for u, p in s.users.items()} | {"mediator": "중재자"}
+    return "\n".join(
+        f"[R{m.round}] {names[m.agent]}: {m.action} {m.target_restaurant_id}"
+        + (f" ({m.score:g}점)" if m.score else "") + f" - {m.reason}"
+        + (f" / 양보 조건: {m.concession}" if m.concession else "")
+        for m in s.history)
+
+
+def to_score(pred: float) -> int:
+    return round(pred * 2)  # 예상 만족도 1~5 → 발언 점수 2~10
+
+
+def rule_message(uid: str, rnd: int, s: State) -> Message:
+    """규칙 기반 발언. mock LLM 응답이자 3단계 대량 시뮬레이션용 정책이다."""
+    name = lambda rid: s.candidates[rid]["name"]
+    msg = lambda action, rid, reason, concession=None: Message(
+        agent=uid, round=rnd, action=action, target_restaurant_id=rid,
+        score=to_score(s.preds[(uid, rid)]), reason=reason, concession=concession)
+    mine = s.ranked(uid)
+    if rnd == 1:
+        return msg("propose", mine[0], f"오늘은 {name(mine[0])}이(가) 제일 끌려요.")
+    leader = s.leader()
+    if leader in mine[:2]:
+        return msg("support", leader, f"{name(leader)} 좋아요.")
+    style = s.users[uid]["negotiation_style"]
+    if style == "negotiator":
+        alt = max(s.shortlist, key=lambda r: s.preds[(uid, r)] + s.group_score(r))
+        # 그룹 점수가 선두보다 크게 낮은 곳은 내세우지 않는다.
+        if alt != leader and s.group_score(alt) >= s.group_score(leader) - 1.0:
+            return msg("counter_propose", alt, f"{name(alt)}이면 다들 무난할 것 같아요.")
+    if style == "stubborn" and rnd <= STUBBORN_UNTIL:
+        return msg("object", leader, f"{name(leader)}은(는) 별로예요. {name(mine[0])} 가요.")
+    return msg("concede", leader, f"이번엔 {name(leader)}(으)로 양보할게요.", "다음엔 제 의견을 먼저 들어 주세요.")
+
+
+def private_terms(user: dict) -> list[str]:
+    terms = []
+    for v in user["private"].values():
+        for text in v if isinstance(v, list) else [v]:
+            text = str(text)
+            terms += [text] + [w for w in text.split() if len(w) >= 2]
+    return terms
+
+
+def make_check(uid: str, rnd: int, s: State):
+    def check(m: Message) -> None:
+        allowed = list(s.candidates) if rnd == 1 else s.shortlist
+        if m.target_restaurant_id not in allowed:
+            raise ValueError(f"target_restaurant_id는 {allowed} 중 하나여야 한다")
+        if rnd == 1 and m.action not in ("propose", "veto"):
+            raise ValueError("1라운드 action은 propose 또는 veto다")
+        if rnd > 1 and m.action in ("propose", "decide"):
+            raise ValueError("2라운드부터 action은 support, object, counter_propose, concede, veto 중 하나다")
+        text = m.reason + (m.concession or "")
+        if any(t in text for t in private_terms(s.users[uid])):
+            raise ValueError("비공개 정보를 그대로 말하면 안 된다. 돌려서 표현해라")
+    return check
+
+
+def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
+    u = s.users[uid]
+    if rnd == 1:
+        rids, actions = list(s.candidates), "propose (하드 제약 위반 시에만 veto)"
+        instruction = "후보를 검토하고 가장 원하는 곳 하나를 propose 한다."
+    else:
+        rids, actions = s.shortlist, "support | object | counter_propose | concede (하드 제약 위반 시에만 veto)"
+        leader = s.leader()
+        instruction = (f"현재 선두 후보는 {leader} {s.candidates[leader]['name']}이다. 압축된 후보 중에서 "
+                       "찬성(support), 반대(object), 절충안(counter_propose), 양보(concede) 중 하나를 고른다. "
+                       "협상 스타일을 지킨다.")
+    prompt = render(
+        "agent.md", user_id=uid, name=u["name"], style=STYLES[u["negotiation_style"]],
+        preferences=dump(u["preferences"]), hard_constraints=dump(u["hard_constraints"]),
+        private=dump(u["private"]), budget=u["budget"], max_walk_min=u["max_walk_min"],
+        points=s.points.get(uid, 0), note=s.notes.get(uid) or "(없음)",
+        candidates=candidate_lines(s, rids, uid), history=history_lines(s),
+        round=rnd, instruction=instruction, actions=actions, allowed=", ".join(rids))
+    msgs = [{"role": "system", "content": prompt},
+            {"role": "user", "content": f"{rnd}라운드 {u['name']}의 발언을 JSON 하나로 출력해."}]
+    obj, usage = chat_json("agent", msgs, Message, mock_obj=rule_message(uid, rnd, s),
+                           check=make_check(uid, rnd, s))
+    return obj.model_copy(update={"agent": uid, "round": rnd}), usage
