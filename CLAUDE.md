@@ -47,7 +47,7 @@
 
 ## 폴더 구조 (목표)
 ```
-lunch-agents/
+Food/                    # 저장소 루트
   CLAUDE.md
   docs/
   data/                  # personas.json, restaurants.json (샘플 데이터)
