@@ -17,7 +17,7 @@
   rounds, total_tokens, cost_usd, source (real | sim)
 
 ## daily_inputs  ← 출근 후 점심 전까지 입력하는 오늘의 취향
-- date (로컬 YYYY-MM-DD), user_id, answers (json: 종류, 맛, 양, 피할 음식, 오늘 예산·거리, 한마디), updated_at
+- date (로컬 YYYY-MM-DD), user_id, answers (json: 종류, 맛, 양, 피할 음식, 오늘 거리, 한마디), updated_at
 - PK (date, user_id). 질문 목록은 src/lunch/preferences.py
 
 ## daily_notes

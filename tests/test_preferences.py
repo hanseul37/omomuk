@@ -19,10 +19,10 @@ def conn(tmp_path, monkeypatch):
 
 
 def test_answer_mapping():
-    a = {"kinds": ["면"], "tastes": ["매운맛"], "amount": "든든하게", "avoid": ["한식"], "budget": "8천원"}
+    a = {"kinds": ["면"], "tastes": ["매운맛"], "amount": "든든하게", "avoid": ["한식"], "walk": "5분"}
     assert wanted_tags(a) == {"면", "매운맛", "든든"}
     assert avoided(a, "국밥") and not avoided(a, "중식")
-    assert budget_walk(a, {"budget": 12000, "max_walk_min": 10}) == (8000, 10)
+    assert budget_walk(a, {"budget": 12000, "max_walk_min": 10}) == (12000, 5)
     assert "면" in describe(a) and describe({}) == "(입력 없음)"
 
 
@@ -35,12 +35,12 @@ def test_predictor_uses_answers(conn):
     assert today[("u_minho", "r_007")] < base[("u_minho", "r_007")]   # 김치찌개(한식) 회피
 
 
-def test_today_budget_filters_candidates(conn):
-    res = run_negotiation(conn, ALL, answers={"u_sua": {"budget": "8천원"}})
-    prices = [r[0] for r in conn.execute(
-        "SELECT price FROM restaurants JOIN predictions p ON p.restaurant_id = restaurants.id "
+def test_today_walk_filters_candidates(conn):
+    res = run_negotiation(conn, ALL, answers={"u_sua": {"walk": "5분"}})
+    walks = [r[0] for r in conn.execute(
+        "SELECT walk_min FROM restaurants JOIN predictions p ON p.restaurant_id = restaurants.id "
         "WHERE p.negotiation_id = ?", (res["id"],))]
-    assert prices and max(prices) <= 8000
+    assert walks and max(walks) <= 5
 
 
 def test_answers_reach_prompt_and_note(conn, monkeypatch):
