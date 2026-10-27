@@ -1,0 +1,68 @@
+"""화면 조각. 데이터는 받기만 하고 DB·LLM은 건드리지 않는다."""
+from html import escape
+
+import streamlit as st
+
+ACTIONS = {"propose": "제안", "support": "찬성", "object": "반대", "counter_propose": "절충안",
+           "concede": "양보", "veto": "거부권", "decide": "판정"}
+AVATARS = ["🐯", "🐰", "🐻", "🦊", "🐼", "🐨", "🐸", "🐧"]
+STATUS = {"agreed": "전원 합의", "decided": "중재자 판정"}
+
+CSS = """
+<style>
+.lunch-card {background: #FFFFFF; border-radius: 14px; padding: 12px 14px;
+             margin-bottom: 10px; border: 2px solid #FFE0CC;}
+.lunch-card.short {border-color: #FF7A45; box-shadow: 0 2px 8px rgba(255,122,69,.25);}
+.lunch-card .name {font-weight: 700; font-size: 1.05rem;}
+.lunch-card .meta {opacity: .75; font-size: .85rem; margin: 2px 0 6px;}
+.lunch-chip {display: inline-block; background: rgba(255,122,69,.15); border-radius: 999px;
+             padding: 1px 8px; margin: 0 4px 4px 0; font-size: .75rem;}
+.lunch-result {border-radius: 18px; padding: 20px 22px; color: white;
+               background: linear-gradient(135deg, #FF7A45, #FFB347);}
+.lunch-result .big {font-size: 1.7rem; font-weight: 800; margin: 4px 0;}
+</style>
+"""
+
+
+def inject_css() -> None:
+    st.markdown(CSS, unsafe_allow_html=True)
+
+
+def avatar(agent: str, order: list[str]) -> str:
+    return "⚖️" if agent == "mediator" else AVATARS[order.index(agent) % len(AVATARS)]
+
+
+def candidate_cards(candidates: dict[str, dict], shortlist: list[str]) -> None:
+    st.caption("후보 식당 (테두리: 압축 후보)")
+    cols = st.columns(3)
+    for i, (rid, r) in enumerate(candidates.items()):
+        chips = "".join(f'<span class="lunch-chip">{escape(t)}</span>' for t in r["tags"])
+        cols[i % 3].markdown(
+            f'<div class="lunch-card{" short" if rid in shortlist else ""}">'
+            f'<div class="name">{escape(r["name"])}</div>'
+            f'<div class="meta">{escape(r["category"])} · {r["price"]:,}원 · 도보 {r["walk_min"]}분</div>'
+            f'{chips}</div>', unsafe_allow_html=True)
+
+
+def message_bubble(m, names: dict[str, str], order: list[str], candidates: dict[str, dict]) -> None:
+    with st.chat_message("assistant", avatar=avatar(m.agent, order)):
+        score = f" · {m.score:g}점" if m.score else ""
+        st.markdown(f"**{names[m.agent]}** · R{m.round} · {ACTIONS[m.action]} → "
+                    f"**{candidates[m.target_restaurant_id]['name']}**{score}")
+        st.text(m.reason)
+        if m.concession:
+            st.caption(f"양보 조건: {m.concession}")
+
+
+def result_card(res: dict, last_message, names: dict[str, str]) -> None:
+    r = res["restaurant"]
+    # 판정이면 중재자 이유, 합의면 마지막 발언 대신 요약 한 줄.
+    reason = last_message.reason if res["status"] == "decided" else f"모두 {r['name']}에 동의했어요."
+    conceded = ", ".join(f"{names[u]} +{p:g}" for u, p in res["concessions"].items()) or "없음"
+    st.markdown(
+        f'<div class="lunch-result"><div>오늘의 점심 · {STATUS[res["status"]]} · {res["rounds"]}라운드</div>'
+        f'<div class="big">{escape(r["name"])}</div>'
+        f'<div>{escape(r["category"])} · {r["price"]:,}원 · 도보 {r["walk_min"]}분</div>'
+        f'<div style="margin-top:10px">💬 {escape(reason)}</div>'
+        f'<div style="margin-top:6px; opacity:.9">🤝 오늘의 양보: {escape(conceded)}</div></div>',
+        unsafe_allow_html=True)
