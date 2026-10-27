@@ -53,6 +53,31 @@ def seed(conn: sqlite3.Connection, data_dir=DATA_DIR) -> None:
             )
 
 
+def save_feedback(conn: sqlite3.Connection, negotiation_id: int, user_id: str, satisfaction: int,
+                  source: str = "real") -> None:
+    """만족도(1~5)를 저장한다. 같은 사람·협상에 다시 저장하면 덮어쓴다."""
+    with conn:
+        conn.execute("DELETE FROM feedback WHERE negotiation_id = ? AND user_id = ?", (negotiation_id, user_id))
+        conn.execute("INSERT INTO feedback (negotiation_id, user_id, satisfaction, source) VALUES (?, ?, ?, ?)",
+                     (negotiation_id, user_id, satisfaction, source))
+
+
+def pending_feedback(conn: sqlite3.Connection, days: int = 2) -> list[dict]:
+    """최근 결과가 난 협상 중 아직 만족도를 안 낸 참여자 목록."""
+    rows = conn.execute(
+        "SELECT n.id, n.created_at, n.participants, r.name AS restaurant FROM negotiations n "
+        "JOIN restaurants r ON r.id = n.result_restaurant_id "
+        "WHERE n.status IN ('agreed', 'decided') AND n.source = 'real' AND n.created_at >= datetime('now', ?) "
+        "ORDER BY n.id DESC", (f"-{days} days",)).fetchall()
+    out = []
+    for n in rows:
+        done = {r[0] for r in conn.execute("SELECT user_id FROM feedback WHERE negotiation_id = ?", (n["id"],))}
+        users = [u for u in json.loads(n["participants"]) if u not in done]
+        if users:
+            out.append({"id": n["id"], "created_at": n["created_at"], "restaurant": n["restaurant"], "users": users})
+    return out
+
+
 if __name__ == "__main__":
     conn = connect()
     init_db(conn)
