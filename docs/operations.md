@@ -1,0 +1,29 @@
+# 운영 (호스트 PC 한 대)
+
+팀원은 각자 브라우저로 호스트 PC의 화면에 접속한다. DB(`data/lunch.db`)와 자동 협상은 호스트 PC에서만 돈다.
+
+## 1. 화면 서버 띄우기
+```
+cd C:\Users\hanse\Documents\Food
+uv run --env-file .env streamlit run src/lunch/ui/app.py --server.address 0.0.0.0
+```
+- 팀원 접속 주소: `http://<호스트 IP>:8501` (IP는 `ipconfig`의 IPv4 주소)
+- 처음 접속할 때 Windows 방화벽이 묻는다. "개인 네트워크" 허용
+- 주소 뒤에 `?user=<user_id>`를 붙여 즐겨찾기하면 매번 이름을 고르지 않아도 된다
+
+## 2. 점심 전 자동 협상 (Windows 작업 스케줄러)
+평일 11:00에 `lunch run-today`를 실행한다. 오늘 취향을 입력한 사람이 2명 이상일 때만 협상하고, 하루 한 번만 돈다.
+
+등록 (명령 프롬프트, 한 줄):
+```
+schtasks /Create /TN "lunch-run-today" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 11:00 /TR "cmd /c cd /d C:\Users\hanse\Documents\Food && C:\Users\hanse\.local\bin\uv.exe run --env-file .env lunch run-today >> data\run-today.log 2>&1" /F
+```
+- 확인: `schtasks /Query /TN "lunch-run-today"`
+- 지금 한 번 실행해 보기: `schtasks /Run /TN "lunch-run-today"` → `data\run-today.log` 확인
+- 시간 변경: `/ST`를 바꿔 다시 등록 (`/F`가 덮어쓴다). 화면 안내 문구는 `.env`의 `LUNCH_RUN_AT`
+- 삭제: `schtasks /Delete /TN "lunch-run-today" /F`
+- 기본 설정은 "사용자가 로그온한 경우에만 실행"이다. 11:00에 호스트 PC가 켜져 있고 로그인돼 있어야 한다
+
+## 3. 수동 실행
+- 화면 "오늘 결과" 탭의 "지금 협상 돌리기" 버튼
+- 또는 `uv run --env-file .env lunch run-today` (다시 돌리려면 `--force`)
