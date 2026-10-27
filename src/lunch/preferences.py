@@ -7,7 +7,7 @@ QUESTIONS = [
     {"id": "amount", "label": "얼마나 먹고 싶어요?", "multi": False, "options": ["가볍게", "보통", "든든하게"]},
     {"id": "avoid", "label": "오늘은 피하고 싶은 음식은?", "multi": True,
      "options": ["한식", "중식", "일식", "양식", "분식", "아시안", "샐러드·포케"]},
-    {"id": "walk", "label": "오늘 얼마나 걸을 수 있어요?", "multi": False, "options": ["5분", "10분", "15분"]},
+    {"id": "walk", "label": "오늘 얼마나 걸을 수 있어요?", "multi": False, "options": ["5분", "10분", "15분", "상관 없음"]},
 ]
 NOTE_LABEL = "한마디 (예: 어제 회식해서 해장하고 싶어요)"
 

@@ -22,7 +22,7 @@ def test_answer_mapping():
     a = {"kinds": ["면"], "tastes": ["매운맛"], "amount": "든든하게", "avoid": ["한식"], "walk": "5분"}
     assert wanted_tags(a) == {"면", "매운맛", "든든"}
     assert avoided(a, "국밥") and not avoided(a, "중식")
-    assert walk_limit(a) == 5 and walk_limit({}) is None
+    assert walk_limit(a) == 5 and walk_limit({}) is None and walk_limit({"walk": "상관 없음"}) is None
     assert "면" in describe(a) and describe({}) == "(입력 없음)"
 
 
