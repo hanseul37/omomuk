@@ -12,8 +12,6 @@ CREATE TABLE IF NOT EXISTS profiles (
     hard_constraints TEXT NOT NULL DEFAULT '{}',
     preferences      TEXT NOT NULL DEFAULT '{}',
     private          TEXT NOT NULL DEFAULT '{}',
-    budget           INTEGER NOT NULL,
-    max_walk_min     INTEGER NOT NULL,
     updated_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

@@ -7,7 +7,7 @@ from lunch.negotiation.agents import agent_message, prompt_version
 from lunch.negotiation.mediator import decide
 from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
-from lunch.preferences import budget_walk
+from lunch.preferences import walk_limit
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
 MAX_CANDIDATES = 7
@@ -37,11 +37,10 @@ def violates(user: dict, restaurant: dict) -> bool:
 
 def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
                       answers: dict[str, dict] | None = None) -> list[dict]:
-    limits = [budget_walk((answers or {}).get(uid, {}), u) for uid, u in users.items()]
-    budget = min(b for b, _ in limits)
-    walk = min(w for _, w in limits)
-    rows = conn.execute("SELECT * FROM restaurants WHERE is_active = 1 AND price <= ? AND walk_min <= ? ORDER BY id",
-                        (budget, walk))
+    # 거리는 오늘 입력한 사람 중 가장 짧은 값. 아무도 입력하지 않으면 제한 없음.
+    limits = [w for uid in users if (w := walk_limit((answers or {}).get(uid, {}))) is not None]
+    rows = conn.execute("SELECT * FROM restaurants WHERE is_active = 1 AND walk_min <= ? ORDER BY id",
+                        (min(limits, default=10**6),))
     restaurants = [dict(r, tags=json.loads(r["tags"])) for r in rows]
     return [r for r in restaurants if not any(violates(u, r) for u in users.values())]
 
@@ -90,7 +89,7 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
     try:
         candidates = filter_candidates(conn, users, answers)
         if not candidates:
-            raise ValueError("예산·거리·하드 제약을 만족하는 식당이 없다")
+            raise ValueError("거리·하드 제약을 만족하는 식당이 없다")
         preds = predictor.predict(user_ids, [r["id"] for r in candidates],
                                   context | {"notes": notes, "answers": answers})
         candidates = sorted(candidates, key=lambda r: sum(preds[(u, r["id"])] for u in user_ids),

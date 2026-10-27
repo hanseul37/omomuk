@@ -105,14 +105,7 @@ with tab_history:
             format_func=lambda i: next(
                 f"#{n['id']} · {json.loads(n['context']).get('date', n['created_at'][:10])} · "
                 f"{n['restaurant'] or '-'} · {ui.STATUS.get(n['status'], n['status'])}" for n in negs if n["id"] == i))
-        data = load_negotiation(conn, pick)
-        when = json.loads(data["negotiation"]["context"]).get("date")
-        if when:
-            with st.expander("그날 각자 입력한 취향"):
-                for u, a in daily_inputs(conn, when).items():
-                    st.markdown(f"**{names.get(u, u)}**: " + (", ".join(
-                        f"{', '.join(v) if isinstance(v, list) else v}" for v in a.values()) or "(입력 없음)"))
-        ui.transcript(data, names, details=True)
+        ui.transcript(load_negotiation(conn, pick), names, details=True)
 
 with tab_fb:
     if not logged_in:
@@ -151,9 +144,6 @@ with tab_profile:
                                        default=p["preferences"].get("categories", []) if p else [])
             like_tastes = st.multiselect("평소 좋아하는 맛·스타일", tags, placeholder="골라 주세요",
                                          default=p["preferences"].get("tastes", []) if p else [])
-            c1, c2 = st.columns(2)
-            budget = c1.number_input("기본 예산 (원)", 5000, 30000, p["budget"] if p else 12000, step=500)
-            walk = c2.slider("기본 도보 (분)", 3, 20, p["max_walk_min"] if p else 10)
             memo = st.text_area("에이전트만 아는 메모 (판단에만 쓰고 발언에는 직접 안 나와요)",
                                 value=" / ".join(map(str, p["private"].values())) if p else "")
             if st.form_submit_button("저장", type="primary", use_container_width=True):
@@ -163,6 +153,6 @@ with tab_profile:
                     uid = me if p else f"u_{secrets.token_hex(4)}"
                     private = {"memo": memo.strip()} if memo.strip() else {}
                     save_profile(conn, uid, name.strip(), style, {"allergies": never, "never": []},
-                                 {"categories": like_cats, "tastes": like_tastes}, private, int(budget), walk)
+                                 {"categories": like_cats, "tastes": like_tastes}, private)
                     st.query_params["user"] = uid
                     st.rerun()

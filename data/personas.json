@@ -1,32 +1,5 @@
 [
-  {
-    "id": "u_jihoon",
-    "name": "지훈",
-    "negotiation_style": "stubborn",
-    "hard_constraints": {"allergies": [], "never": []},
-    "preferences": {"categories": ["한식", "국밥"], "tastes": ["매운맛", "국물", "해장"]},
-    "private": {},
-    "budget": 12000,
-    "max_walk_min": 10
-  },
-  {
-    "id": "u_sua",
-    "name": "수아",
-    "negotiation_style": "negotiator",
-    "hard_constraints": {"allergies": [], "never": []},
-    "preferences": {"categories": ["샐러드", "포케", "베트남"], "tastes": ["가벼움", "저칼로리"]},
-    "private": {"diet": "다이어트 중"},
-    "budget": 15000,
-    "max_walk_min": 12
-  },
-  {
-    "id": "u_minho",
-    "name": "민호",
-    "negotiation_style": "peacemaker",
-    "hard_constraints": {"allergies": ["해산물"], "never": []},
-    "preferences": {"categories": ["한식", "분식"], "tastes": ["가성비"]},
-    "private": {},
-    "budget": 10000,
-    "max_walk_min": 10
-  }
+  {"id": "u_jihoon", "name": "지훈", "negotiation_style": "stubborn", "hard_constraints": {"allergies": [], "never": []}, "preferences": {"categories": ["한식", "국밥"], "tastes": ["매운맛", "국물", "해장"]}, "private": {}},
+  {"id": "u_sua", "name": "수아", "negotiation_style": "negotiator", "hard_constraints": {"allergies": [], "never": []}, "preferences": {"categories": ["샐러드", "포케", "베트남"], "tastes": ["가벼움", "저칼로리"]}, "private": {"diet": "다이어트 중"}},
+  {"id": "u_minho", "name": "민호", "negotiation_style": "peacemaker", "hard_constraints": {"allergies": ["해산물"], "never": []}, "preferences": {"categories": ["한식", "분식"], "tastes": ["가성비"]}, "private": {}}
 ]

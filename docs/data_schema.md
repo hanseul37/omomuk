@@ -5,7 +5,7 @@
 
 ## profiles
 - user_id, hard_constraints (json: 알레르기, 절대 안 먹는 것), preferences (json: 선호 카테고리·맛),
-  private (json: 비공개 정보), budget, max_walk_min, updated_at
+  private (json: 비공개 정보), updated_at
 
 ## restaurants
 - id, name, category, price, walk_min, tags (json), is_active

@@ -30,10 +30,9 @@ def avoided(answers: dict, category: str) -> bool:
     return any(category in AVOID_CATEGORIES[a] for a in answers.get("avoid", []))
 
 
-def budget_walk(answers: dict, profile: dict) -> tuple[int, int]:
-    """예산은 프로필 기본값, 거리는 오늘 입력이 있으면 그 값이 우선한다."""
-    return (profile["budget"],
-            WALK.get(answers.get("walk"), profile["max_walk_min"]))
+def walk_limit(answers: dict) -> int | None:
+    """오늘 입력한 최대 도보(분). 입력이 없으면 제한 없음."""
+    return WALK.get(answers.get("walk"))
 
 
 def describe(answers: dict) -> str:

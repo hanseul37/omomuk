@@ -2,7 +2,7 @@ import pytest
 
 from lunch.negotiation.engine import run_negotiation
 from lunch.predictor.interface import get_predictor
-from lunch.preferences import avoided, budget_walk, describe, wanted_tags
+from lunch.preferences import avoided, describe, walk_limit, wanted_tags
 from lunch.storage.db import connect, daily_inputs, init_db, save_daily_input, save_profile, load_profile, seed
 
 ALL = ["u_jihoon", "u_sua", "u_minho"]
@@ -22,7 +22,7 @@ def test_answer_mapping():
     a = {"kinds": ["면"], "tastes": ["매운맛"], "amount": "든든하게", "avoid": ["한식"], "walk": "5분"}
     assert wanted_tags(a) == {"면", "매운맛", "든든"}
     assert avoided(a, "국밥") and not avoided(a, "중식")
-    assert budget_walk(a, {"budget": 12000, "max_walk_min": 10}) == (12000, 5)
+    assert walk_limit(a) == 5 and walk_limit({}) is None
     assert "면" in describe(a) and describe({}) == "(입력 없음)"
 
 
@@ -60,10 +60,10 @@ def test_daily_input_and_profile_storage(conn):
     save_daily_input(conn, "2026-10-27", "u_sua", {"kinds": ["밥"]})
     save_daily_input(conn, "2026-10-27", "u_sua", {"kinds": ["면"]})
     assert daily_inputs(conn, "2026-10-27") == {"u_sua": {"kinds": ["면"]}}
-    save_profile(conn, "u_new", "하늘", "negotiator", {"allergies": ["해산물"]}, {}, {}, 11000, 8)
+    save_profile(conn, "u_new", "하늘", "negotiator", {"allergies": ["해산물"]}, {}, {})
     p = load_profile(conn, "u_new")
     assert p["name"] == "하늘" and p["hard_constraints"]["allergies"] == ["해산물"]
     seed(conn)  # 다시 시드해도 화면에서 고친 프로필을 덮어쓰지 않는다
-    save_profile(conn, "u_sua", "수아", "stubborn", {}, {}, {}, 15000, 12)
+    save_profile(conn, "u_sua", "수아", "stubborn", {}, {}, {})
     seed(conn)
     assert load_profile(conn, "u_sua")["negotiation_style"] == "stubborn"

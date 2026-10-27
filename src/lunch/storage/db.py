@@ -23,6 +23,12 @@ def connect(path=None) -> sqlite3.Connection:
 
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA.read_text(encoding="utf-8"))
+    # 예전 DB 마이그레이션: 프로필의 예산·최대 도보는 더 쓰지 않는다.
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(profiles)")}
+    for col in ("budget", "max_walk_min"):
+        if col in cols:
+            conn.execute(f"ALTER TABLE profiles DROP COLUMN {col}")
+    conn.commit()
 
 
 def seed(conn: sqlite3.Connection, data_dir=DATA_DIR) -> None:
@@ -36,10 +42,9 @@ def seed(conn: sqlite3.Connection, data_dir=DATA_DIR) -> None:
             conn.execute("INSERT INTO users (id, name, negotiation_style) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
                          (p["id"], p["name"], p["negotiation_style"]))
             conn.execute(
-                "INSERT INTO profiles (user_id, hard_constraints, preferences, private, budget, max_walk_min) "
-                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING",
-                (p["id"], dump(p["hard_constraints"]), dump(p["preferences"]), dump(p["private"]),
-                 p["budget"], p["max_walk_min"]),
+                "INSERT INTO profiles (user_id, hard_constraints, preferences, private) "
+                "VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING",
+                (p["id"], dump(p["hard_constraints"]), dump(p["preferences"]), dump(p["private"])),
             )
         for r in restaurants:
             conn.execute(
@@ -76,18 +81,17 @@ def pending_feedback(conn: sqlite3.Connection, days: int = 2) -> list[dict]:
 
 
 def save_profile(conn: sqlite3.Connection, user_id: str, name: str, negotiation_style: str,
-                 hard_constraints: dict, preferences: dict, private: dict, budget: int, max_walk_min: int) -> None:
+                 hard_constraints: dict, preferences: dict, private: dict) -> None:
     dump = lambda v: json.dumps(v, ensure_ascii=False)
     with conn:
         conn.execute("INSERT INTO users (id, name, negotiation_style) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
                      "SET name = excluded.name, negotiation_style = excluded.negotiation_style",
                      (user_id, name, negotiation_style))
         conn.execute(
-            "INSERT INTO profiles (user_id, hard_constraints, preferences, private, budget, max_walk_min) "
-            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET hard_constraints = excluded.hard_constraints, "
-            "preferences = excluded.preferences, private = excluded.private, budget = excluded.budget, "
-            "max_walk_min = excluded.max_walk_min, updated_at = CURRENT_TIMESTAMP",
-            (user_id, dump(hard_constraints), dump(preferences), dump(private), budget, max_walk_min))
+            "INSERT INTO profiles (user_id, hard_constraints, preferences, private) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET hard_constraints = excluded.hard_constraints, "
+            "preferences = excluded.preferences, private = excluded.private, updated_at = CURRENT_TIMESTAMP",
+            (user_id, dump(hard_constraints), dump(preferences), dump(private)))
 
 
 def load_profile(conn: sqlite3.Connection, user_id: str) -> dict | None:

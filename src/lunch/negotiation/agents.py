@@ -4,7 +4,7 @@ from string import Template
 
 from lunch.llm.client import chat_json
 from lunch.negotiation.protocol import Message, State
-from lunch.preferences import budget_walk, describe, wanted_tags
+from lunch.preferences import describe, walk_limit, wanted_tags
 from lunch.storage.db import ROOT
 
 PROMPTS = ROOT / "prompts"
@@ -117,11 +117,11 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         instruction = (f"현재 선두 후보는 {leader} {s.candidates[leader]['name']}이다. 압축된 후보 중에서 "
                        "찬성(support), 반대(object), 절충안(counter_propose), 양보(concede) 중 하나를 고른다. "
                        "협상 스타일을 지킨다.")
-    budget, walk = budget_walk(s.answers.get(uid, {}), u)
+    walk = walk_limit(s.answers.get(uid, {}))
     prompt = render(
         "agent.md", user_id=uid, name=u["name"], style=STYLES[u["negotiation_style"]],
         preferences=dump(u["preferences"]), hard_constraints=dump(u["hard_constraints"]),
-        private=dump(u["private"]), budget=budget, max_walk_min=walk,
+        private=dump(u["private"]), walk=f"{walk}분" if walk else "제한 없음",
         points=s.points.get(uid, 0),
         today=describe(s.answers.get(uid, {}) | ({"note": s.notes[uid]} if s.notes.get(uid) else {})),
         candidates=candidate_lines(s, rids, uid), history=history_lines(s),

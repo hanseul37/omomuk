@@ -40,7 +40,7 @@ def test_end_to_end_logs_messages_and_predictions(conn):
     assert neg["prompt_version"] and neg["predictor_version"] == "rule-v2"
     assert len(messages(conn, res["id"])) >= 3
     assert conn.execute("SELECT COUNT(*) FROM predictions WHERE negotiation_id = ? AND model_version = 'rule-v2'",
-                        (res["id"],)).fetchone()[0] == 3 * 6
+                        (res["id"],)).fetchone()[0] == 3 * 7
     assert conn.execute("SELECT note FROM daily_notes").fetchone()[0] == "해장 필요"
 
 
@@ -59,7 +59,7 @@ def test_2_majority_preference(conn):
     assert res["restaurant"]["id"] == "r_008"
 
 
-def test_3_and_8_deadlock_ends_with_mediator_decision(conn, monkeypatch):
+def test_3_and_7_deadlock_ends_with_mediator_decision(conn, monkeypatch):
     def always_object(uid, rnd, s):
         target = s.ranked(uid)[0] if rnd == 1 else s.leader()
         action = "propose" if rnd == 1 else "object"
@@ -92,18 +92,12 @@ def test_5_private_info_not_exposed(conn):
 
 def test_6_concession_is_reflected(conn):
     base = engine.run_negotiation(conn, ALL)
-    assert base["restaurant"]["id"] != "r_003"
+    assert base["restaurant"]["id"] != "r_002"
     assert base["concessions"].get("u_sua") == 1.0
     conn.execute("INSERT INTO concessions (user_id, negotiation_id, points) VALUES ('u_sua', ?, 2)", (base["id"],))
     conn.commit()
     res = engine.run_negotiation(conn, ALL)
-    assert res["restaurant"]["id"] == "r_003"  # 수아 1순위 포메인
-
-
-def test_7_budget(conn):
-    res = engine.run_negotiation(conn, ALL)
-    budget = min(r[0] for r in conn.execute("SELECT budget FROM profiles"))
-    assert res["restaurant"]["price"] <= budget
+    assert res["restaurant"]["id"] == "r_002"  # 수아 1순위 포케올데이
 
 
 def test_failure_marks_negotiation_failed(conn, monkeypatch):
