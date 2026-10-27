@@ -10,6 +10,7 @@
 - docs/data_schema.md : 테이블 설계
 - docs/roadmap.md : 0~8단계 로드맵과 단계별 완료 기준
 - docs/scenarios.md : 사용자 시나리오, 시나리오 테스트 목록
+- docs/operations.md : 호스트 PC 운영 (화면 서버, 11:00 자동 협상 작업 스케줄러)
 
 ## 현재 단계
 **2단계 진행 중** (0단계 완료. 1단계는 NVIDIA 실연결 확인만 남음. 단계가 끝나면 이 줄을 갱신할 것)
@@ -57,7 +58,9 @@ Food/                    # 저장소 루트
     llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py
     storage/             # db.py, schema.sql
     ui/                  # 화면 전부 (Streamlit): app.py, components.py. 엔진은 ui를 import하지 않는다
-    cli.py               # lunch negotiate 명령
+    preferences.py       # 오늘의 취향 질문과 답변 → 태그·제약 변환 규칙
+    daily.py             # 하루 한 번 협상 (run-today, 화면 버튼 공용)
+    cli.py               # lunch negotiate / lunch run-today
   tests/
     scenarios/           # 시나리오 회귀 테스트
 ```

@@ -127,8 +127,10 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
         with conn:
             conn.executemany("INSERT INTO concessions (user_id, negotiation_id, points) VALUES (?, ?, ?)",
                              [(u, nid, p) for u, p in concessions.items()])
-            conn.execute("UPDATE negotiations SET status = ?, result_restaurant_id = ?, rounds = ?, total_tokens = ? "
-                         "WHERE id = ?", (status, result, rnd, total_tokens, nid))
+            conn.execute("UPDATE negotiations SET status = ?, result_restaurant_id = ?, rounds = ?, total_tokens = ?, "
+                         "context = ? WHERE id = ?",
+                         (status, result, rnd, total_tokens,
+                          json.dumps(context | {"shortlist": s.shortlist}, ensure_ascii=False), nid))
     except Exception:
         with conn:
             conn.execute("UPDATE negotiations SET status = 'failed', rounds = ?, total_tokens = ? WHERE id = ?",

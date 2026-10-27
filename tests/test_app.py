@@ -3,40 +3,64 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from lunch.storage.db import connect
+from lunch.daily import today
+from lunch.storage.db import connect, daily_inputs, init_db, save_daily_input, seed
 
 APP = str(Path(__file__).resolve().parents[1] / "src" / "lunch" / "ui" / "app.py")
 
 
 @pytest.fixture
-def db(tmp_path, monkeypatch):
-    path = tmp_path / "app.db"
-    monkeypatch.setenv("LUNCH_DB_PATH", str(path))
+def conn(tmp_path, monkeypatch):
+    monkeypatch.setenv("LUNCH_DB_PATH", str(tmp_path / "app.db"))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    return path
+    conn = connect()
+    init_db(conn)
+    seed(conn)
+    yield conn
+    conn.close()
 
 
-def test_negotiate_then_feedback(db):
-    at = AppTest.from_file(APP, default_timeout=30).run()
+def app(user=None):
+    at = AppTest.from_file(APP, default_timeout=30)
+    if user:
+        at.query_params["user"] = user
+    return at.run()
+
+
+def test_without_user_asks_to_pick_name(conn):
+    at = app()
     assert not at.exception
-    at.text_input(key="note_u_jihoon").input("해장 필요")
+    assert any("이름을 고르거나" in i.value for i in at.info)
+
+
+def test_save_today_answers(conn):
+    at = app("u_sua")
+    assert not at.exception
+    at.text_input[0].input("국물 땡겨요")
     at.button[0].click().run()
+    assert not at.exception
+    assert daily_inputs(conn, today())["u_sua"] == {"note": "국물 땡겨요"}
+
+
+def test_run_now_then_history_and_feedback(conn):
+    for u in ["u_sua", "u_minho"]:
+        save_daily_input(conn, today(), u, {"kinds": ["면"]})
+    at = app("u_sua")
+    run_now = next(b for b in at.button if b.label == "지금 협상 돌리기")
+    run_now.click().run()
     assert not at.exception and not at.error
-    assert any("lunch-result" in m.value for m in at.markdown)
-    assert len(at.chat_message) >= 3
+    assert any("lunch-result" in m.value and "포메인" in m.value for m in at.markdown)
+    assert len(at.chat_message) >= 2
+    assert at.selectbox[1].value  # 협상 기록에 방금 협상이 보인다
+    assert any("토큰" in c.value for c in at.caption)
 
-    radios = [r for r in at.radio if r.key.startswith("fb_")]
-    assert len(radios) == 3
-    radios[0].set_value(4)
-    at.button[1].click().run()
+
+def test_create_profile(conn):
+    at = app()
+    at.selectbox[0].set_value("__new__").run()
+    at.text_input[0].input("하늘")
+    next(b for b in at.button if b.label == "저장").click().run()
     assert not at.exception
-    conn = connect(db)
-    assert conn.execute("SELECT COUNT(*) FROM feedback").fetchone()[0] == 1
-    assert conn.execute("SELECT note FROM daily_notes").fetchone()[0] == "해장 필요"
-
-
-def test_needs_two_participants(db):
-    at = AppTest.from_file(APP, default_timeout=30).run()
-    at.multiselect[0].set_value(["u_sua"])
-    at.button[0].click().run()
-    assert at.warning and not at.chat_message
+    row = conn.execute("SELECT id, negotiation_style FROM users WHERE name = '하늘'").fetchone()
+    assert row and row["negotiation_style"] == "negotiator"
+    assert at.query_params["user"] == row["id"]

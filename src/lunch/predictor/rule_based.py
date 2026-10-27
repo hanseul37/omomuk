@@ -32,7 +32,7 @@ class RuleBasedPredictor:
                 score += 1.0 if category in cats or tags & cats else 0.0
                 score += 0.5 * len(tags & tastes)
                 score += 0.5 if any(t in note for t in tags) else 0.0
-                score += 0.5 * len(tags & wanted)
+                score += 1.0 * len(tags & wanted)  # 오늘 입력이 평소 선호보다 크게 반영되도록
                 score -= 1.5 if avoided(today, category) else 0.0
                 out[(uid, rid)] = min(5.0, max(1.0, score))
         return out

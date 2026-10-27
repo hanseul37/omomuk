@@ -1,7 +1,10 @@
 """화면 조각. 데이터는 받기만 하고 DB·LLM은 건드리지 않는다."""
+import json
 from html import escape
 
 import streamlit as st
+
+from lunch.negotiation.protocol import Message
 
 ACTIONS = {"propose": "제안", "support": "찬성", "object": "반대", "counter_propose": "절충안",
            "concede": "양보", "veto": "거부권", "decide": "판정"}
@@ -44,14 +47,49 @@ def candidate_cards(candidates: dict[str, dict], shortlist: list[str]) -> None:
             f'{chips}</div>', unsafe_allow_html=True)
 
 
-def message_bubble(m, names: dict[str, str], order: list[str], candidates: dict[str, dict]) -> None:
+def message_bubble(m, names: dict[str, str], order: list[str], candidates: dict[str, dict],
+                   meta: str | None = None) -> None:
     with st.chat_message("assistant", avatar=avatar(m.agent, order)):
         score = f" · {m.score:g}점" if m.score else ""
-        st.markdown(f"**{names[m.agent]}** · R{m.round} · {ACTIONS[m.action]} → "
+        st.markdown(f"**{names.get(m.agent, m.agent)}** · R{m.round} · {ACTIONS[m.action]} → "
                     f"**{candidates[m.target_restaurant_id]['name']}**{score}")
         st.text(m.reason)
         if m.concession:
             st.caption(f"양보 조건: {m.concession}")
+        if meta:
+            st.caption(meta)
+
+
+def predictions_table(data: dict, names: dict[str, str]) -> None:
+    """사람 × 후보 식당 예상 만족도 표."""
+    users = list(dict.fromkeys(u for u, _ in data["predictions"]))
+    rows = [{"": names.get(u, u)} | {r["name"]: data["predictions"][(u, rid)] for rid, r in data["candidates"].items()}
+            for u in users]
+    st.dataframe(rows, hide_index=True, use_container_width=True)
+
+
+def transcript(data: dict, names: dict[str, str], details: bool = False) -> None:
+    """DB에 남은 협상 하나를 처음부터 다시 그린다 (lunch.storage.db.load_negotiation 결과)."""
+    neg = data["negotiation"]
+    order = json.loads(neg["participants"])
+    msgs = [Message.model_validate_json(r["raw"]) for r in data["messages"]]
+    shortlist = json.loads(neg["context"]).get("shortlist", [])
+    candidate_cards(data["candidates"], shortlist)
+    if details:
+        with st.expander("사람별 예상 만족도 (예측 모델 점수 1~5)"):
+            predictions_table(data, names)
+    for m, row in zip(msgs, data["messages"]):
+        meta = (f"토큰 {row['tokens_in']}/{row['tokens_out']} · {row['latency_ms']}ms" if details else None)
+        message_bubble(m, names, order, data["candidates"], meta)
+    if neg["result_restaurant_id"] and msgs:
+        res = {"status": neg["status"], "rounds": neg["rounds"], "concessions": data["concessions"],
+               "restaurant": data["candidates"][neg["result_restaurant_id"]]}
+        result_card(res, msgs[-1], names)
+    elif neg["status"] == "failed":
+        st.error("이 협상은 중간에 실패했어요.")
+    if details:
+        st.caption(f"LLM {neg['llm_models']} · 프롬프트 {neg['prompt_version']} · 예측 {neg['predictor_version']}"
+                   f" · 총 토큰 {neg['total_tokens']}")
 
 
 def result_card(res: dict, last_message, names: dict[str, str]) -> None:
