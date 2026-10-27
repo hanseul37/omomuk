@@ -7,3 +7,5 @@ data/*.db
 mlruns/
 .playwright-mcp/
 data/*.log
+data/*.truth.json
+data/*.db-journal

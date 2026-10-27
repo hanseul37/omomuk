@@ -45,10 +45,11 @@ def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
     return [r for r in restaurants if not any(violates(u, r) for u in users.values())]
 
 
-def recent_points(conn: sqlite3.Connection, user_ids: list[str]) -> dict[str, float]:
+def recent_points(conn: sqlite3.Connection, user_ids: list[str], as_of: str | None = None) -> dict[str, float]:
+    # as_of(협상 날짜) 기준 최근 14일. 시뮬레이터는 과거 날짜로 돌아서 현재 시각을 쓰면 안 된다.
     rows = conn.execute(
-        f"SELECT user_id, SUM(points) FROM concessions WHERE created_at >= datetime('now', '-14 days') "
-        f"AND user_id IN ({','.join('?' * len(user_ids))}) GROUP BY user_id", user_ids)
+        f"SELECT user_id, SUM(points) FROM concessions WHERE created_at >= datetime(?, '-14 days') "
+        f"AND user_id IN ({','.join('?' * len(user_ids))}) GROUP BY user_id", [as_of or "now", *user_ids])
     return {r[0]: r[1] for r in rows}
 
 
@@ -99,7 +100,7 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
                 "INSERT INTO predictions (negotiation_id, user_id, restaurant_id, predicted_score, model_version) "
                 "VALUES (?, ?, ?, ?, ?)",
                 [(nid, u, r["id"], preds[(u, r["id"])], predictor.version) for u in user_ids for r in candidates])
-        s = State(users, {r["id"]: r for r in candidates}, preds, recent_points(conn, user_ids), notes, answers)
+        s = State(users, {r["id"]: r for r in candidates}, preds, recent_points(conn, user_ids, context.get("date")), notes, answers)
         s.shortlist = sorted(s.candidates, key=s.group_score, reverse=True)[:SHORTLIST]
 
         for rnd in range(1, MAX_ROUNDS + 2):

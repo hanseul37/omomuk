@@ -24,9 +24,16 @@ def main(argv=None) -> None:
     imp = sub.add_parser("import-restaurants", help="카카오 로컬 API로 회사 근처 음식점을 가져온다")
     imp.add_argument("--radius", type=int, help="반경(m). 기본은 LUNCH_RADIUS_M 또는 800")
     imp.add_argument("--retag", action="store_true", help="직접 고친 태그를 버리고 자동 태그로 다시 단다")
+    sim = sub.add_parser("simulate", help="가상 팀원으로 협상·만족도 데이터(source=sim)를 만든다 (LLM 호출 없음)")
+    sim.add_argument("--days", type=int, default=2000, help="시뮬레이션할 평일 수 (6개월치는 약 130)")
+    sim.add_argument("--team", type=int, default=6, help="가상 팀원 수")
+    sim.add_argument("--seed", type=int, default=0)
+    sim.add_argument("--db", default="data/sim.db", help="결과 DB. 있으면 지우고 새로 만든다")
     args = parser.parse_args(argv)
     if args.cmd == "import-restaurants":
         return import_restaurants(args)
+    if args.cmd == "simulate":
+        return simulate_cmd(args)
 
     conn = connect()
     init_db(conn)
@@ -59,6 +66,19 @@ def main(argv=None) -> None:
     print(f"\n결과 ({res['status']}, {res['rounds']}라운드): {r['name']} | {r['category']} | "
           f"도보 {r['walk_min']}분")
     print(f"양보: {conceded} | 토큰: {res['total_tokens']} | 협상 id: {res['id']}")
+
+
+def simulate_cmd(args) -> None:
+    from lunch.simulate import simulate
+    try:
+        s = simulate(args.db, days=args.days, team_size=args.team, seed_=args.seed)
+    except (ValueError, OSError) as e:
+        sys.exit(f"시뮬레이션 실패: {e}")
+    if not s["labels"]:
+        sys.exit("만족도 라벨이 하나도 만들어지지 않았어요.")
+    print(f"협상 {s['negotiations']}건 (조건 맞는 식당이 없어 건너뜀 {s['skipped']}일), 만족도 라벨 {s['labels']}건 → {s['db']}")
+    print(f"평균 만족도 {s['mean']:.2f} | 오차(MAE): 규칙 기반 {s['rule_mae']:.3f}, 평균값 예측 {s['mean_mae']:.3f}")
+    print("사람별 평균: " + ", ".join(f"{n} {v:.2f}" for n, v in s["per_user"].items()))
 
 
 def import_restaurants(args) -> None:
