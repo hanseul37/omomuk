@@ -24,10 +24,9 @@
 6. 에이전트 메시지는 정해진 JSON 스키마로만 주고받는다. 모델이 지원하면 JSON 모드/function calling을 쓰고,
    아니면 응답을 파싱·검증(pydantic)한다. 형식이 깨지면 최대 2회 재시도.
 7. LLM 호출은 `llm/` 모듈 한 곳에서만 한다. OpenAI 호환 클라이언트 하나로 만들고,
-   `LLM_PROVIDER`(mock | nvidia | ollama) 설정만으로 교체 가능해야 한다. 협상 코드는 provider를 몰라야 한다.
+   `LLM_PROVIDER`(mock | nvidia) 설정만으로 교체 가능해야 한다. 협상 코드는 provider를 몰라야 한다.
    - nvidia: NVIDIA Build 무료 엔드포인트 (실사용·데모용). 분당 요청 제한(약 40 RPM)이 있으므로
      클라이언트에 요청 속도 제한과 429/5xx 응답 시 지수 백오프 재시도를 반드시 넣는다.
-   - ollama: 로컬 모델 (대량 시뮬레이션·CI용, 선택)
    - mock: 고정 응답 (단위 테스트·기능 개발용, 기본값)
 8. 프롬프트는 코드에 하드코딩하지 않고 `prompts/` 폴더의 파일로 관리한다 (버전 관리 대상).
 

@@ -28,7 +28,7 @@ class FakeClient:
 def nvidia(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "nvidia")
     monkeypatch.setenv("AGENT_MODEL", "test-model")
-    monkeypatch.setenv("LLM_RPM", "1000000")
+    monkeypatch.setenv("LLM_MAX_RPM", "1000000")
     monkeypatch.setattr(llm, "_limiter", None)
 
 

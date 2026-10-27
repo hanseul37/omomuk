@@ -10,7 +10,7 @@ from lunch.llm import mock
 from lunch.llm.rate_limit import RateLimiter
 
 FORMAT_RETRIES = 2
-OLLAMA_BASE_URL = "http://localhost:11434/v1"
+PROVIDERS = ("mock", "nvidia")
 
 _client = None
 _limiter = None
@@ -21,7 +21,10 @@ class LLMFormatError(RuntimeError):
 
 
 def provider() -> str:
-    return os.environ.get("LLM_PROVIDER", "mock")
+    name = os.environ.get("LLM_PROVIDER", "mock")
+    if name not in PROVIDERS:
+        raise RuntimeError(f"LLM_PROVIDER는 {PROVIDERS} 중 하나여야 한다: {name}")
+    return name
 
 
 def model_name(role: str) -> str:
@@ -37,13 +40,10 @@ def model_name(role: str) -> str:
 def _get_client() -> OpenAI:
     global _client
     if _client is None:
-        if provider() == "nvidia":
-            key = os.environ.get("NVIDIA_API_KEY")
-            if not key:
-                raise RuntimeError("NVIDIA_API_KEY 환경 변수가 비어 있다")
-            base_url = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
-        else:
-            key, base_url = "ollama", os.environ.get("OLLAMA_BASE_URL", OLLAMA_BASE_URL)
+        key = os.environ.get("NVIDIA_API_KEY")
+        if not key:
+            raise RuntimeError("NVIDIA_API_KEY 환경 변수가 비어 있다")
+        base_url = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
         # SDK가 429/5xx/연결 오류를 지수 백오프로 재시도한다.
         _client = OpenAI(base_url=base_url, api_key=key, max_retries=5, timeout=60)
     return _client
@@ -51,18 +51,9 @@ def _get_client() -> OpenAI:
 
 def _wait_rate_limit() -> None:
     global _limiter
-    if provider() != "nvidia":
-        return
     if _limiter is None:
-        _limiter = RateLimiter(float(os.environ.get("LLM_RPM", "35")))
+        _limiter = RateLimiter(float(os.environ.get("LLM_MAX_RPM", "35")))
     _limiter.wait()
-
-
-def _schema_kwargs(schema: dict) -> dict:
-    if provider() == "nvidia":
-        # NIM 권장 방식. json_object 모드는 빈 객체도 허용해서 쓰지 않는다.
-        return {"extra_body": {"guided_json": schema}}
-    return {"response_format": {"type": "json_schema", "json_schema": {"name": "message", "schema": schema}}}
 
 
 def _extract_json(text: str) -> str:
@@ -82,7 +73,8 @@ def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=N
         return mock.respond(mock_obj)
     client = client or _get_client()
     model = model_name(role)
-    kwargs = _schema_kwargs(model_cls.model_json_schema())
+    # NIM 권장 방식. json_object 모드는 빈 객체도 허용해서 쓰지 않는다.
+    kwargs = {"extra_body": {"guided_json": model_cls.model_json_schema()}}
     messages = list(messages)
     usage = {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": model}
     error = None
