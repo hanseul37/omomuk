@@ -56,7 +56,8 @@ Food/                    # 저장소 루트
     predictor/           # interface.py, rule_based.py
     llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py
     storage/             # db.py, schema.sql
-    app/                 # streamlit_app.py (2단계)
+    ui/                  # 화면 전부 (Streamlit): app.py, components.py. 엔진은 ui를 import하지 않는다
+    cli.py               # lunch negotiate 명령
   tests/
     scenarios/           # 시나리오 회귀 테스트
 ```
