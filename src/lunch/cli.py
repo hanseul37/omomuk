@@ -48,5 +48,5 @@ def main(argv=None) -> None:
     r = res["restaurant"]
     conceded = ", ".join(f"{names[u]} +{p:g}" for u, p in res["concessions"].items()) or "없음"
     print(f"\n결과 ({res['status']}, {res['rounds']}라운드): {r['name']} | {r['category']} | "
-          f"{r['price']}원 | 도보 {r['walk_min']}분")
+          f"도보 {r['walk_min']}분")
     print(f"양보: {conceded} | 토큰: {res['total_tokens']} | 협상 id: {res['id']}")

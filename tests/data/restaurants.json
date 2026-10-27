@@ -1,0 +1,18 @@
+[
+  {"id": "r_001", "name": "할매순댓국", "category": "국밥", "walk_min": 5, "tags": ["국물", "해장", "한식", "밥", "든든"], "is_active": true},
+  {"id": "r_002", "name": "포케올데이", "category": "포케", "walk_min": 7, "tags": ["가벼움", "저칼로리", "밥", "샐러드"], "is_active": true},
+  {"id": "r_003", "name": "포메인", "category": "베트남", "walk_min": 6, "tags": ["국물", "가벼움", "면"], "is_active": true},
+  {"id": "r_004", "name": "바다해물칼국수", "category": "칼국수", "walk_min": 8, "tags": ["국물", "해산물", "한식", "면"], "is_active": true},
+  {"id": "r_005", "name": "스시하루", "category": "일식", "walk_min": 9, "tags": ["해산물", "가벼움", "밥", "담백"], "is_active": true},
+  {"id": "r_006", "name": "어부네 생선구이", "category": "한식", "walk_min": 6, "tags": ["해산물", "한식", "밥", "담백"], "is_active": true},
+  {"id": "r_007", "name": "엄마손 김치찌개", "category": "한식", "walk_min": 4, "tags": ["국물", "매운맛", "한식", "가성비", "밥"], "is_active": true},
+  {"id": "r_008", "name": "불타는 제육", "category": "한식", "walk_min": 5, "tags": ["매운맛", "고기", "한식", "가성비", "밥", "든든", "기름진"], "is_active": true},
+  {"id": "r_009", "name": "김밥천국", "category": "분식", "walk_min": 3, "tags": ["가성비", "가벼움", "밥"], "is_active": true},
+  {"id": "r_010", "name": "라라마라탕", "category": "중식", "walk_min": 8, "tags": ["국물", "매운맛", "면"], "is_active": true},
+  {"id": "r_011", "name": "그린볼 샐러드", "category": "샐러드", "walk_min": 6, "tags": ["가벼움", "저칼로리", "샐러드", "담백"], "is_active": true},
+  {"id": "r_012", "name": "한우곰탕", "category": "국밥", "walk_min": 7, "tags": ["국물", "해장", "한식", "고기", "밥", "든든", "담백"], "is_active": true},
+  {"id": "r_013", "name": "트라토리아 파스타", "category": "양식", "walk_min": 9, "tags": ["고기", "면", "기름진"], "is_active": true},
+  {"id": "r_014", "name": "언덕 위 돈까스", "category": "일식", "walk_min": 18, "tags": ["고기", "가성비", "밥", "든든", "기름진"], "is_active": true},
+  {"id": "r_015", "name": "건강한 비빔밥", "category": "한식", "walk_min": 15, "tags": ["가벼움", "저칼로리", "한식", "밥", "담백"], "is_active": false},
+  {"id": "r_016", "name": "브레드앤샌드", "category": "베이커리", "walk_min": 4, "tags": ["빵", "가벼움", "가성비"], "is_active": true}
+]

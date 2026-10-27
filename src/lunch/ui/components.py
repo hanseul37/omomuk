@@ -31,6 +31,13 @@ def inject_css() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
 
 
+def map_link(r: dict, style: str = "") -> str:
+    url = r.get("place_url")
+    if not url or not url.startswith("http"):
+        return ""
+    return f' · <a href="{escape(url)}" target="_blank" style="{style}">지도</a>'
+
+
 def avatar(agent: str, order: list[str]) -> str:
     return "⚖️" if agent == "mediator" else AVATARS[order.index(agent) % len(AVATARS)]
 
@@ -43,7 +50,7 @@ def candidate_cards(candidates: dict[str, dict], shortlist: list[str]) -> None:
         cols[i % 3].markdown(
             f'<div class="lunch-card{" short" if rid in shortlist else ""}">'
             f'<div class="name">{escape(r["name"])}</div>'
-            f'<div class="meta">{escape(r["category"])} · {r["price"]:,}원 · 도보 {r["walk_min"]}분</div>'
+            f'<div class="meta">{escape(r["category"])} · 도보 {r["walk_min"]}분{map_link(r)}</div>'
             f'{chips}</div>', unsafe_allow_html=True)
 
 
@@ -100,7 +107,7 @@ def result_card(res: dict, last_message, names: dict[str, str]) -> None:
     st.markdown(
         f'<div class="lunch-result"><div>오늘의 점심 · {STATUS[res["status"]]} · {res["rounds"]}라운드</div>'
         f'<div class="big">{escape(r["name"])}</div>'
-        f'<div>{escape(r["category"])} · {r["price"]:,}원 · 도보 {r["walk_min"]}분</div>'
+        f'<div>{escape(r["category"])} · 도보 {r["walk_min"]}분{map_link(r, "color:white")}</div>'
         f'<div style="margin-top:10px">💬 {escape(reason)}</div>'
         f'<div style="margin-top:6px; opacity:.9">🤝 오늘의 양보: {escape(conceded)}</div></div>',
         unsafe_allow_html=True)

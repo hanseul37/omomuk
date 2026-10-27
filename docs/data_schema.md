@@ -8,7 +8,8 @@
   private (json: 비공개 정보), updated_at
 
 ## restaurants
-- id, name, category, price, walk_min, tags (json), is_active
+- id, name, category, walk_min, tags (json), is_active, address, place_url
+- 카카오 로컬 API로 가져온다 (`lunch import-restaurants`, id는 `k_<카카오 장소 id>`)
 
 ## negotiations
 - id, created_at, participants (json), context (json: 요일, 날씨),

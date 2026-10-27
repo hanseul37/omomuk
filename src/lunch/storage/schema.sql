@@ -19,10 +19,11 @@ CREATE TABLE IF NOT EXISTS restaurants (
     id        TEXT PRIMARY KEY,
     name      TEXT NOT NULL,
     category  TEXT NOT NULL,
-    price     INTEGER NOT NULL,
     walk_min  INTEGER NOT NULL,
     tags      TEXT NOT NULL DEFAULT '[]',
-    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    address   TEXT,
+    place_url TEXT
 );
 
 CREATE TABLE IF NOT EXISTS negotiations (

@@ -23,18 +23,27 @@ def connect(path=None) -> sqlite3.Connection:
 
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA.read_text(encoding="utf-8"))
-    # 예전 DB 마이그레이션: 프로필의 예산·최대 도보는 더 쓰지 않는다.
-    cols = {r["name"] for r in conn.execute("PRAGMA table_info(profiles)")}
-    for col in ("budget", "max_walk_min"):
-        if col in cols:
-            conn.execute(f"ALTER TABLE profiles DROP COLUMN {col}")
+    # 예전 DB 마이그레이션: 예산·최대 도보·가격은 더 쓰지 않고, 식당에 주소·지도 링크를 둔다.
+    cols = lambda table: {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+    for table, col in [("profiles", "budget"), ("profiles", "max_walk_min"), ("restaurants", "price")]:
+        if col in cols(table):
+            conn.execute(f"ALTER TABLE {table} DROP COLUMN {col}")
+    for col in ("address", "place_url"):
+        if col not in cols("restaurants"):
+            conn.execute(f"ALTER TABLE restaurants ADD COLUMN {col} TEXT")
     conn.commit()
 
 
-def seed(conn: sqlite3.Connection, data_dir=DATA_DIR) -> None:
-    data_dir = Path(data_dir)
-    personas = json.loads((data_dir / "personas.json").read_text(encoding="utf-8"))
-    restaurants = json.loads((data_dir / "restaurants.json").read_text(encoding="utf-8"))
+def data_dir() -> Path:
+    """식당·페르소나 JSON 위치. 테스트는 LUNCH_DATA_DIR로 tests/data의 샘플을 쓴다."""
+    return Path(os.environ.get("LUNCH_DATA_DIR") or DATA_DIR)
+
+
+def seed(conn: sqlite3.Connection, data_dir_=None) -> None:
+    """data/restaurants.json(가져오기 결과)과 personas.json(있을 때만)을 DB에 넣는다."""
+    base = Path(data_dir_ or data_dir())
+    load = lambda name: json.loads((base / name).read_text(encoding="utf-8")) if (base / name).exists() else None
+    personas, restaurants = load("personas.json") or [], load("restaurants.json")
     dump = lambda v: json.dumps(v, ensure_ascii=False)
     with conn:
         for p in personas:
@@ -46,13 +55,20 @@ def seed(conn: sqlite3.Connection, data_dir=DATA_DIR) -> None:
                 "VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING",
                 (p["id"], dump(p["hard_constraints"]), dump(p["preferences"]), dump(p["private"])),
             )
+        if restaurants is None:
+            return
         for r in restaurants:
             conn.execute(
-                "INSERT INTO restaurants (id, name, category, price, walk_min, tags, is_active) VALUES (?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(id) DO UPDATE SET name = excluded.name, category = excluded.category, price = excluded.price, "
-                "walk_min = excluded.walk_min, tags = excluded.tags, is_active = excluded.is_active",
-                (r["id"], r["name"], r["category"], r["price"], r["walk_min"], dump(r["tags"]), int(r["is_active"])),
+                "INSERT INTO restaurants (id, name, category, walk_min, tags, is_active, address, place_url) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, "
+                "category = excluded.category, walk_min = excluded.walk_min, tags = excluded.tags, "
+                "is_active = excluded.is_active, address = excluded.address, place_url = excluded.place_url",
+                (r["id"], r["name"], r["category"], r["walk_min"], dump(r["tags"]), int(r["is_active"]),
+                 r.get("address"), r.get("place_url")),
             )
+        # JSON에서 빠진 식당은 지우지 않고 끈다 (과거 협상·예측 기록이 참조한다).
+        ids = [r["id"] for r in restaurants]
+        conn.execute(f"UPDATE restaurants SET is_active = 0 WHERE id NOT IN ({','.join('?' * len(ids))})", ids)
 
 
 def save_feedback(conn: sqlite3.Connection, negotiation_id: int, user_id: str, satisfaction: int,
