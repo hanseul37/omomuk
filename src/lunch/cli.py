@@ -2,13 +2,17 @@ import argparse
 import sys
 from datetime import datetime
 
+import httpx
+
 from lunch.daily import run_today
 from lunch.negotiation.engine import run_negotiation
-from lunch.storage.db import connect, init_db, seed
+from lunch.kakao import KakaoError, import_to, settings
+from lunch.storage.db import connect, data_dir, init_db, seed
 
 
 def main(argv=None) -> None:
-    sys.stdout.reconfigure(encoding="utf-8")  # Windows에서 파이프로 받으면 cp949라 한글이 깨진다
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")  # Windows에서 파이프로 받으면 cp949라 한글이 깨진다
     parser = argparse.ArgumentParser(prog="lunch")
     sub = parser.add_subparsers(dest="cmd", required=True)
     neg = sub.add_parser("negotiate", help="참여자를 직접 지정해 협상한다")
@@ -17,7 +21,12 @@ def main(argv=None) -> None:
     neg.add_argument("--weather", help="날씨 (예: 비)")
     daily = sub.add_parser("run-today", help="오늘 취향을 입력한 사람들로 협상한다 (작업 스케줄러용)")
     daily.add_argument("--force", action="store_true", help="오늘 이미 돌았어도 다시 돈다")
+    imp = sub.add_parser("import-restaurants", help="카카오 로컬 API로 회사 근처 음식점을 가져온다")
+    imp.add_argument("--radius", type=int, help="반경(m). 기본은 LUNCH_RADIUS_M 또는 800")
+    imp.add_argument("--retag", action="store_true", help="직접 고친 태그를 버리고 자동 태그로 다시 단다")
     args = parser.parse_args(argv)
+    if args.cmd == "import-restaurants":
+        return import_restaurants(args)
 
     conn = connect()
     init_db(conn)
@@ -50,3 +59,24 @@ def main(argv=None) -> None:
     print(f"\n결과 ({res['status']}, {res['rounds']}라운드): {r['name']} | {r['category']} | "
           f"도보 {r['walk_min']}분")
     print(f"양보: {conceded} | 토큰: {res['total_tokens']} | 협상 id: {res['id']}")
+
+
+def import_restaurants(args) -> None:
+    path = data_dir() / "restaurants.json"
+    try:
+        cfg = settings()
+        if args.radius:
+            cfg["radius_m"] = args.radius
+        restaurants = import_to(path, retag=args.retag, **cfg)
+    except (KakaoError, httpx.HTTPError, ValueError, OSError) as e:
+        sys.exit(f"가져오기 실패: {e}")
+    conn = connect()
+    init_db(conn)
+    seed(conn)
+    by_cat = {}
+    for r in restaurants:
+        by_cat[r["category"]] = by_cat.get(r["category"], 0) + 1
+    print(f"반경 {cfg['radius_m']}m 음식점 {len(restaurants)}곳 → {path}")
+    print("분류: " + ", ".join(f"{c} {n}" for c, n in sorted(by_cat.items(), key=lambda kv: -kv[1])))
+    seafood = sum("해산물" in r["tags"] for r in restaurants)
+    print(f"해산물 태그 {seafood}곳. 태그는 자동 추정이라 알레르기 관련 태그는 꼭 확인하세요.")

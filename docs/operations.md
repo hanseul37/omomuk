@@ -2,6 +2,22 @@
 
 팀원은 각자 브라우저로 호스트 PC의 화면에 접속한다. DB(`data/lunch.db`)와 자동 협상은 호스트 PC에서만 돈다.
 
+## 0. 회사 근처 음식점 가져오기 (카카오 로컬 API)
+1. developers.kakao.com → 내 애플리케이션 → 앱 만들기 → "REST API 키" 복사.
+   앱 설정에서 카카오맵(로컬) API 사용이 꺼져 있으면 켠다
+2. `.env`에 추가
+   ```
+   KAKAO_REST_API_KEY=<REST API 키>
+   COMPANY_ADDRESS=서울 강남구 테헤란로 000   # 주소나 건물 이름
+   LUNCH_RADIUS_M=800                         # 선택, 기본 800m (도보 약 15분)
+   # 주소로 위치가 잘 안 잡히면 대신: LUNCH_ORIGIN=127.0276,37.4979 (경도,위도)
+   ```
+3. `uv run --env-file .env lunch import-restaurants` → `data/restaurants.json` 생성, DB에 반영
+4. `data/restaurants.json`을 열어 확인한다
+   - 안 가는 곳은 `"is_active": false`
+   - 태그는 카테고리·가게 이름으로 자동 추정한 것이다. **알레르기 관련 태그(해산물 등)는 꼭 확인**
+   - 다시 가져와도 직접 고친 태그·is_active는 유지된다 (`--retag`를 붙이면 태그를 새로 추정)
+
 ## 1. 화면 서버 띄우기
 ```
 cd C:\Users\hanse\Documents\Food

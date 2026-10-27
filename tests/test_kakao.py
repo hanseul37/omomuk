@@ -1,0 +1,88 @@
+import json
+
+import httpx
+import pytest
+
+from lunch import kakao
+from lunch.storage.db import connect, init_db, seed
+
+ORIGIN = (127.0, 37.5)
+
+
+def place(i, name, category, dx=0.0005):
+    return {"id": str(i), "place_name": name, "category_name": category, "x": str(ORIGIN[0] + dx),
+            "y": str(ORIGIN[1]), "road_address_name": f"테헤란로 {i}", "place_url": f"http://place.map.kakao.com/{i}"}
+
+
+def transport(places, cap_split_over=45):
+    """rect 안에 든 장소만 돌려주는 가짜 카카오 서버. 페이지당 15건."""
+    calls = []
+
+    def handler(req):
+        assert req.headers["Authorization"] == "KakaoAK test-key"
+        q = dict(req.url.params)
+        calls.append(q)
+        if req.url.path.endswith("/address.json"):
+            return httpx.Response(200, json={"documents": [{"x": str(ORIGIN[0]), "y": str(ORIGIN[1])}]})
+        assert q["category_group_code"] == "FD6"
+        x1, y1, x2, y2 = map(float, q["rect"].split(","))
+        inside = [p for p in places if x1 <= float(p["x"]) < x2 and y1 <= float(p["y"]) < y2 + 1e-9]
+        page = int(q["page"])
+        shown = inside[:45]
+        docs = shown[(page - 1) * 15: page * 15]
+        return httpx.Response(200, json={"meta": {"total_count": len(inside), "pageable_count": len(shown),
+                                                  "is_end": page * 15 >= len(shown)}, "documents": docs})
+    return httpx.MockTransport(handler), calls
+
+
+def test_auto_tags():
+    tags = kakao.auto_tags("음식점 > 한식 > 해장국", "청진동해장국")
+    assert {"해장국", "국물", "해장", "밥", "든든"} <= set(tags)
+    assert "해산물" in kakao.auto_tags("음식점 > 한식 > 국수 > 칼국수", "바다해물칼국수")
+    assert "빵" in kakao.auto_tags("음식점 > 간식 > 제과,베이커리", "파리바게뜨")
+
+
+def test_fetch_filters_and_converts():
+    places = [place(1, "청진동해장국", "음식점 > 한식 > 해장국"),
+              place(2, "먼 곳 식당", "음식점 > 한식", dx=0.05),          # 반경 밖
+              place(3, "호프집", "음식점 > 술집 > 호프,요리주점")]       # 술집 제외
+    t, _ = transport(places)
+    got = kakao.fetch_restaurants("test-key", 800, address="서울 강남구 테헤란로 1", transport=t)
+    assert [r["id"] for r in got] == ["k_1"]
+    r = got[0]
+    assert r["category"] == "한식" and r["walk_min"] >= 1 and r["place_url"].startswith("http")
+
+
+def test_splits_rect_when_over_45():
+    places = [place(i, f"식당{i}", "음식점 > 분식", dx=(i - 50) * 0.00008) for i in range(100)]
+    t, calls = transport(places)
+    got = kakao.fetch_restaurants("test-key", 800, origin=ORIGIN, transport=t)
+    assert len(got) == 100  # 45건 제한을 사각형 분할로 넘는다
+    assert len(calls) > 3
+
+
+def test_import_keeps_manual_edits_and_seeds(tmp_path, monkeypatch):
+    path = tmp_path / "restaurants.json"
+    t, _ = transport([place(1, "청진동해장국", "음식점 > 한식 > 해장국")])
+    kakao.import_to(path, "test-key", 800, origin=ORIGIN, transport=t)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data[0]["tags"] = ["직접 고침"]
+    data[0]["is_active"] = False
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    again = kakao.import_to(path, "test-key", 800, origin=ORIGIN, transport=t)
+    assert again[0]["tags"] == ["직접 고침"] and again[0]["is_active"] is False
+
+    monkeypatch.setenv("LUNCH_DATA_DIR", str(tmp_path))
+    conn = connect(tmp_path / "x.db")
+    init_db(conn)
+    seed(conn)
+    assert conn.execute("SELECT place_url FROM restaurants WHERE id = 'k_1'").fetchone()[0].startswith("http")
+
+
+def test_settings_require_key(monkeypatch):
+    monkeypatch.delenv("KAKAO_REST_API_KEY", raising=False)
+    with pytest.raises(kakao.KakaoError, match="KAKAO_REST_API_KEY"):
+        kakao.settings()
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "k")
+    monkeypatch.setenv("LUNCH_ORIGIN", "127.1,37.5")
+    assert kakao.settings()["origin"] == (127.1, 37.5)

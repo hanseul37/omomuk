@@ -14,8 +14,10 @@ NOTE_LABEL = "한마디 (예: 어제 회식해서 해장하고 싶어요)"
 WALK = {"5분": 5, "10분": 10, "15분": 15}
 AMOUNT_TAGS = {"가볍게": "가벼움", "든든하게": "든든"}
 AVOID_CATEGORIES = {
-    "한식": {"한식", "국밥", "칼국수"}, "중식": {"중식"}, "일식": {"일식"}, "양식": {"양식", "베이커리"},
-    "분식": {"분식"}, "아시안": {"베트남"}, "샐러드·포케": {"샐러드", "포케"},
+    # 카카오 2단계 분류(한식·중식·아시아음식 등)와 세부 분류 태그를 함께 본다.
+    "한식": {"한식", "국밥", "칼국수"}, "중식": {"중식"}, "일식": {"일식"},
+    "양식": {"양식", "베이커리", "패스트푸드", "패밀리레스토랑"}, "분식": {"분식"},
+    "아시안": {"베트남", "아시아음식"}, "샐러드·포케": {"샐러드", "포케"},
 }
 
 
@@ -26,8 +28,9 @@ def wanted_tags(answers: dict) -> set[str]:
     return tags
 
 
-def avoided(answers: dict, category: str) -> bool:
-    return any(category in AVOID_CATEGORIES[a] for a in answers.get("avoid", []))
+def avoided(answers: dict, category: str, tags=()) -> bool:
+    names = {category, *tags}
+    return any(names & AVOID_CATEGORIES[a] for a in answers.get("avoid", []))
 
 
 def walk_limit(answers: dict) -> int | None:
