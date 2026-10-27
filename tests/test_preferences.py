@@ -1,0 +1,69 @@
+import pytest
+
+from lunch.negotiation.engine import run_negotiation
+from lunch.predictor.interface import get_predictor
+from lunch.preferences import avoided, budget_walk, describe, wanted_tags
+from lunch.storage.db import connect, daily_inputs, init_db, save_daily_input, save_profile, load_profile, seed
+
+ALL = ["u_jihoon", "u_sua", "u_minho"]
+
+
+@pytest.fixture
+def conn(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    conn = connect(tmp_path / "test.db")
+    init_db(conn)
+    seed(conn)
+    yield conn
+    conn.close()
+
+
+def test_answer_mapping():
+    a = {"kinds": ["면"], "tastes": ["매운맛"], "amount": "든든하게", "avoid": ["한식"], "budget": "8천원"}
+    assert wanted_tags(a) == {"면", "매운맛", "든든"}
+    assert avoided(a, "국밥") and not avoided(a, "중식")
+    assert budget_walk(a, {"budget": 12000, "max_walk_min": 10}) == (8000, 10)
+    assert "면" in describe(a) and describe({}) == "(입력 없음)"
+
+
+def test_predictor_uses_answers(conn):
+    p = get_predictor(conn)
+    base = p.predict(["u_minho"], ["r_003", "r_007"], {})
+    today = p.predict(["u_minho"], ["r_003", "r_007"],
+                      {"answers": {"u_minho": {"kinds": ["면"], "avoid": ["한식"]}}})
+    assert today[("u_minho", "r_003")] > base[("u_minho", "r_003")]   # 쌀국수(면)
+    assert today[("u_minho", "r_007")] < base[("u_minho", "r_007")]   # 김치찌개(한식) 회피
+
+
+def test_today_budget_filters_candidates(conn):
+    res = run_negotiation(conn, ALL, answers={"u_sua": {"budget": "8천원"}})
+    prices = [r[0] for r in conn.execute(
+        "SELECT price FROM restaurants JOIN predictions p ON p.restaurant_id = restaurants.id "
+        "WHERE p.negotiation_id = ?", (res["id"],))]
+    assert prices and max(prices) <= 8000
+
+
+def test_answers_reach_prompt_and_note(conn, monkeypatch):
+    prompts = []
+
+    def fake_chat(role, msgs, cls, mock_obj=None, check=None):
+        prompts.append(msgs[0]["content"])
+        return mock_obj, {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": "fake"}
+
+    monkeypatch.setattr("lunch.negotiation.agents.chat_json", fake_chat)
+    res = run_negotiation(conn, ALL, answers={"u_jihoon": {"kinds": ["면"], "note": "해장 필요"}})
+    assert "면" in prompts[0] and "해장 필요" in prompts[0]
+    assert conn.execute("SELECT note FROM daily_notes WHERE negotiation_id = ?", (res["id"],)).fetchone()[0] == "해장 필요"
+
+
+def test_daily_input_and_profile_storage(conn):
+    save_daily_input(conn, "2026-10-27", "u_sua", {"kinds": ["밥"]})
+    save_daily_input(conn, "2026-10-27", "u_sua", {"kinds": ["면"]})
+    assert daily_inputs(conn, "2026-10-27") == {"u_sua": {"kinds": ["면"]}}
+    save_profile(conn, "u_new", "하늘", "negotiator", {"allergies": ["해산물"]}, {}, {}, 11000, 8)
+    p = load_profile(conn, "u_new")
+    assert p["name"] == "하늘" and p["hard_constraints"]["allergies"] == ["해산물"]
+    seed(conn)  # 다시 시드해도 화면에서 고친 프로필을 덮어쓰지 않는다
+    save_profile(conn, "u_sua", "수아", "stubborn", {}, {}, {}, 15000, 12)
+    seed(conn)
+    assert load_profile(conn, "u_sua")["negotiation_style"] == "stubborn"

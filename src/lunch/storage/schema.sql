@@ -87,6 +87,15 @@ CREATE TABLE IF NOT EXISTS feedback (
     created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 출근 후 점심 전까지 입력하는 오늘의 취향. date는 로컬 날짜(YYYY-MM-DD).
+CREATE TABLE IF NOT EXISTS daily_inputs (
+    date       TEXT NOT NULL,
+    user_id    TEXT NOT NULL REFERENCES users(id),
+    answers    TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (date, user_id)
+);
+
 -- 부분 수용 시 +0.5가 있어서 REAL.
 CREATE TABLE IF NOT EXISTS concessions (
     user_id        TEXT NOT NULL REFERENCES users(id),

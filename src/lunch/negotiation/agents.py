@@ -4,6 +4,7 @@ from string import Template
 
 from lunch.llm.client import chat_json
 from lunch.negotiation.protocol import Message, State
+from lunch.preferences import budget_walk, describe, wanted_tags
 from lunch.storage.db import ROOT
 
 PROMPTS = ROOT / "prompts"
@@ -64,7 +65,9 @@ def rule_message(uid: str, rnd: int, s: State) -> Message:
         score=to_score(s.preds[(uid, rid)]), reason=reason, concession=concession)
     mine = s.ranked(uid)
     if rnd == 1:
-        return msg("propose", mine[0], f"오늘은 {name(mine[0])}이(가) 제일 끌려요.")
+        matched = [t for t in s.candidates[mine[0]]["tags"] if t in wanted_tags(s.answers.get(uid, {}))]
+        why = f"오늘 {', '.join(matched)} 당겨서 " if matched else "오늘은 "
+        return msg("propose", mine[0], f"{why}{name(mine[0])}이(가) 제일 끌려요.")
     leader = s.leader()
     if leader in mine[:2]:
         return msg("support", leader, f"{name(leader)} 좋아요.")
@@ -114,11 +117,13 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         instruction = (f"현재 선두 후보는 {leader} {s.candidates[leader]['name']}이다. 압축된 후보 중에서 "
                        "찬성(support), 반대(object), 절충안(counter_propose), 양보(concede) 중 하나를 고른다. "
                        "협상 스타일을 지킨다.")
+    budget, walk = budget_walk(s.answers.get(uid, {}), u)
     prompt = render(
         "agent.md", user_id=uid, name=u["name"], style=STYLES[u["negotiation_style"]],
         preferences=dump(u["preferences"]), hard_constraints=dump(u["hard_constraints"]),
-        private=dump(u["private"]), budget=u["budget"], max_walk_min=u["max_walk_min"],
-        points=s.points.get(uid, 0), note=s.notes.get(uid) or "(없음)",
+        private=dump(u["private"]), budget=budget, max_walk_min=walk,
+        points=s.points.get(uid, 0),
+        today=describe(s.answers.get(uid, {}) | ({"note": s.notes[uid]} if s.notes.get(uid) else {})),
         candidates=candidate_lines(s, rids, uid), history=history_lines(s),
         round=rnd, instruction=instruction, actions=actions, allowed=", ".join(rids))
     msgs = [{"role": "system", "content": prompt},

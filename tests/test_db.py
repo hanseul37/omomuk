@@ -26,7 +26,7 @@ def test_seed_is_idempotent(conn):
     seed(conn)
     init_db(conn)
     seed(conn)
-    assert (count(conn, "users"), count(conn, "profiles"), count(conn, "restaurants")) == (3, 3, 15)
+    assert (count(conn, "users"), count(conn, "profiles"), count(conn, "restaurants")) == (3, 3, 16)
 
 
 def test_foreign_key_enforced(conn):

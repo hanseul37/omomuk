@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SCHEMA = Path(__file__).with_name("schema.sql")
 DATA_DIR = ROOT / "data"
 TABLES = ["users", "profiles", "restaurants", "negotiations", "daily_notes",
-          "messages", "predictions", "feedback", "concessions"]
+          "messages", "predictions", "feedback", "concessions", "daily_inputs"]
 
 
 def connect(path=None) -> sqlite3.Connection:
@@ -32,15 +32,12 @@ def seed(conn: sqlite3.Connection, data_dir=DATA_DIR) -> None:
     dump = lambda v: json.dumps(v, ensure_ascii=False)
     with conn:
         for p in personas:
-            # INSERT OR REPLACE는 users 행을 지웠다 다시 넣어서 profiles FK가 깨지므로 upsert를 쓴다.
+            # 화면에서 고친 프로필을 덮어쓰지 않도록 없을 때만 넣는다. 식당은 기준 데이터라 매번 갱신한다.
+            conn.execute("INSERT INTO users (id, name, negotiation_style) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
+                         (p["id"], p["name"], p["negotiation_style"]))
             conn.execute(
-                "INSERT INTO users (id, name, negotiation_style) VALUES (?, ?, ?) "
-                "ON CONFLICT(id) DO UPDATE SET name = excluded.name, negotiation_style = excluded.negotiation_style",
-                (p["id"], p["name"], p["negotiation_style"]),
-            )
-            conn.execute(
-                "INSERT OR REPLACE INTO profiles (user_id, hard_constraints, preferences, private, budget, max_walk_min) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO profiles (user_id, hard_constraints, preferences, private, budget, max_walk_min) "
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING",
                 (p["id"], dump(p["hard_constraints"]), dump(p["preferences"]), dump(p["private"]),
                  p["budget"], p["max_walk_min"]),
             )
@@ -76,6 +73,75 @@ def pending_feedback(conn: sqlite3.Connection, days: int = 2) -> list[dict]:
         if users:
             out.append({"id": n["id"], "created_at": n["created_at"], "restaurant": n["restaurant"], "users": users})
     return out
+
+
+def save_profile(conn: sqlite3.Connection, user_id: str, name: str, negotiation_style: str,
+                 hard_constraints: dict, preferences: dict, private: dict, budget: int, max_walk_min: int) -> None:
+    dump = lambda v: json.dumps(v, ensure_ascii=False)
+    with conn:
+        conn.execute("INSERT INTO users (id, name, negotiation_style) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
+                     "SET name = excluded.name, negotiation_style = excluded.negotiation_style",
+                     (user_id, name, negotiation_style))
+        conn.execute(
+            "INSERT INTO profiles (user_id, hard_constraints, preferences, private, budget, max_walk_min) "
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET hard_constraints = excluded.hard_constraints, "
+            "preferences = excluded.preferences, private = excluded.private, budget = excluded.budget, "
+            "max_walk_min = excluded.max_walk_min, updated_at = CURRENT_TIMESTAMP",
+            (user_id, dump(hard_constraints), dump(preferences), dump(private), budget, max_walk_min))
+
+
+def load_profile(conn: sqlite3.Connection, user_id: str) -> dict | None:
+    row = conn.execute("SELECT * FROM users JOIN profiles ON profiles.user_id = users.id WHERE users.id = ?",
+                       (user_id,)).fetchone()
+    if row is None:
+        return None
+    p = dict(row)
+    for k in ("hard_constraints", "preferences", "private"):
+        p[k] = json.loads(p[k])
+    return p
+
+
+def save_daily_input(conn: sqlite3.Connection, day: str, user_id: str, answers: dict) -> None:
+    """오늘의 취향 답변 저장. day는 로컬 날짜 YYYY-MM-DD, 다시 저장하면 덮어쓴다."""
+    with conn:
+        conn.execute("INSERT INTO daily_inputs (date, user_id, answers) VALUES (?, ?, ?) ON CONFLICT(date, user_id) "
+                     "DO UPDATE SET answers = excluded.answers, updated_at = CURRENT_TIMESTAMP",
+                     (day, user_id, json.dumps(answers, ensure_ascii=False)))
+
+
+def daily_inputs(conn: sqlite3.Connection, day: str) -> dict[str, dict]:
+    rows = conn.execute("SELECT user_id, answers FROM daily_inputs WHERE date = ? ORDER BY updated_at", (day,))
+    return {r["user_id"]: json.loads(r["answers"]) for r in rows}
+
+
+def negotiation_on(conn: sqlite3.Connection, day: str) -> sqlite3.Row | None:
+    """그날 결과가 난 마지막 협상."""
+    return conn.execute("SELECT * FROM negotiations WHERE json_extract(context, '$.date') = ? "
+                        "AND status IN ('agreed', 'decided') ORDER BY id DESC LIMIT 1", (day,)).fetchone()
+
+
+def list_negotiations(conn: sqlite3.Connection, limit: int = 50) -> list[sqlite3.Row]:
+    return conn.execute("SELECT n.*, r.name AS restaurant FROM negotiations n "
+                        "LEFT JOIN restaurants r ON r.id = n.result_restaurant_id ORDER BY n.id DESC LIMIT ?",
+                        (limit,)).fetchall()
+
+
+def load_negotiation(conn: sqlite3.Connection, nid: int) -> dict:
+    """협상 기록 화면용: 협상, 발언, 후보 식당, 예측 점수, 양보를 한 번에 읽는다."""
+    neg = dict(conn.execute("SELECT * FROM negotiations WHERE id = ?", (nid,)).fetchone())
+    preds = {(r["user_id"], r["restaurant_id"]): r["predicted_score"] for r in conn.execute(
+        "SELECT user_id, restaurant_id, predicted_score FROM predictions WHERE negotiation_id = ? ORDER BY id", (nid,))}
+    rids = list(dict.fromkeys(r for _, r in preds))
+    restaurants = {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in conn.execute(
+        f"SELECT * FROM restaurants WHERE id IN ({','.join('?' * len(rids))})", rids)}
+    return {
+        "negotiation": neg,
+        "messages": conn.execute("SELECT * FROM messages WHERE negotiation_id = ? ORDER BY id", (nid,)).fetchall(),
+        "candidates": {r: restaurants[r] for r in rids},
+        "predictions": preds,
+        "concessions": {r["user_id"]: r["points"] for r in conn.execute(
+            "SELECT user_id, points FROM concessions WHERE negotiation_id = ?", (nid,))},
+    }
 
 
 if __name__ == "__main__":

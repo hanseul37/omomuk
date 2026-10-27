@@ -7,6 +7,7 @@ from lunch.negotiation.agents import agent_message, prompt_version
 from lunch.negotiation.mediator import decide
 from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
+from lunch.preferences import budget_walk
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
 MAX_CANDIDATES = 7
@@ -34,9 +35,11 @@ def violates(user: dict, restaurant: dict) -> bool:
     return bool(banned & (set(restaurant["tags"]) | {restaurant["category"]}))
 
 
-def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict]) -> list[dict]:
-    budget = min(u["budget"] for u in users.values())
-    walk = min(u["max_walk_min"] for u in users.values())
+def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
+                      answers: dict[str, dict] | None = None) -> list[dict]:
+    limits = [budget_walk((answers or {}).get(uid, {}), u) for uid, u in users.items()]
+    budget = min(b for b, _ in limits)
+    walk = min(w for _, w in limits)
     rows = conn.execute("SELECT * FROM restaurants WHERE is_active = 1 AND price <= ? AND walk_min <= ? ORDER BY id",
                         (budget, walk))
     restaurants = [dict(r, tags=json.loads(r["tags"])) for r in rows]
@@ -52,8 +55,9 @@ def recent_points(conn: sqlite3.Connection, user_ids: list[str]) -> dict[str, fl
 
 def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[str, str] | None = None,
                     context: dict | None = None, source: str = "real", predictor: Predictor | None = None,
-                    on_message=None) -> dict:
-    notes = notes or {}
+                    on_message=None, answers: dict[str, dict] | None = None) -> dict:
+    answers = answers or {}
+    notes = notes or {u: a["note"] for u, a in answers.items() if a.get("note")}
     context = {"weekday": date.today().strftime("%a")} | (context or {})
     predictor = predictor or get_predictor(conn)
     users = load_users(conn, user_ids)
@@ -84,10 +88,11 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
             on_message(msg, s)
 
     try:
-        candidates = filter_candidates(conn, users)
+        candidates = filter_candidates(conn, users, answers)
         if not candidates:
             raise ValueError("예산·거리·하드 제약을 만족하는 식당이 없다")
-        preds = predictor.predict(user_ids, [r["id"] for r in candidates], context | {"notes": notes})
+        preds = predictor.predict(user_ids, [r["id"] for r in candidates],
+                                  context | {"notes": notes, "answers": answers})
         candidates = sorted(candidates, key=lambda r: sum(preds[(u, r["id"])] for u in user_ids),
                             reverse=True)[:MAX_CANDIDATES]
         with conn:
@@ -95,7 +100,7 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
                 "INSERT INTO predictions (negotiation_id, user_id, restaurant_id, predicted_score, model_version) "
                 "VALUES (?, ?, ?, ?, ?)",
                 [(nid, u, r["id"], preds[(u, r["id"])], predictor.version) for u in user_ids for r in candidates])
-        s = State(users, {r["id"]: r for r in candidates}, preds, recent_points(conn, user_ids), notes)
+        s = State(users, {r["id"]: r for r in candidates}, preds, recent_points(conn, user_ids), notes, answers)
         s.shortlist = sorted(s.candidates, key=s.group_score, reverse=True)[:SHORTLIST]
 
         for rnd in range(1, MAX_ROUNDS + 2):

@@ -25,6 +25,7 @@ class State:
     preds: dict[tuple[str, str], float]      # 예상 만족도 1~5
     points: dict[str, float]                 # 최근 2주 양보 포인트
     notes: dict[str, str]
+    answers: dict[str, dict] = field(default_factory=dict)   # 오늘의 취향 답변
     shortlist: list[str] = field(default_factory=list)
     history: list[Message] = field(default_factory=list)
 
