@@ -75,3 +75,11 @@ def test_wrong_amount():
     assert wrong_amount({"amount": "든든하게"}, light) and not wrong_amount({"amount": "든든하게"}, hearty)
     assert wrong_amount({"amount": "가볍게"}, hearty) and not wrong_amount({}, light)
     assert not wrong_amount({"amount": "든든하게"}, light + [{"든든"}])  # 메뉴판에 든든한 메뉴가 있으면 감점 없음
+
+
+def test_today_avoid_filters_candidates(conn):
+    res = run_negotiation(conn, ALL, answers={"u_sua": {"avoid": ["한식"]}})
+    cats = [r[0] for r in conn.execute(
+        "SELECT DISTINCT category FROM restaurants JOIN predictions p ON p.restaurant_id = restaurants.id "
+        "WHERE p.negotiation_id = ?", (res["id"],))]
+    assert cats and "한식" not in cats and "국밥" not in cats

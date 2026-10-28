@@ -7,7 +7,7 @@ from lunch.negotiation.agents import agent_message, prompt_version
 from lunch.negotiation.mediator import decide
 from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
-from lunch.preferences import POLARIZING, has_other_menu, walk_limit
+from lunch.preferences import POLARIZING, avoided, has_other_menu, walk_limit
 from lunch.storage.db import attach_menus
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
@@ -49,7 +49,10 @@ def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
                         (min(limits, default=10**6),))
     restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in rows})
     # 하드 제약은 식당 기본 태그로 거른다 (메뉴판은 빠진 메뉴가 있을 수 있다). 호불호 음식만 메뉴판 예외를 둔다.
-    return [r for r in restaurants.values() if not any(violates(u, r) for u in users.values())]
+    # 오늘 피하고 싶다고 고른 음식도 도보 제한처럼 뺀다 (감점만 하면 다수가 원할 때 그대로 정해진다).
+    today = answers or {}
+    return [r for r in restaurants.values() if not any(violates(u, r) for u in users.values())
+            and not any(avoided(today.get(uid, {}), r["category"], r["tags"]) for uid in users)]
 
 
 def pick_candidates(candidates: list[dict], user_ids: list[str], preds: dict) -> list[dict]:
