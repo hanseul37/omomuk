@@ -74,7 +74,9 @@ def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=N
     client = client or _get_client()
     model = model_name(role)
     # NIM 권장 방식. json_object 모드는 빈 객체도 허용해서 쓰지 않는다.
-    kwargs = {"extra_body": {"guided_json": model_cls.model_json_schema()}}
+    # 생각(thinking)은 끈다: 짧은 발언엔 필요 없고 응답만 느려진다. 모르는 모델은 이 값을 무시한다.
+    kwargs = {"extra_body": {"guided_json": model_cls.model_json_schema(),
+                             "chat_template_kwargs": {"enable_thinking": False}}}
     messages = list(messages)
     usage = {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": model}
     error = None
@@ -86,7 +88,9 @@ def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=N
         if resp.usage:
             usage["tokens_in"] += resp.usage.prompt_tokens
             usage["tokens_out"] += resp.usage.completion_tokens
-        text = resp.choices[0].message.content or ""
+        msg = resp.choices[0].message
+        # 추론 모델은 guided_json 결과를 본문 대신 reasoning_content에 담기도 한다.
+        text = msg.content or (getattr(msg, "model_extra", None) or {}).get("reasoning_content") or ""
         try:
             obj = model_cls.model_validate_json(_extract_json(text))
             if check:
