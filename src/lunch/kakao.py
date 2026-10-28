@@ -114,7 +114,7 @@ def text_tags(text: str) -> list[str]:
 DINNER_CATEGORIES = ("> 삼겹살", "> 곱창,막창", "양꼬치", "> 갈비", "> 장어", "> 오리", "> 회", "참치회")
 DINNER_WORDS = ("숯불", "화로", "갈매기", "냉삼", "연탄", "포차", "펍", "오마카세", "양갈비", "생고기", "소금구이",
                 "이자카야", "한우상회", "한우촌", "램")
-LUNCH_WORDS = ("국밥", "순대국", "순댓국", "해장국", "찌개", "백반", "정식", "탕", "국수", "덮밥")
+LUNCH_WORDS = ("국밥", "순대국", "순댓국", "해장국", "찌개", "백반", "정식", "탕", "국수", "덮밥", "제육")
 DINNER_MENU_WORDS = ("삼겹", "목살", "항정", "갈매기살", "생갈비", "양갈비", "양꼬치", "곱창", "막창", "대창", "숯불",
                      "모듬회", "사시미", "오마카세", "꽃등심", "차돌", "구이")
 
@@ -123,7 +123,7 @@ def dinner_place(category_name: str, place_name: str) -> bool:
     if any(w in place_name for w in LUNCH_WORDS):  # 할매순대국&할매포차처럼 점심 메뉴가 이름에 있으면 점심 가능
         return False
     return (any(c in category_name for c in DINNER_CATEGORIES) or any(w in place_name for w in DINNER_WORDS)
-            or (category_name.endswith("육류,고기") and "한우" in place_name))
+            or category_name.endswith("육류,고기"))  # 세부 분류 없는 '육류,고기'는 거의 다 구이 고깃집이다
 
 
 def menu_tags(name: str) -> list[str]:

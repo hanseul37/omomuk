@@ -117,5 +117,7 @@ def test_dinner_places():
     assert "저녁" in kakao.auto_tags("음식점 > 한식 > 육류,고기", "칠성집갈매기")
     assert "저녁" not in kakao.auto_tags("음식점 > 한식 > 순대", "굿맘할매순대국&할매포차")  # 점심 메뉴가 이름에 있다
     assert "저녁" not in kakao.auto_tags("음식점 > 한식 > 국밥", "신가한우국밥")
+    assert "저녁" in kakao.auto_tags("음식점 > 한식 > 육류,고기", "문정목장")
+    assert "저녁" not in kakao.auto_tags("음식점 > 한식 > 육류,고기", "88제육 송파점")
     assert "저녁" in kakao.menu_tags("생삼겹살") and "저녁" not in kakao.menu_tags("점심특선 김치찌개")
     assert "저녁" not in kakao.menu_tags("고등어 생선구이")
