@@ -4,7 +4,7 @@ from datetime import date
 import mlflow
 import mlflow.lightgbm
 
-from lunch.ml.features import History, frame, labeled, load_restaurants
+from lunch.ml.features import History, eaten_tags, frame, labeled, load_restaurants
 from lunch.ml.train import CHAMPION, model_name, tracking_uri
 from lunch.predictor.rule_based import RuleBasedPredictor
 
@@ -30,7 +30,7 @@ class LGBMPredictor:
         if as_of < self.upto:
             self.hist, self.upto = History(), ""
         for r in labeled(self.conn, self.source, before=as_of, since=self.upto):
-            self.hist.add(r["user_id"], self.restaurants[r["rid"]], r["satisfaction"], r["day"])
+            self.hist.add(r["user_id"], self.restaurants[r["rid"]], r["satisfaction"], r["day"], eaten_tags(r))
         self.upto = as_of
 
     def predict(self, user_ids, restaurant_ids, context):

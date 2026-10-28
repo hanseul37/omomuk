@@ -28,6 +28,16 @@ def wanted_tags(answers: dict) -> set[str]:
     return tags
 
 
+def options(r: dict) -> list[set[str]]:
+    """한 번에 먹을 수 있는 태그 묶음: 식당 기본 태그 + 메뉴판의 메뉴별 태그.
+    태그를 다 합치지 않고 메뉴 하나씩 보는 이유: 메뉴가 많이 등록된 식당만 점수가 부풀지 않게."""
+    return [set(r["tags"])] + [set(m["tags"]) for m in r.get("menus", [])]
+
+
+def best_match(opts: list[set[str]], tags: set[str]) -> int:
+    return max((len(o & tags) for o in opts), default=0)
+
+
 def avoided(answers: dict, category: str, tags=()) -> bool:
     names = {category, *tags}
     return any(names & AVOID_CATEGORIES[a] for a in answers.get("avoid", []))

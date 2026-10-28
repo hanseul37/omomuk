@@ -7,7 +7,9 @@ ROOT = Path(__file__).resolve().parents[3]
 SCHEMA = Path(__file__).with_name("schema.sql")
 DATA_DIR = ROOT / "data"
 TABLES = ["users", "profiles", "restaurants", "negotiations", "daily_notes",
-          "messages", "predictions", "feedback", "concessions", "daily_inputs"]
+          "messages", "predictions", "feedback", "concessions", "daily_inputs", "menu_items"]
+MAX_MENU_NAME = 40
+MAX_PRICE = 1_000_000
 
 
 def connect(path=None) -> sqlite3.Connection:
@@ -31,6 +33,8 @@ def init_db(conn: sqlite3.Connection) -> None:
     for col in ("address", "place_url"):
         if col not in cols("restaurants"):
             conn.execute(f"ALTER TABLE restaurants ADD COLUMN {col} TEXT")
+    if "menu_item_id" not in cols("feedback"):
+        conn.execute("ALTER TABLE feedback ADD COLUMN menu_item_id INTEGER REFERENCES menu_items(id)")
     conn.commit()
 
 
@@ -72,18 +76,54 @@ def seed(conn: sqlite3.Connection, data_dir_=None) -> None:
 
 
 def save_feedback(conn: sqlite3.Connection, negotiation_id: int, user_id: str, satisfaction: int,
-                  source: str = "real") -> None:
-    """만족도(1~5)를 저장한다. 같은 사람·협상에 다시 저장하면 덮어쓴다."""
+                  source: str = "real", menu_item_id: int | None = None) -> None:
+    """만족도(1~5)와 먹은 메뉴를 저장한다. 같은 사람·협상에 다시 저장하면 덮어쓴다."""
     with conn:
         conn.execute("DELETE FROM feedback WHERE negotiation_id = ? AND user_id = ?", (negotiation_id, user_id))
-        conn.execute("INSERT INTO feedback (negotiation_id, user_id, satisfaction, source) VALUES (?, ?, ?, ?)",
-                     (negotiation_id, user_id, satisfaction, source))
+        conn.execute("INSERT INTO feedback (negotiation_id, user_id, satisfaction, source, menu_item_id) "
+                     "VALUES (?, ?, ?, ?, ?)", (negotiation_id, user_id, satisfaction, source, menu_item_id))
+
+
+def add_menu_item(conn: sqlite3.Connection, restaurant_id: str, name: str, price: int | None = None,
+                  user_id: str | None = None) -> int:
+    """메뉴를 식당 메뉴판에 넣고 id를 돌려준다. 이미 있으면 가격만 새 값으로 갱신한다 (가격을 넣었을 때)."""
+    from lunch.kakao import text_tags
+    name = " ".join(name.split())
+    if not name or len(name) > MAX_MENU_NAME:
+        raise ValueError(f"메뉴 이름은 1~{MAX_MENU_NAME}자로 입력해 주세요.")
+    if price is not None and not 0 <= int(price) <= MAX_PRICE:
+        raise ValueError("가격을 확인해 주세요.")
+    with conn:
+        conn.execute(
+            "INSERT INTO menu_items (restaurant_id, name, price, tags, created_by) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(restaurant_id, name) DO UPDATE SET price = COALESCE(excluded.price, menu_items.price)",
+            (restaurant_id, name, None if price is None else int(price),
+             json.dumps(text_tags(name), ensure_ascii=False), user_id))
+    return conn.execute("SELECT id FROM menu_items WHERE restaurant_id = ? AND name = ?",
+                        (restaurant_id, name)).fetchone()[0]
+
+
+def menus_by_restaurant(conn: sqlite3.Connection) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for r in conn.execute("SELECT * FROM menu_items ORDER BY restaurant_id, name"):
+        out.setdefault(r["restaurant_id"], []).append(dict(r, tags=json.loads(r["tags"])))
+    return out
+
+
+def attach_menus(conn: sqlite3.Connection, restaurants: dict[str, dict]) -> dict[str, dict]:
+    """식당 dict에 menus(이름·가격·태그 목록)와 price(메뉴 가격 중간값, 모르면 None)를 붙인다."""
+    menus = menus_by_restaurant(conn)
+    for rid, r in restaurants.items():
+        r["menus"] = menus.get(rid, [])
+        prices = sorted(m["price"] for m in r["menus"] if m["price"] is not None)
+        r["price"] = prices[len(prices) // 2] if prices else None
+    return restaurants
 
 
 def pending_feedback(conn: sqlite3.Connection, days: int = 2) -> list[dict]:
     """최근 결과가 난 협상 중 아직 만족도를 안 낸 참여자 목록."""
     rows = conn.execute(
-        "SELECT n.id, n.created_at, n.participants, r.name AS restaurant FROM negotiations n "
+        "SELECT n.id, n.created_at, n.participants, r.id AS rid, r.name AS restaurant FROM negotiations n "
         "JOIN restaurants r ON r.id = n.result_restaurant_id "
         "WHERE n.status IN ('agreed', 'decided') AND n.source = 'real' AND n.created_at >= datetime('now', ?) "
         "ORDER BY n.id DESC", (f"-{days} days",)).fetchall()
@@ -92,7 +132,8 @@ def pending_feedback(conn: sqlite3.Connection, days: int = 2) -> list[dict]:
         done = {r[0] for r in conn.execute("SELECT user_id FROM feedback WHERE negotiation_id = ?", (n["id"],))}
         users = [u for u in json.loads(n["participants"]) if u not in done]
         if users:
-            out.append({"id": n["id"], "created_at": n["created_at"], "restaurant": n["restaurant"], "users": users})
+            out.append({"id": n["id"], "created_at": n["created_at"], "rid": n["rid"], "restaurant": n["restaurant"],
+                        "users": users})
     return out
 
 
@@ -152,8 +193,8 @@ def load_negotiation(conn: sqlite3.Connection, nid: int) -> dict:
     preds = {(r["user_id"], r["restaurant_id"]): r["predicted_score"] for r in conn.execute(
         "SELECT user_id, restaurant_id, predicted_score FROM predictions WHERE negotiation_id = ? ORDER BY id", (nid,))}
     rids = list(dict.fromkeys(r for _, r in preds))
-    restaurants = {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in conn.execute(
-        f"SELECT * FROM restaurants WHERE id IN ({','.join('?' * len(rids))})", rids)}
+    restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in conn.execute(
+        f"SELECT * FROM restaurants WHERE id IN ({','.join('?' * len(rids))})", rids)})
     return {
         "negotiation": neg,
         "messages": conn.execute("SELECT * FROM messages WHERE negotiation_id = ? ORDER BY id", (nid,)).fetchall(),

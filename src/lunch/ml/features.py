@@ -10,26 +10,30 @@ from datetime import date
 
 import pandas as pd
 
-from lunch.preferences import avoided, walk_limit, wanted_tags
+from lunch.preferences import avoided, best_match, options, walk_limit, wanted_tags
+from lunch.storage.db import attach_menus
 
 TAGS = ["국물", "해장", "면", "밥", "빵", "고기", "해산물", "매운맛", "샐러드", "가벼움", "저칼로리", "담백", "기름진",
         "든든", "가성비"]
 CATEGORICAL = ["user_id", "category", "weekday", "weather"]
-NUMERIC = (["walk_min", "wanted_match", "avoided", "walk_limit", "has_input", "rule_score",
-            "u_mean", "u_n", "ur_mean", "ur_n", "uc_mean", "uc_n", "r_mean", "r_n", "days_since"]
+NUMERIC = (["walk_min", "price", "wanted_match", "avoided", "walk_limit", "has_input", "rule_score",
+            "u_mean", "u_n", "ur_mean", "ur_n", "uc_mean", "uc_n", "r_mean", "r_n", "ut_mean", "days_since"]
            + [f"tag_{t}" for t in TAGS])
 FEATURES = CATEGORICAL + NUMERIC
 
 
 class History:
-    """사람·식당·분류별 만족도 누적 (합, 건수)과 마지막 방문일."""
+    """사람·식당·분류·태그별 만족도 누적 (합, 건수)과 마지막 방문일."""
 
     def __init__(self):
         self.sums = defaultdict(lambda: [0.0, 0])
         self.last = {}
 
-    def add(self, uid: str, r: dict, sat: float, day: str) -> None:
-        for key in (("u", uid), ("ur", uid, r["id"]), ("uc", uid, r["category"]), ("r", r["id"])):
+    def add(self, uid: str, r: dict, sat: float, day: str, eaten_tags=None) -> None:
+        """eaten_tags: 먹은 메뉴의 태그. 메뉴를 안 적었으면 식당 기본 태그로 본다."""
+        tags = r["tags"] if eaten_tags is None else eaten_tags
+        for key in (("u", uid), ("ur", uid, r["id"]), ("uc", uid, r["category"]), ("r", r["id"]),
+                    *(("ut", uid, t) for t in tags)):
             self.sums[key][0] += sat
             self.sums[key][1] += 1
         self.last[(uid, r["id"])] = day
@@ -45,10 +49,15 @@ class History:
         day = context.get("date") or date.today().isoformat()
         last = self.last.get((uid, r["id"]))
         walk = walk_limit(answers)
+        opts = options(r)
+        every = set().union(*opts)
+        tag_means = [m for t in every if not math.isnan(m := self.stat("ut", uid, t)[0])]
         out = {
             "user_id": uid, "category": r["category"], "weekday": context.get("weekday", ""),
             "weather": context.get("weather", ""), "walk_min": r["walk_min"],
-            "wanted_match": len(set(r["tags"]) & wanted_tags(answers)),
+            "price": r["price"] if r.get("price") is not None else math.nan,
+            "ut_mean": sum(tag_means) / len(tag_means) if tag_means else math.nan,
+            "wanted_match": best_match(opts, wanted_tags(answers)),
             "avoided": int(avoided(answers, r["category"], r["tags"])),
             "walk_limit": walk if walk is not None else math.nan, "has_input": int(bool(answers)),
             "rule_score": rule_score,
@@ -57,8 +66,12 @@ class History:
         for name, key in (("u", ("u", uid)), ("ur", ("ur", uid, r["id"])), ("uc", ("uc", uid, r["category"])),
                           ("r", ("r", r["id"]))):
             out[f"{name}_mean"], out[f"{name}_n"] = self.stat(*key)
-        out |= {f"tag_{t}": int(t in r["tags"]) for t in TAGS}
+        out |= {f"tag_{t}": int(t in every) for t in TAGS}
         return out
+
+
+def eaten_tags(row) -> list[str] | None:
+    return json.loads(row["menu_tags"]) if row["menu_tags"] else None
 
 
 def frame(rows: list[dict]) -> pd.DataFrame:
@@ -69,14 +82,16 @@ def frame(rows: list[dict]) -> pd.DataFrame:
 
 
 def load_restaurants(conn: sqlite3.Connection) -> dict[str, dict]:
-    return {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in conn.execute("SELECT * FROM restaurants")}
+    # shortcut: 메뉴판·가격은 지금 시점 것을 쓴다 (과거 학습 행에도). 메뉴가 많이 쌓여 차이가 커지면 등록일로 거른다.
+    return attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in conn.execute("SELECT * FROM restaurants")})
 
 
 def labeled(conn: sqlite3.Connection, source: str, before: str | None = None, since: str = "") -> list[sqlite3.Row]:
     """결과 식당에 대한 만족도 기록, 날짜순. day는 협상 날짜(YYYY-MM-DD)."""
     return conn.execute(
         "SELECT substr(n.created_at, 1, 10) AS day, n.id AS nid, n.context, f.user_id, f.satisfaction, "
-        "n.result_restaurant_id AS rid FROM feedback f JOIN negotiations n ON n.id = f.negotiation_id "
+        "n.result_restaurant_id AS rid, m.tags AS menu_tags FROM feedback f "
+        "JOIN negotiations n ON n.id = f.negotiation_id LEFT JOIN menu_items m ON m.id = f.menu_item_id "
         "WHERE f.source = ? AND n.result_restaurant_id IS NOT NULL AND substr(n.created_at, 1, 10) >= ? "
         "AND substr(n.created_at, 1, 10) < ? ORDER BY day, n.id, f.user_id",
         (source, since, before or "9999")).fetchall()

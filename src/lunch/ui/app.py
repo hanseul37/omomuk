@@ -7,8 +7,9 @@ import streamlit as st
 from lunch.daily import RUN_AT, run_today, today
 from lunch.negotiation.agents import STYLES
 from lunch.preferences import NOTE_LABEL, QUESTIONS
-from lunch.storage.db import (connect, daily_inputs, init_db, list_negotiations, load_negotiation, load_profile,
-                              negotiation_on, pending_feedback, save_daily_input, save_feedback, save_profile, seed)
+from lunch.storage.db import (add_menu_item, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
+                              load_profile, menus_by_restaurant, negotiation_on, pending_feedback, save_daily_input,
+                              save_feedback, save_profile, seed)
 from lunch.ui import components as ui
 
 st.set_page_config(page_title="점심 협상", page_icon="🍱")
@@ -112,18 +113,49 @@ with tab_fb:
         ask_login()
     else:
         mine = [p for p in pending_feedback(conn) if me in p["users"]]
+        menus = menus_by_restaurant(conn)
         if not mine:
             st.info("입력할 만족도가 없어요.")
         for p in mine:
+            known = menus.get(p["rid"], [])
             with st.form(f"fb_form_{p['id']}"):
                 st.markdown(f"**{p['restaurant']}** · {p['created_at'][:10]} (협상 #{p['id']}) 어땠어요?")
                 score = st.feedback("stars", key=f"fb_{p['id']}")
+                picked = st.selectbox("무엇을 드셨나요? (선택)", [m["id"] for m in known], index=None,
+                                      format_func=lambda i: ui.menu_label(next(m for m in known if m["id"] == i)),
+                                      placeholder="메뉴판에서 고르기" if known else "아직 등록된 메뉴가 없어요",
+                                      key=f"fb_menu_{p['id']}")
+                new_name, new_price = ui.menu_inputs(f"fb_new_{p['id']}", "목록에 없으면 직접 입력")
                 if st.form_submit_button("저장"):
                     if score is None:
                         st.warning("별점을 골라 주세요.")
                     else:
-                        save_feedback(conn, p["id"], me, score + 1)  # st.feedback stars는 0~4
-                        st.rerun()
+                        try:
+                            menu_id = add_menu_item(conn, p["rid"], new_name, new_price, me) if new_name else picked
+                        except ValueError as e:
+                            st.warning(str(e))
+                        else:
+                            save_feedback(conn, p["id"], me, score + 1, menu_item_id=menu_id)  # stars는 0~4
+                            st.rerun()
+
+        # 먹은 날이 아니어도 아는 메뉴를 넣을 수 있다. 메뉴판이 가 본 곳에만 쌓이는 쏠림을 줄인다.
+        with st.expander("🍽️ 아는 식당 메뉴 추가하기"):
+            rows = conn.execute("SELECT id, name, category, walk_min FROM restaurants WHERE is_active = 1 "
+                                "ORDER BY walk_min, name").fetchall()
+            rid = st.selectbox("식당", [r["id"] for r in rows], index=None, placeholder="식당 이름으로 검색",
+                               format_func=lambda i: next(f"{r['name']} · {r['category']} · 도보 {r['walk_min']}분"
+                                                          for r in rows if r["id"] == i))
+            if rid:
+                st.caption("등록된 메뉴: " + (", ".join(map(ui.menu_label, menus.get(rid, []))) or "없음"))
+                with st.form("menu_add", clear_on_submit=True):
+                    name, price = ui.menu_inputs("menu_add", "메뉴")
+                    if st.form_submit_button("추가"):
+                        try:
+                            add_menu_item(conn, rid, name, price, me)
+                        except ValueError as e:
+                            st.warning(str(e))
+                        else:
+                            st.success(f"{name} 추가했어요.")
 
 with tab_profile:
     if not me:

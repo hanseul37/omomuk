@@ -14,9 +14,9 @@ import mlflow
 import mlflow.lightgbm
 from mlflow import MlflowClient
 
-from lunch.ml.features import FEATURES, History, frame, labeled, load_restaurants
+from lunch.ml.features import FEATURES, History, eaten_tags, frame, labeled, load_restaurants
 from lunch.predictor.rule_based import RuleBasedPredictor
-from lunch.storage.db import ROOT
+from lunch.storage.db import ROOT, connect, init_db
 
 EXPERIMENT = "lunch-satisfaction"
 CHAMPION = "champion"
@@ -59,7 +59,7 @@ def build_dataset(conn: sqlite3.Connection, source: str):
                 ys.append(r["satisfaction"])
                 days.append(day)
         for r in day_rows:
-            hist.add(r["user_id"], restaurants[r["rid"]], r["satisfaction"], day)
+            hist.add(r["user_id"], restaurants[r["rid"]], r["satisfaction"], day, eaten_tags(r))
     return frame(rows), ys, days
 
 
@@ -72,8 +72,8 @@ def rmse(a, b) -> float:
 
 
 def train(db_path, source: str = "sim", artifact_dir=None, min_rows: int = 50) -> dict:
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
+    conn = connect(db_path)
+    init_db(conn)  # 예전 DB에도 메뉴 테이블·컬럼을 만든다
     X, y, days = build_dataset(conn, source)
     conn.close()
     if len(y) < min_rows:

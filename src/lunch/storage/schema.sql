@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS feedback (
     negotiation_id INTEGER NOT NULL REFERENCES negotiations(id),
     user_id        TEXT NOT NULL REFERENCES users(id),
     satisfaction   INTEGER NOT NULL CHECK (satisfaction BETWEEN 1 AND 5),
+    menu_item_id   INTEGER REFERENCES menu_items(id),   -- 먹은 메뉴 (입력했을 때만)
     source         TEXT NOT NULL CHECK (source IN ('real', 'sim')),
     created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -93,6 +94,18 @@ CREATE TABLE IF NOT EXISTS daily_inputs (
     answers    TEXT NOT NULL DEFAULT '{}',
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (date, user_id)
+);
+
+-- 팀원이 먹은 메뉴를 입력할 때마다 쌓이는 식당 메뉴판 (카카오는 메뉴·가격을 주지 않는다).
+CREATE TABLE IF NOT EXISTS menu_items (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    restaurant_id TEXT NOT NULL REFERENCES restaurants(id),
+    name          TEXT NOT NULL,
+    price         INTEGER CHECK (price IS NULL OR price >= 0),
+    tags          TEXT NOT NULL DEFAULT '[]',
+    created_by    TEXT REFERENCES users(id),
+    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (restaurant_id, name)
 );
 
 -- 부분 수용 시 +0.5가 있어서 REAL.

@@ -42,16 +42,32 @@ def avatar(agent: str, order: list[str]) -> str:
     return "⚖️" if agent == "mediator" else AVATARS[order.index(agent) % len(AVATARS)]
 
 
+def menu_label(m: dict) -> str:
+    return m["name"] + (f" {m['price']:,}원" if m.get("price") else "")
+
+
+def menu_inputs(key: str, label: str) -> tuple[str, int | None]:
+    """메뉴 이름·가격 입력 (가격은 선택)."""
+    left, right = st.columns([3, 2])
+    name = left.text_input(label, key=f"{key}_name", max_chars=40, placeholder="예: 제육볶음")
+    price = right.number_input("가격 (원, 선택)", key=f"{key}_price", min_value=0, max_value=1_000_000,
+                               step=500, value=None)
+    return name.strip(), None if price is None else int(price)
+
+
 def candidate_cards(candidates: dict[str, dict], shortlist: list[str]) -> None:
     st.caption("후보 식당 (테두리: 압축 후보)")
     cols = st.columns(3)
     for i, (rid, r) in enumerate(candidates.items()):
         chips = "".join(f'<span class="lunch-chip">{escape(t)}</span>' for t in r["tags"])
+        price = f" · 약 {r['price']:,}원" if r.get("price") else ""
+        menus = (f'<div class="meta">메뉴: {escape(", ".join(map(menu_label, r["menus"])))}</div>'
+                 if r.get("menus") else "")
         cols[i % 3].markdown(
             f'<div class="lunch-card{" short" if rid in shortlist else ""}">'
             f'<div class="name">{escape(r["name"])}</div>'
-            f'<div class="meta">{escape(r["category"])} · 도보 {r["walk_min"]}분{map_link(r)}</div>'
-            f'{chips}</div>', unsafe_allow_html=True)
+            f'<div class="meta">{escape(r["category"])} · 도보 {r["walk_min"]}분{price}{map_link(r)}</div>'
+            f'{chips}{menus}</div>', unsafe_allow_html=True)
 
 
 def message_bubble(m, names: dict[str, str], order: list[str], candidates: dict[str, dict],

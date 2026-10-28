@@ -51,7 +51,7 @@ def test_run_now_then_history_and_feedback(conn):
     assert not at.exception and not at.error
     assert any("lunch-result" in m.value and "포메인" in m.value for m in at.markdown)
     assert len(at.chat_message) >= 2
-    assert at.selectbox[1].value  # 협상 기록에 방금 협상이 보인다
+    assert next(s for s in at.selectbox if s.label == "협상").value  # 협상 기록에 방금 협상이 보인다
     assert any("토큰" in c.value for c in at.caption)
 
 

@@ -38,6 +38,8 @@ def candidate_lines(s: State, rids, uid=None) -> str:
         r = s.candidates[rid]
         line = (f"- {rid} {r['name']} | {r['category']} | 도보 {r['walk_min']}분"
                 f" | 태그: {', '.join(r['tags'])}")
+        if r.get("menus"):
+            line += " | 메뉴: " + ", ".join(m["name"] + (f" {m['price']:,}원" if m["price"] else "") for m in r["menus"])
         if uid:
             line += f" | 내 예상 만족도 {s.preds[(uid, rid)]:.1f}/5"
         lines.append(line)

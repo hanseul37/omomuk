@@ -29,7 +29,7 @@ TAG_RULES = [
       "햄버거", "곱창"), ("고기",)),
     (("해물", "해산물", "생선", "횟집", "초밥", "스시", "조개", "아귀", "낙지", "쭈꾸미", "주꾸미", "장어", "대게",
       "꽃게", "굴국밥", "오징어"), ("해산물",)),
-    (("마라", "짬뽕", "떡볶이", "낙지", "쭈꾸미", "주꾸미", "닭갈비", "김치찌개", "매운", "불닭"), ("매운맛",)),
+    (("마라", "짬뽕", "떡볶이", "낙지", "쭈꾸미", "주꾸미", "닭갈비", "김치찌개", "매운", "불닭", "제육"), ("매운맛",)),
     (("샐러드", "포케"), ("샐러드", "가벼움", "저칼로리")),
     (("죽", "샌드위치", "김밥"), ("가벼움",)),
     (("곰탕", "설렁탕", "초밥", "죽", "샤브샤브", "두부", "칼국수"), ("담백",)),
@@ -82,14 +82,15 @@ def _search_rect(client: httpx.Client, rect: tuple[float, float, float, float], 
     return docs
 
 
+def text_tags(text: str) -> list[str]:
+    """이름(가게·메뉴)에 든 단어로 태그를 추정한다."""
+    return list(dict.fromkeys(t for words, add in TAG_RULES if any(w in text for w in words) for t in add))
+
+
 def auto_tags(category_name: str, place_name: str) -> list[str]:
     parts = [p.strip() for p in category_name.split(">")[1:]]  # 맨 앞 "음식점" 제외
     tags = [t for p in parts[1:] for t in p.split(",") if t]   # 세부 분류도 태그로 (예: 해장국)
-    text = f"{category_name} {place_name}"
-    for words, add in TAG_RULES:
-        if any(w in text for w in words):
-            tags += add
-    return list(dict.fromkeys(tags))
+    return list(dict.fromkeys(tags + text_tags(f"{category_name} {place_name}")))
 
 
 def to_restaurant(doc: dict, origin: tuple[float, float]) -> dict:

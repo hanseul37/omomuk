@@ -8,6 +8,7 @@ from lunch.negotiation.mediator import decide
 from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
 from lunch.preferences import walk_limit
+from lunch.storage.db import attach_menus
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
 MAX_CANDIDATES = 7
@@ -42,7 +43,9 @@ def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
     rows = conn.execute("SELECT * FROM restaurants WHERE is_active = 1 AND walk_min <= ? ORDER BY id",
                         (min(limits, default=10**6),))
     restaurants = [dict(r, tags=json.loads(r["tags"])) for r in rows]
-    return [r for r in restaurants if not any(violates(u, r) for u in users.values())]
+    # 하드 제약은 식당 기본 태그로만 거른다. 메뉴판은 팀원이 쌓는 정보라 빠진 메뉴가 있을 수 있다.
+    ok = {r["id"]: r for r in restaurants if not any(violates(u, r) for u in users.values())}
+    return list(attach_menus(conn, ok).values())
 
 
 def recent_points(conn: sqlite3.Connection, user_ids: list[str], as_of: str | None = None) -> dict[str, float]:
