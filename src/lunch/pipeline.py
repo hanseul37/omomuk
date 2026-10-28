@@ -43,7 +43,8 @@ def train_challenger(db: Path, source: str, artifact_dir=None) -> dict:
 
 
 @task
-def system_gate(source: str, challenger_version: str, days: int, seed: int, team_size: int) -> dict:
+def system_gate(source: str, challenger_version: str, days: int, seed: int, team_size: int,
+                tolerance: float = TOLERANCE) -> dict:
     """같은 가상 팀·같은 seed로 challenger와 champion(없으면 규칙 기반)을 각각 협상까지 돌려 비교한다.
     real 모델은 숨은 정답 취향이 없어 시뮬레이션할 수 없으므로 건너뛴다."""
     if source != "sim":
@@ -63,7 +64,7 @@ def system_gate(source: str, challenger_version: str, days: int, seed: int, team
         new, old = run("challenger", challenger), run("champion", champion)
     score = lambda s: {"mean": s["mean"], "min_person": min(s["per_user"].values())}
     new, old = score(new), score(old)
-    passed = bool(new["mean"] >= old["mean"] - TOLERANCE and new["min_person"] >= old["min_person"] - TOLERANCE)
+    passed = bool(new["mean"] >= old["mean"] - tolerance and new["min_person"] >= old["min_person"] - tolerance)
     return {"passed": passed, "challenger": new, "baseline": old,
             "baseline_version": champion[1] if champion else "rule"}
 
@@ -78,7 +79,8 @@ def record(source: str, version: str, result: dict, promote: bool) -> None:
 
 @flow(name="lunch-retrain", log_prints=True)
 def retrain(db: str = "data/sim.db", source: str = "sim", min_new: int = 50, margin: float = 0.0,
-            gate_days: int = 120, gate_seed: int = 11, gate_team: int = 6, artifact_dir: str | None = None) -> dict:
+            gate_days: int = 120, gate_seed: int = 11, gate_team: int = 6, tolerance: float = TOLERANCE,
+            artifact_dir: str | None = None) -> dict:
     """status: skipped(새 데이터 부족) | rejected(관문 탈락) | promoted. margin: challenger가 이만큼 더 좋아야 통과."""
     db = resolve(db)
     now, before = new_labels(db, source)
@@ -93,7 +95,7 @@ def retrain(db: str = "data/sim.db", source: str = "sim", min_new: int = 50, mar
     offline = {"passed": bool(m["mae"] + margin < best), "mae": float(m["mae"]), "rule_mae": float(m["rule_mae"]),
                "champion_mae": None if m.get("champion_mae") is None else float(m["champion_mae"])}
     print(f"오프라인 관문: challenger MAE {m['mae']:.3f} vs 기준 {best:.3f} → {'통과' if offline['passed'] else '탈락'}")
-    system = (system_gate(source, version, gate_days, gate_seed, gate_team) if offline["passed"]
+    system = (system_gate(source, version, gate_days, gate_seed, gate_team, tolerance) if offline["passed"]
               else {"passed": False, "skipped": "오프라인 관문 탈락"})
     if "challenger" in system:
         print(f"시스템 관문: 평균 {system['challenger']['mean']:.2f} vs {system['baseline']['mean']:.2f}, "

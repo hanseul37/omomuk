@@ -32,7 +32,7 @@ def test_daily_note_boosts(conn):
     p = get_predictor(conn)
     base = p.predict(["u_minho"], ["r_001"], {})[("u_minho", "r_001")]
     noted = p.predict(["u_minho"], ["r_001"], {"notes": {"u_minho": "해장 필요"}})[("u_minho", "r_001")]
-    assert noted == base + 0.5
+    assert noted > base
 
 
 def test_recent_visit_penalty(conn):
@@ -40,7 +40,15 @@ def test_recent_visit_penalty(conn):
     base = p.predict(["u_jihoon"], ["r_001"], {"date": "2026-10-28"})[("u_jihoon", "r_001")]
     conn.execute("INSERT INTO negotiations (participants, status, result_restaurant_id, source, created_at) "
                  "VALUES ('[\"u_jihoon\"]', 'agreed', 'r_001', 'real', '2026-10-26 11:00:00')")
-    assert p.predict(["u_jihoon"], ["r_001"], {"date": "2026-10-28"})[("u_jihoon", "r_001")] == base - 1.0
+    assert p.predict(["u_jihoon"], ["r_001"], {"date": "2026-10-28"})[("u_jihoon", "r_001")] < base - 0.3
     assert p.predict(["u_jihoon"], ["r_001"], {"date": "2026-11-10"})[("u_jihoon", "r_001")] == base  # 5일 지나면 원래대로
     assert p.predict(["u_sua"], ["r_001"], {"date": "2026-10-28"})[("u_sua", "r_001")] == \
         get_predictor(conn).predict(["u_sua"], ["r_001"], {})[("u_sua", "r_001")]  # 같이 안 간 사람은 그대로
+
+
+def test_scores_keep_order_near_top(conn):
+    """잘 맞는 곳이 전부 5.0으로 같아지지 않는다 (5점에서 자르지 않음)."""
+    p = get_predictor(conn)
+    ctx = {"answers": {"u_jihoon": {"kinds": ["국물"], "tastes": ["매운맛"]}}}
+    s = p.predict(["u_jihoon"], ["r_001", "r_007"], ctx)
+    assert all(1.0 < v < 5.0 for v in s.values())

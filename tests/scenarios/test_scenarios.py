@@ -37,9 +37,9 @@ def test_end_to_end_logs_messages_and_predictions(conn):
     assert res["status"] == "agreed"
     neg = conn.execute("SELECT * FROM negotiations WHERE id = ?", (res["id"],)).fetchone()
     assert neg["result_restaurant_id"] == res["restaurant"]["id"]
-    assert neg["prompt_version"] and neg["predictor_version"] == "rule-v5"
+    assert neg["prompt_version"] and neg["predictor_version"] == "rule-v6"
     assert len(messages(conn, res["id"])) >= 3
-    assert conn.execute("SELECT COUNT(*) FROM predictions WHERE negotiation_id = ? AND model_version = 'rule-v5'",
+    assert conn.execute("SELECT COUNT(*) FROM predictions WHERE negotiation_id = ? AND model_version = 'rule-v6'",
                         (res["id"],)).fetchone()[0] == 3 * 7
     assert conn.execute("SELECT note FROM daily_notes").fetchone()[0] == "해장 필요"
 
@@ -110,16 +110,19 @@ def test_failure_marks_negotiation_failed(conn, monkeypatch):
 def test_9_no_endless_repeats(conn):
     """같은 반대·같은 절충안·식당 ID 노출은 형식 오류로 잡혀 재시도된다. 계속 어기면 규칙 기반 발언으로 대신한다."""
     users = engine.load_users(conn, ALL)
-    s = State(users, {"r_001": {"name": "A"}, "r_003": {"name": "B"}}, {}, {}, {}, shortlist=["r_001", "r_003"])
+    # 민호는 r_003, 나머지는 r_001을 더 좋아한다 (반대·절충안이 예상 점수와 맞게)
+    preds = {(u, r): (4.0 if (r == "r_003") == (u == "u_minho") else 2.0) for u in users for r in ("r_001", "r_003")}
+    s = State(users, {"r_001": {"name": "A"}, "r_003": {"name": "B"}}, preds, {}, {}, shortlist=["r_001", "r_003"])
     say = lambda uid, rnd, action, rid, reason="새 이유": Message(
         agent=uid, round=rnd, action=action, target_restaurant_id=rid, reason=reason)
+    obj = lambda uid, rnd, reason="새 이유": say(uid, rnd, "object", s.leader(rnd), reason)  # 반대는 선두에만
     s.history = [say("u_sua", 2, "object", "r_001")]
     with pytest.raises(ValueError, match="이미 반대"):          # 협상가는 반대 한 번만
-        agents.make_check("u_sua", 3, s)(say("u_sua", 3, "object", "r_001"))
+        agents.make_check("u_sua", 3, s)(obj("u_sua", 3))
     s.history = [say("u_jihoon", 2, "object", "r_001")]
-    agents.make_check("u_jihoon", 3, s)(say("u_jihoon", 3, "object", "r_001", "다른 이유"))  # 고집쟁이는 3라운드까지 허용
+    agents.make_check("u_jihoon", 3, s)(obj("u_jihoon", 3, "다른 이유"))  # 고집쟁이는 3라운드까지 허용
     with pytest.raises(ValueError, match="이미 반대"):
-        agents.make_check("u_jihoon", 4, s)(say("u_jihoon", 4, "object", "r_001"))
+        agents.make_check("u_jihoon", 4, s)(obj("u_jihoon", 4))
     s.history = [say("u_minho", 2, "counter_propose", "r_003")]
     s.history.append(say("u_sua", 2, "support", "r_001"))  # 선두를 r_001로 되돌린다
     s.history.append(say("u_sua", 2, "counter_propose", "r_001"))
@@ -143,3 +146,60 @@ def test_11_reason_must_be_korean():
     with pytest.raises(ValueError, match="한국어"):
         agents.check_text("오늘은やっぱり 국물이죠")
     agents.check_text("오늘은 역시 국물이죠")
+
+
+def test_12_everyone_gets_a_candidate(conn):
+    """그룹 점수로 밀리는 소수 취향도 각자 1순위는 후보에 들어간다."""
+    from lunch.negotiation.engine import pick_candidates
+    rs = [{"id": f"r{i}", "category": "중식" if i < 8 else "빵"} for i in range(10)]
+    preds = {("a", r["id"]): (5 if r["category"] == "중식" else 1) for r in rs}
+    preds |= {("b", r["id"]): (4 if r["category"] == "중식" else 1) for r in rs}
+    preds |= {("c", r["id"]): (1 if r["category"] == "중식" else 5) for r in rs}
+    got = pick_candidates(rs, ["a", "b", "c"], preds)
+    assert any(r["category"] == "빵" for r in got)            # c가 원하는 빵집이 있다
+    assert sum(r["category"] == "중식" for r in got) <= 2 + 2  # 각자 2곳 + 분류당 2곳 제한
+
+
+def test_13_agent_cannot_claim_unpicked_or_copy():
+    users = {"u1": {"name": "가", "private": {}}, "u2": {"name": "나", "private": {}}}
+    s = State(users, {"r1": {"name": "A"}}, {}, {}, {}, answers={"u1": {"kinds": ["빵"]}}, shortlist=["r1"])
+    say = lambda u, reason: Message(agent=u, round=1, action="propose", target_restaurant_id="r1", reason=reason)
+    with pytest.raises(ValueError, match="고르지 않았다"):
+        agents.make_check("u1", 1, s)(say("u1", "오늘은 면 요리가 당겨서 여기 가요"))
+    agents.make_check("u1", 1, s)(say("u1", "빵집은 없지만 여기도 괜찮아요"))
+    s.history = [say("u2", "오늘은 면이 당기고 든든하게 먹고 싶어서 A 어때요?")]
+    with pytest.raises(ValueError, match="따라 하지"):
+        agents.make_check("u1", 1, s)(say("u1", "오늘은 빵이 당기고 든든하게 먹고 싶어서 A 어때요?"))
+
+
+def test_14_leader_follows_proposals_and_skips_rejected():
+    users = {u: {"name": u, "private": {}} for u in ("a", "b", "c")}
+    preds = {(u, r): s for u in users for r, s in (("top", 5.0), ("mid", 4.0), ("low", 3.0))}
+    st = State(users, {r: {"name": r} for r in ("top", "mid", "low")}, preds, {}, {}, shortlist=["top", "mid", "low"])
+    say = lambda u, rnd, action, rid: Message(agent=u, round=rnd, action=action, target_restaurant_id=rid, reason="x")
+    st.history = [say("a", 1, "propose", "mid"), say("b", 1, "propose", "low"), say("c", 1, "propose", "elsewhere")]
+    assert st.leader(2) == "mid"  # 그룹 1위(top)라도 아무도 제안하지 않았으면 제안받은 곳이 먼저
+    st.history += [say(u, 2, "object", "mid") for u in users]
+    assert st.leader(3) == "low"  # 과반이 반대한 곳은 건너뛴다
+    assert st.votes("mid", 3) == (0, 3)
+
+
+def test_15_majority_support_beats_lone_counter():
+    users = {u: {"name": u, "private": {}} for u in ("a", "b", "c")}
+    preds = {(u, r): 3.0 for u in users for r in ("x", "y", "z")}
+    st = State(users, {r: {"name": r} for r in ("x", "y", "z")}, preds, {}, {}, shortlist=["x", "y"])
+    say = lambda u, rnd, action, rid: Message(agent=u, round=rnd, action=action, target_restaurant_id=rid, reason="x")
+    st.history = [say("a", 2, "support", "x"), say("b", 2, "support", "x"), say("c", 2, "counter_propose", "z")]
+    assert st.leader(3) == "x"  # 두 명이 찬성한 곳이 한 명의 절충안보다 앞선다
+
+
+def test_16_no_objection_to_own_favorite():
+    users = {"a": {"name": "a", "private": {}, "negotiation_style": "stubborn"}}
+    preds = {("a", "x"): 4.5, ("a", "y"): 3.0}
+    st = State(users, {"x": {"name": "X"}, "y": {"name": "Y"}}, preds, {}, {}, shortlist=["x", "y"])
+    st.history = [Message(agent="a", round=1, action="propose", target_restaurant_id="x", reason="좋아요")]
+    say = lambda action, rid: Message(agent="a", round=2, action=action, target_restaurant_id=rid, reason="이유가 있어요")
+    with pytest.raises(ValueError, match="가장 높은"):
+        agents.make_check("a", 2, st)(say("object", "x"))
+    with pytest.raises(ValueError, match="낮은 곳"):
+        agents.make_check("a", 2, st)(say("counter_propose", "y"))

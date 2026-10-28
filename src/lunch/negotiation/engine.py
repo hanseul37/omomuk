@@ -12,6 +12,7 @@ from lunch.storage.db import attach_menus
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
 MAX_CANDIDATES = 7
+PER_CATEGORY = 2     # 후보가 짬뽕집 여섯 곳처럼 한 분류로 쏠리지 않게
 SHORTLIST = 3
 AGREE_ACTIONS = {"propose", "support", "concede", "counter_propose"}  # 모두 같은 곳을 가리키면 합의
 
@@ -46,6 +47,27 @@ def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
     # 하드 제약은 식당 기본 태그로만 거른다. 메뉴판은 팀원이 쌓는 정보라 빠진 메뉴가 있을 수 있다.
     ok = {r["id"]: r for r in restaurants if not any(violates(u, r) for u in users.values())}
     return list(attach_menus(conn, ok).values())
+
+
+def pick_candidates(candidates: list[dict], user_ids: list[str], preds: dict) -> list[dict]:
+    """각자 가장 원하는 곳(3명 이하면 2곳, 그 이상이면 1곳)을 먼저 넣고, 나머지는 그룹 점수 순으로 채운다.
+    그룹 점수로만 뽑으면 소수 취향(예: 혼자 빵)이 후보에 아예 없어서 에이전트가 할 말이 없어진다."""
+    group = lambda r: sum(preds[(u, r["id"])] for u in user_ids)
+    per_user = 2 if len(user_ids) <= 3 else 1
+    picked: dict[str, dict] = {}
+    for u in user_ids:
+        for r in sorted(candidates, key=lambda r: preds[(u, r["id"])], reverse=True)[:per_user]:
+            picked[r["id"]] = r
+    per_cat: dict[str, int] = {}
+    for r in picked.values():
+        per_cat[r["category"]] = per_cat.get(r["category"], 0) + 1
+    for r in sorted(candidates, key=group, reverse=True):
+        if len(picked) >= MAX_CANDIDATES:
+            break
+        if r["id"] not in picked and per_cat.get(r["category"], 0) < PER_CATEGORY:
+            picked[r["id"]] = r
+            per_cat[r["category"]] = per_cat.get(r["category"], 0) + 1
+    return sorted(picked.values(), key=group, reverse=True)
 
 
 def recent_points(conn: sqlite3.Connection, user_ids: list[str], as_of: str | None = None) -> dict[str, float]:
@@ -96,8 +118,7 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
             raise ValueError("거리·하드 제약을 만족하는 식당이 없다")
         preds = predictor.predict(user_ids, [r["id"] for r in candidates],
                                   context | {"notes": notes, "answers": answers})
-        candidates = sorted(candidates, key=lambda r: sum(preds[(u, r["id"])] for u in user_ids),
-                            reverse=True)[:MAX_CANDIDATES]
+        candidates = pick_candidates(candidates, user_ids, preds)
         with conn:
             conn.executemany(
                 "INSERT INTO predictions (negotiation_id, user_id, restaurant_id, predicted_score, model_version) "

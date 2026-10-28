@@ -1,3 +1,4 @@
+import difflib
 import hashlib
 import json
 import re
@@ -5,7 +6,7 @@ from string import Template
 
 from lunch.llm.client import LLMFormatError, chat_json
 from lunch.negotiation.protocol import Message, State
-from lunch.preferences import describe, walk_limit, wanted_tags
+from lunch.preferences import OPTIONS_BY_ID, describe, walk_limit, wanted_tags
 from lunch.storage.db import ROOT
 
 PROMPTS = ROOT / "prompts"
@@ -73,7 +74,7 @@ def rule_message(uid: str, rnd: int, s: State) -> Message:
         matched = [t for t in s.candidates[mine[0]]["tags"] if t in wanted_tags(s.answers.get(uid, {}))]
         why = f"오늘 {', '.join(matched)} 당겨서 " if matched else "오늘은 "
         return msg("propose", mine[0], f"{why}{name(mine[0])}이(가) 제일 끌려요.")
-    leader = s.leader()
+    leader = s.leader(rnd)
     if leader in mine[:2]:
         return msg("support", leader, f"{name(leader)} 좋아요.")
     style = s.users[uid]["negotiation_style"]
@@ -110,6 +111,23 @@ def check_text(reason: str) -> None:
         raise ValueError("reason은 한국어로만 쓴다 (일본어·한자 금지)")
 
 
+def claims_unpicked(reason: str, answers: dict) -> str | None:
+    """오늘 종류·맛을 입력했는데 고르지 않은 것을 '당긴다'고 말하면 그 단어. 입력이 없으면 검사하지 않는다."""
+    for qid in ("kinds", "tastes"):
+        mine = set(answers.get(qid, []))
+        if not mine:
+            continue
+        for word in set(OPTIONS_BY_ID[qid]) - mine:
+            if re.search(rf"{word}[^.,!?]{{0,8}}당[기겨긴]", reason):
+                return word
+    return None
+
+
+def copies_others(uid: str, reason: str, s: State) -> bool:
+    return any(difflib.SequenceMatcher(None, reason, h.reason).ratio() > 0.75
+               for h in s.history if h.agent != uid)
+
+
 def make_check(uid: str, rnd: int, s: State):
     def check(m: Message) -> None:
         allowed = list(s.candidates) if rnd == 1 else s.shortlist
@@ -119,18 +137,30 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError("1라운드 action은 propose 또는 veto다")
         if rnd > 1 and m.action in ("propose", "decide"):
             raise ValueError("2라운드부터 action은 support, object, counter_propose, concede, veto 중 하나다")
-        if m.action in ("object", "concede") and m.target_restaurant_id != s.leader():
-            raise ValueError(f"object·concede의 target은 현재 선두 {s.leader()}다. 다른 곳을 원하면 counter_propose")
+        if m.action in ("object", "concede") and m.target_restaurant_id != s.leader(rnd):
+            raise ValueError(f"object·concede의 target은 현재 선두 {s.leader(rnd)}다. 다른 곳을 원하면 counter_propose")
         mine = [h for h in s.history if h.agent == uid]
+        # 예상 만족도와 어긋나는 반대·절충안은 LLM의 논리 실수다. 점수는 코드가 계산하므로 코드가 막는다.
+        mine_score = lambda r: s.preds[(uid, r)]
+        if m.action == "object" and mine_score(m.target_restaurant_id) >= max(map(mine_score, s.shortlist)) - 0.3:
+            raise ValueError(f"이 식당은 압축 후보 중 내 예상 만족도가 가장 높은 편이다"
+                             f"({mine_score(m.target_restaurant_id):.1f}/5). 반대하지 말고 support 해라")
+        if (rnd > 1 and m.action == "counter_propose"
+                and mine_score(m.target_restaurant_id) < mine_score(s.leader(rnd))):
+            raise ValueError("지금 선두보다 내 예상 만족도가 낮은 곳을 절충안으로 내지 마라")
         if m.action == "object" and not may_object(s.users[uid]["negotiation_style"], rnd, mine):
             raise ValueError("이미 반대했다. 이번엔 counter_propose로 절충안을 내거나 concede로 양보해라")
         pushed = {h.target_restaurant_id for h in mine if h.action == "counter_propose"}
-        if (m.action == "counter_propose" and m.target_restaurant_id in pushed and m.target_restaurant_id != s.leader()
+        if (m.action == "counter_propose" and m.target_restaurant_id in pushed and m.target_restaurant_id != s.leader(rnd)
                 and not (s.users[uid]["negotiation_style"] == "stubborn" and rnd <= STUBBORN_UNTIL)):
             raise ValueError("같은 절충안을 이미 냈다. 다른 절충안을 내거나 support·concede 해라")
         if mine and m.reason == mine[-1].reason:
             raise ValueError("직전 발언을 그대로 반복하지 마라. 새 근거나 새 제안을 말해라")
         check_text(m.reason)
+        if word := claims_unpicked(m.reason, s.answers.get(uid, {})):
+            raise ValueError(f"오늘 '{word}'을(를) 고르지 않았다. 오늘의 취향에 적힌 것만 내 취향으로 말해라")
+        if copies_others(uid, m.reason, s):
+            raise ValueError("다른 사람 발언을 따라 하지 말고 내 취향·내 근거로 새로 말해라")
         text = m.reason + (m.concession or "")
         if any(t in text for t in private_terms(s.users[uid])):
             raise ValueError("비공개 정보를 그대로 말하면 안 된다. 돌려서 표현해라")
@@ -144,8 +174,11 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         instruction = "후보를 검토하고 가장 원하는 곳 하나를 propose 한다."
     else:
         rids, actions = s.shortlist, "support | object | counter_propose | concede (하드 제약 위반 시에만 veto)"
-        leader = s.leader()
-        instruction = (f"현재 선두 후보는 {leader} {s.candidates[leader]['name']}이다. 압축된 후보 중에서 "
+        leader = s.leader(rnd)
+        yes, no = s.votes(leader, rnd)
+        instruction = (f"현재 선두 후보는 {leader} {s.candidates[leader]['name']}이다 "
+                       f"(지난 라운드 이 식당에 찬성·양보 {yes}명, 반대 {no}명. 이 숫자와 다른 '다수 의견'을 말하지 않는다). "
+                       "압축된 후보 중에서 "
                        "찬성(support), 반대(object), 절충안(counter_propose), 양보(concede) 중 하나를 고른다. "
                        "object·concede의 대상은 현재 선두이고, 다른 곳을 내세우려면 counter_propose를 쓴다. "
                        "같은 반대를 되풀이하지 말고, 이미 반대했다면 절충안을 내거나 양보한다. 협상 스타일을 지킨다.")

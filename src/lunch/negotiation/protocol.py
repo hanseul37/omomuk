@@ -37,6 +37,24 @@ class State:
         # 양보 포인트가 높은 사람의 선호에 가중치를 준다.
         return sum((1 + 0.5 * self.points.get(u, 0)) * self.preds[(u, rid)] for u in self.users)
 
-    def leader(self) -> str:
-        counters = [m for m in self.history if m.action == "counter_propose"]
-        return counters[-1].target_restaurant_id if counters else self.shortlist[0]
+    def leader(self, rnd: int | None = None) -> str:
+        """지금 선두 후보. rnd를 주면 그 전 라운드까지(끝난 라운드)의 발언만 본다.
+        직전 라운드 지지(제안·찬성·양보·절충안 +1, 반대 -1)가 가장 많은 곳. 동점이면 1라운드 제안 수, 그다음 그룹 점수.
+        마지막 절충안을 무조건 선두로 삼으면 다수가 찬성한 곳이 한 사람의 절충안에 밀린다."""
+        done = [m for m in self.history if rnd is None or m.round < rnd]
+        last = max((m.round for m in done), default=0)
+        pool = list(dict.fromkeys(self.shortlist + [m.target_restaurant_id for m in done
+                                                    if m.action == "counter_propose"]))
+        stance = {r: 0 for r in pool}
+        for m in done:
+            if m.round == last and m.target_restaurant_id in stance:
+                stance[m.target_restaurant_id] += -1 if m.action == "object" else 1
+        proposed = {r: sum(m.round == 1 and m.action == "propose" and m.target_restaurant_id == r for m in done)
+                    for r in pool}
+        return max(pool, key=lambda r: (stance[r], proposed[r], self.group_score(r)))
+
+    def votes(self, rid: str, rnd: int) -> tuple[int, int]:
+        """직전 라운드에서 rid에 대한 (찬성·양보, 반대) 수. 에이전트가 '다수가 원한다'를 지어내지 않게 사실로 알려 준다."""
+        prev = [m for m in self.history if m.round == rnd - 1 and m.target_restaurant_id == rid]
+        return (sum(m.action in ("support", "concede", "propose", "counter_propose") for m in prev),
+                sum(m.action == "object" for m in prev))

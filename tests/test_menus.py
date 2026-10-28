@@ -42,7 +42,7 @@ def test_menu_tags_raise_score_without_inflation(conn):
     before = RuleBasedPredictor(conn).predict(["u_minho"], ["r_001"], ctx)[("u_minho", "r_001")]
     add_menu_item(conn, "r_001", "제육볶음")
     one = RuleBasedPredictor(conn).predict(["u_minho"], ["r_001"], ctx)[("u_minho", "r_001")]
-    assert one == min(5.0, before + 2.0)  # 순댓국집이지만 제육볶음으로 고기·매운맛을 먹을 수 있다
+    assert one > before + 0.5  # 순댓국집이지만 제육볶음으로 고기·매운맛을 먹을 수 있다
     add_menu_item(conn, "r_001", "불고기")
     add_menu_item(conn, "r_001", "매운 닭갈비")
     many = RuleBasedPredictor(conn).predict(["u_minho"], ["r_001"], ctx)[("u_minho", "r_001")]

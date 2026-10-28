@@ -9,6 +9,7 @@ QUESTIONS = [
      "options": ["한식", "중식", "일식", "양식", "분식", "아시안", "샐러드·포케"]},
     {"id": "walk", "label": "오늘 얼마나 걸을 수 있어요?", "multi": False, "options": ["5분", "10분", "15분", "상관 없음"]},
 ]
+OPTIONS_BY_ID = {q["id"]: q["options"] for q in QUESTIONS}
 NOTE_LABEL = "한마디 (예: 어제 회식해서 해장하고 싶어요)"
 
 WALK = {"5분": 5, "10분": 10, "15분": 15}

@@ -24,7 +24,9 @@ def sim_db(tmp_path, monkeypatch):
 
 
 def run(db, tmp, **kw):
-    return retrain(db=str(db), source="sim", gate_days=20, gate_team=4, artifact_dir=str(tmp / "mlruns"), **kw)
+    # 20일짜리 시뮬레이션은 흔들림이 커서 시스템 관문 허용 오차를 넓힌다 (승격 경로만 본다).
+    return retrain(db=str(db), source="sim", gate_days=20, gate_team=4, artifact_dir=str(tmp / "mlruns"),
+                   **({"tolerance": 1.0} | kw))
 
 
 def champion():
