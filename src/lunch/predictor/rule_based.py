@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import sqlite3
@@ -6,10 +7,16 @@ from lunch.preferences import avoided, best_match, options, polarizing_unwanted,
 from lunch.storage.db import attach_menus
 
 
+def day_jitter(day: str, rid: str) -> float:
+    """날짜·식당마다 정해지는 ±0.15. 태그가 같은 식당끼리 동점일 때 매일 같은 곳만 뽑히지 않게 순서를 돌린다."""
+    h = int(hashlib.md5(f"{day}:{rid}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+    return 0.3 * (h - 0.5)
+
+
 class RuleBasedPredictor:
     """예상 만족도(1~5)를 프로필 선호, 오늘의 취향, 식당·메뉴 태그 일치, 최근 방문으로 계산한다."""
 
-    version = "rule-v9"
+    version = "rule-v10"
     RECENT_DAYS = 5         # 이 기간 안에 같이 간 곳은 감점
     RECENT_PENALTY = 1.0
 
@@ -18,7 +25,7 @@ class RuleBasedPredictor:
         self.prefs = {r["user_id"]: json.loads(r["preferences"])
                       for r in conn.execute("SELECT user_id, preferences FROM profiles")}
         rows = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"]))
-                                   for r in conn.execute("SELECT id, category, tags FROM restaurants")})
+                                   for r in conn.execute("SELECT id, category, tags, dishes FROM restaurants")})
         # (분류, 기본 태그, 메뉴별 태그 묶음). 피할 음식은 분류·기본 태그로만 본다 (한식집의 샐러드 메뉴 때문에 피하지 않게).
         self.restaurants = {rid: (r["category"], set(r["tags"]), options(r), r["menus"]) for rid, r in rows.items()}
 
@@ -26,6 +33,7 @@ class RuleBasedPredictor:
         notes = context.get("notes", {})
         answers = context.get("answers", {})
         recent = self.recent_visits(context.get("date"))
+        day = context.get("date")  # 날짜가 있을 때만 동점 순서를 돌린다 (테스트·CLI는 결정적으로)
         out = {}
         for uid in user_ids:
             pref = self.prefs[uid]
@@ -48,6 +56,7 @@ class RuleBasedPredictor:
                 score -= 1.0 if wrong_amount(today, opts) else 0.0
                 score -= 1.0 if polarizing_unwanted(tags, tastes | wanted, menus) else 0.0
                 score -= self.RECENT_PENALTY if (uid, rid) in recent else 0.0
+                score += day_jitter(day, rid) if day else 0.0
                 # 1~5로 자르면 잘 맞는 곳이 전부 5.0으로 같아진다. 3을 중심으로 부드럽게 눌러 순서를 남긴다.
                 out[(uid, rid)] = 3.0 + 2.0 * math.tanh((score - 3.0) / 2.0)
         return out

@@ -41,6 +41,8 @@ def candidate_lines(s: State, rids, uid=None) -> str:
         r = s.candidates[rid]
         line = (f"- {rid} {r['name']} | {r['category']} | 도보 {r['walk_min']}분"
                 f" | 태그: {', '.join(r['tags'])}")
+        if r.get("dishes"):
+            line += " | 대표 메뉴(각각 따로 파는 메뉴): " + ", ".join(d["name"] for d in r["dishes"])
         if r.get("menus"):
             line += " | 메뉴: " + ", ".join(m["name"] + (f" {m['price']:,}원" if m["price"] else "") for m in r["menus"])
         if uid:

@@ -95,3 +95,17 @@ def test_polarizing_tags():
     assert {"날것", "호불호"} <= set(kakao.auto_tags("음식점 > 한식 > 해물,생선 > 회", "바다횟집"))
     assert "호불호" not in kakao.auto_tags("음식점 > 한식", "강남회관")  # '회관'은 회가 아니다
     assert "호불호" not in kakao.auto_tags("음식점 > 한식 > 국밥", "할매순대국")  # 순대국밥은 호불호로 보지 않는다
+
+
+def test_dishes_from_name_and_cold_noodles():
+    d = kakao.dishes("항아리닭갈비막국수 송파문정점")
+    assert [x["name"] for x in d] == ["닭갈비", "막국수"]
+    assert "국물" not in d[1]["tags"]                    # 막국수는 차가운 면
+    assert kakao.dishes("신가한우국밥") == []              # 음식 이름이 하나면 나누지 않는다
+    assert "국물" in kakao.text_tags("칼국수")
+
+
+def test_one_meal_per_dish(tmp_path):
+    from lunch.preferences import best_match, options
+    r = {"tags": ["고기", "매운맛", "국물", "면"], "dishes": kakao.dishes("항아리닭갈비막국수")}
+    assert best_match(options(r), {"고기", "면"}) == 1   # 닭갈비와 막국수를 한 그릇으로 치지 않는다

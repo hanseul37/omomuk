@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS restaurants (
     tags      TEXT NOT NULL DEFAULT '[]',
     is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
     address   TEXT,
-    place_url TEXT
+    place_url TEXT,
+    dishes    TEXT NOT NULL DEFAULT '[]'   -- 가게 이름에서 찾은, 따로 파는 대표 메뉴 [{name, tags}]
 );
 
 CREATE TABLE IF NOT EXISTS negotiations (

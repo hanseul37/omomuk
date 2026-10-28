@@ -32,9 +32,10 @@ def wanted_tags(answers: dict) -> set[str]:
 
 
 def options(r: dict) -> list[set[str]]:
-    """한 번에 먹을 수 있는 태그 묶음: 식당 기본 태그 + 메뉴판의 메뉴별 태그.
-    태그를 다 합치지 않고 메뉴 하나씩 보는 이유: 메뉴가 많이 등록된 식당만 점수가 부풀지 않게."""
-    return [set(r["tags"])] + [set(m["tags"]) for m in r.get("menus", [])]
+    """한 번에 먹을 수 있는 태그 묶음: 대표 메뉴(이름에서 찾은 것, 없으면 식당 기본 태그) + 메뉴판의 메뉴별 태그.
+    태그를 다 합치지 않고 메뉴 하나씩 보는 이유: 닭갈비·막국수 집이 '고기+면' 한 그릇처럼 계산되지 않게."""
+    base = [set(d["tags"]) for d in r.get("dishes") or []] or [set(r["tags"])]
+    return base + [set(m["tags"]) for m in r.get("menus", [])]
 
 
 def best_match(opts: list[set[str]], tags: set[str]) -> int:

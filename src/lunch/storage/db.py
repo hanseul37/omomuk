@@ -33,6 +33,8 @@ def init_db(conn: sqlite3.Connection) -> None:
     for col in ("address", "place_url"):
         if col not in cols("restaurants"):
             conn.execute(f"ALTER TABLE restaurants ADD COLUMN {col} TEXT")
+    if "dishes" not in cols("restaurants"):
+        conn.execute("ALTER TABLE restaurants ADD COLUMN dishes TEXT NOT NULL DEFAULT '[]'")
     if "menu_item_id" not in cols("feedback"):
         conn.execute("ALTER TABLE feedback ADD COLUMN menu_item_id INTEGER REFERENCES menu_items(id)")
     conn.commit()
@@ -63,12 +65,13 @@ def seed(conn: sqlite3.Connection, data_dir_=None) -> None:
             return
         for r in restaurants:
             conn.execute(
-                "INSERT INTO restaurants (id, name, category, walk_min, tags, is_active, address, place_url) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, "
+                "INSERT INTO restaurants (id, name, category, walk_min, tags, is_active, address, place_url, dishes) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, "
                 "category = excluded.category, walk_min = excluded.walk_min, tags = excluded.tags, "
-                "is_active = excluded.is_active, address = excluded.address, place_url = excluded.place_url",
+                "is_active = excluded.is_active, address = excluded.address, place_url = excluded.place_url, "
+                "dishes = excluded.dishes",
                 (r["id"], r["name"], r["category"], r["walk_min"], dump(r["tags"]), int(r["is_active"]),
-                 r.get("address"), r.get("place_url")),
+                 r.get("address"), r.get("place_url"), dump(r.get("dishes", []))),
             )
         # JSON에서 빠진 식당은 지우지 않고 끈다 (과거 협상·예측 기록이 참조한다).
         ids = [r["id"] for r in restaurants]
@@ -111,9 +114,10 @@ def menus_by_restaurant(conn: sqlite3.Connection) -> dict[str, list[dict]]:
 
 
 def attach_menus(conn: sqlite3.Connection, restaurants: dict[str, dict]) -> dict[str, dict]:
-    """식당 dict에 menus(이름·가격·태그 목록)와 price(메뉴 가격 중간값, 모르면 None)를 붙인다."""
+    """식당 dict에 menus(이름·가격·태그 목록)와 price(메뉴 가격 중간값, 모르면 None)를 붙이고 dishes를 푼다."""
     menus = menus_by_restaurant(conn)
     for rid, r in restaurants.items():
+        r["dishes"] = json.loads(r["dishes"]) if isinstance(r.get("dishes"), str) else r.get("dishes", [])
         r["menus"] = menus.get(rid, [])
         prices = sorted(m["price"] for m in r["menus"] if m["price"] is not None)
         r["price"] = prices[len(prices) // 2] if prices else None

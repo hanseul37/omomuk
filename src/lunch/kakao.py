@@ -29,7 +29,8 @@ TAG_RULES = [
       "햄버거", "곱창"), ("고기",)),
     (("해물", "해산물", "생선", "횟집", "초밥", "스시", "조개", "아귀", "낙지", "쭈꾸미", "주꾸미", "장어", "대게",
       "꽃게", "굴국밥", "오징어"), ("해산물",)),
-    (("마라", "짬뽕", "떡볶이", "낙지", "쭈꾸미", "주꾸미", "닭갈비", "김치찌개", "매운", "불닭", "제육"), ("매운맛",)),
+    (("마라", "짬뽕", "떡볶이", "낙지", "쭈꾸미", "주꾸미", "닭갈비", "김치찌개", "김치찜", "부대찌개", "매운", "불닭",
+      "제육"), ("매운맛",)),
     (("샐러드", "포케"), ("샐러드", "가벼움", "저칼로리")),
     (("죽", "샌드위치", "김밥"), ("가벼움",)),
     (("곰탕", "설렁탕", "초밥", "죽", "샤브샤브", "두부", "칼국수"), ("담백",)),
@@ -90,9 +91,36 @@ def _search_rect(client: httpx.Client, rect: tuple[float, float, float, float], 
     return docs
 
 
+# 차가운 면은 '국수'가 들어가도 국물 요리가 아니다.
+COLD = ("막국수", "냉면", "비빔국수", "메밀", "쫄면")
+# 가게 이름에서 따로 파는 대표 메뉴를 찾을 때 쓰는 음식 이름 (긴 것부터 맞춘다).
+DISH_WORDS = sorted({
+    "닭갈비", "막국수", "칼국수", "국밥", "해장국", "부대찌개", "김치찌개", "된장찌개", "김치찜", "감자탕", "곰탕",
+    "설렁탕", "냉면", "짬뽕", "짜장", "돈까스", "돈가스", "우동", "라멘", "쌀국수", "떡볶이", "김밥", "순대",
+    "보쌈", "족발", "제육", "불고기", "갈비", "삼겹살", "샤브샤브", "초밥", "파스타", "피자", "햄버거", "버거",
+    "마라탕", "훠궈", "곱창", "막창", "닭발", "치킨", "쭈꾸미", "주꾸미", "낙지", "아귀찜", "만두", "비빔밥", "덮밥",
+    "카레", "죽", "샐러드", "포케", "수제비", "육개장", "돼지국밥", "순댓국", "추어탕", "삼계탕", "생선구이",
+}, key=len, reverse=True)
+
+
 def text_tags(text: str) -> list[str]:
     """이름(가게·메뉴)에 든 단어로 태그를 추정한다."""
-    return list(dict.fromkeys(t for words, add in TAG_RULES if any(w in text for w in words) for t in add))
+    tags = list(dict.fromkeys(t for words, add in TAG_RULES if any(w in text for w in words) for t in add))
+    return [t for t in tags if not (t == "국물" and any(w in text for w in COLD) and not any(
+        w in text for w in ("칼국수", "국밥", "찌개", "탕", "해장국", "우동", "짬뽕", "쌀국수")))]
+
+
+def dishes(place_name: str) -> list[dict]:
+    """가게 이름에 음식이 둘 이상이면 따로 파는 대표 메뉴로 본다 (예: 항아리닭갈비막국수 → 닭갈비, 막국수).
+    태그를 하나로 합치면 '닭갈비가 든 국물 막국수'처럼 한 그릇으로 계산되기 때문이다."""
+    found, rest = [], place_name
+    for w in DISH_WORDS:
+        if w in rest:
+            found.append((place_name.find(w), w))
+            rest = rest.replace(w, " ")
+    if len(found) < 2:
+        return []
+    return [{"name": w, "tags": text_tags(w)} for _, w in sorted(found)]
 
 
 def auto_tags(category_name: str, place_name: str) -> list[str]:
@@ -112,6 +140,7 @@ def to_restaurant(doc: dict, origin: tuple[float, float]) -> dict:
         "category": parts[1] if len(parts) > 1 else "기타",
         "walk_min": max(1, math.ceil(dist * DETOUR / WALK_M_PER_MIN)),
         "tags": auto_tags(doc["category_name"], doc["place_name"]),
+        "dishes": dishes(doc["place_name"]),
         "is_active": True,
         "address": doc.get("road_address_name") or doc.get("address_name"),
         "place_url": doc.get("place_url"),
