@@ -78,7 +78,7 @@ def main(argv=None) -> None:
     names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM users")} | {"mediator": "중재자"}
 
     def show(m, s):
-        score = f" ({m.score:g}점)" if m.score else ""
+        score = f" (예상 만족도 {m.score:.1f})" if m.score else ""
         print(f"[R{m.round}] {names.get(m.agent, m.agent)} {m.action} → "
               f"{s.candidates[m.target_restaurant_id]['name']}{score}: {m.reason}", flush=True)
 

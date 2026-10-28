@@ -20,13 +20,14 @@
   "round": 2,
   "action": "propose | support | object | counter_propose | concede | veto | decide",
   "target_restaurant_id": "r_012",
-  "score": 8,
+  "score": 4.5,
   "reason": "어제 파스타를 먹어서 오늘은 국물이 당김",
   "concession": "다음 협상에서 선택권 양보 가능 (선택)"
 }
 ```
 
 ## 규칙
+- score: 발언한 사람의 대상 식당 예상 만족도(1~5). LLM이 적지 않고 코드가 채운다
 - veto: 하드 제약(건강·알레르기 등)에만 사용 가능. 사용 시 해당 식당은 즉시 후보 제외
 - 비공개 정보: 프로필의 private 항목은 판단에만 쓰고 발언에 직접 드러내지 않음 (예: "다이어트 중" → "가벼운 게 좋겠어요")
 - 협상 스타일: 평화주의자 / 협상가 / 고집쟁이. 페르소나 프롬프트에 반영

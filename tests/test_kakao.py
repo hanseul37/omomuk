@@ -86,3 +86,11 @@ def test_settings_require_key(monkeypatch):
     monkeypatch.setenv("KAKAO_REST_API_KEY", "k")
     monkeypatch.setenv("LUNCH_ORIGIN", "127.1,37.5")
     assert kakao.settings()["origin"] == (127.1, 37.5)
+
+
+def test_polarizing_tags():
+    mala = kakao.auto_tags("음식점 > 중식 > 중국요리", "탕화쿵푸마라탕")
+    assert {"마라", "호불호", "매운맛"} <= set(mala) and not {"국물", "면"} & set(mala)  # 칼국수 대신이 될 수 없다
+    assert {"내장", "호불호"} <= set(kakao.auto_tags("음식점 > 한식 > 육류,고기 > 곱창,막창", "황소곱창"))
+    assert {"날것", "호불호"} <= set(kakao.auto_tags("음식점 > 한식 > 해물,생선 > 회", "바다횟집"))
+    assert "호불호" not in kakao.auto_tags("음식점 > 한식", "강남회관")  # '회관'은 회가 아니다

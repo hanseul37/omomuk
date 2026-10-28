@@ -10,6 +10,8 @@
 ## restaurants
 - id, name, category, walk_min, tags (json), is_active, address, place_url
 - 카카오 로컬 API로 가져온다 (`lunch import-restaurants`, id는 `k_<카카오 장소 id>`)
+- 태그는 카테고리·가게 이름으로 자동 추정 (`kakao.TAG_RULES`). 호불호 음식(마라·내장·날것·양고기)에는 `호불호` 태그가 함께 붙는다.
+  프로필에서 좋아요면 선호 태그, 싫어요면 하드 제약(never)으로 저장. 모름이면 그런 식당은 예상 만족도 -1. 마라탕은 일반 국물·면 태그를 붙이지 않는다
 
 ## negotiations
 - id, created_at, participants (json), context (json: 요일, 날씨),

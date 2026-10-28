@@ -37,9 +37,9 @@ def test_end_to_end_logs_messages_and_predictions(conn):
     assert res["status"] == "agreed"
     neg = conn.execute("SELECT * FROM negotiations WHERE id = ?", (res["id"],)).fetchone()
     assert neg["result_restaurant_id"] == res["restaurant"]["id"]
-    assert neg["prompt_version"] and neg["predictor_version"] == "rule-v6"
+    assert neg["prompt_version"] and neg["predictor_version"] == "rule-v7"
     assert len(messages(conn, res["id"])) >= 3
-    assert conn.execute("SELECT COUNT(*) FROM predictions WHERE negotiation_id = ? AND model_version = 'rule-v6'",
+    assert conn.execute("SELECT COUNT(*) FROM predictions WHERE negotiation_id = ? AND model_version = 'rule-v7'",
                         (res["id"],)).fetchone()[0] == 3 * 7
     assert conn.execute("SELECT note FROM daily_notes").fetchone()[0] == "해장 필요"
 

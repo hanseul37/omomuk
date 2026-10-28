@@ -54,13 +54,9 @@ def history_lines(s: State) -> str:
     names = {u: p["name"] for u, p in s.users.items()} | {"mediator": "중재자"}
     return "\n".join(
         f"[R{m.round}] {names[m.agent]}: {m.action} {m.target_restaurant_id} {s.candidates[m.target_restaurant_id]['name']}"
-        + (f" ({m.score:g}점)" if m.score else "") + f" - {m.reason}"
+        + f" - {m.reason}"
         + (f" / 양보 조건: {m.concession}" if m.concession else "")
         for m in s.history)
-
-
-def to_score(pred: float) -> int:
-    return round(pred * 2)  # 예상 만족도 1~5 → 발언 점수 2~10
 
 
 def rule_message(uid: str, rnd: int, s: State) -> Message:
@@ -68,7 +64,7 @@ def rule_message(uid: str, rnd: int, s: State) -> Message:
     name = lambda rid: s.candidates[rid]["name"]
     msg = lambda action, rid, reason, concession=None: Message(
         agent=uid, round=rnd, action=action, target_restaurant_id=rid,
-        score=to_score(s.preds[(uid, rid)]), reason=reason, concession=concession)
+        score=round(s.preds[(uid, rid)], 1), reason=reason, concession=concession)
     mine = s.ranked(uid)
     if rnd == 1:
         matched = [t for t in s.candidates[mine[0]]["tags"] if t in wanted_tags(s.answers.get(uid, {}))]
@@ -198,4 +194,6 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         obj, usage = chat_json("agent", msgs, Message, mock_obj=rule, check=make_check(uid, rnd, s))
     except LLMFormatError as e:  # 재시도해도 규칙을 못 지키면 협상을 멈추지 않고 규칙 기반 발언으로 대신한다
         obj, usage = rule, e.usage
-    return obj.model_copy(update={"agent": uid, "round": rnd}), usage
+    # score는 LLM이 적은 값 대신 코드가 계산한 그 사람의 예상 만족도(1~5)로 둔다.
+    return obj.model_copy(update={"agent": uid, "round": rnd,
+                                  "score": round(s.preds[(uid, obj.target_restaurant_id)], 1)}), usage

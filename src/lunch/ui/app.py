@@ -7,7 +7,7 @@ import streamlit as st
 from lunch.daily import RUN_AT, run_today, today
 from lunch.negotiation.engine import run_negotiation
 from lunch.negotiation.agents import STYLES
-from lunch.preferences import NOTE_LABEL, QUESTIONS
+from lunch.preferences import NOTE_LABEL, POLARIZING, QUESTIONS
 from lunch.storage.db import (add_menu_item, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
                               load_profile, menus_by_restaurant, negotiation_on, pending_feedback, save_daily_input,
                               save_feedback, save_profile, seed)
@@ -177,7 +177,10 @@ with tab_profile:
         ask_login()
     else:
         p = load_profile(conn, me) if me != NEW else None
-        tags = sorted({t for r in conn.execute("SELECT tags FROM restaurants") for t in json.loads(r["tags"])})
+        tags = sorted({t for r in conn.execute("SELECT tags FROM restaurants") for t in json.loads(r["tags"])}
+                      - set(POLARIZING) - {"호불호"})  # 호불호 음식은 아래 칸에서 따로 고른다
+        hc = (p["hard_constraints"] if p else {}) or {}
+        pref = (p["preferences"] if p else {}) or {}
         cats = [r[0] for r in conn.execute("SELECT DISTINCT category FROM restaurants ORDER BY category")]
         with st.form("profile"):
             name = st.text_input("이름", value=p["name"] if p else "")
@@ -185,12 +188,19 @@ with tab_profile:
             style = st.radio("내 에이전트 성격", styles, index=styles.index(p["negotiation_style"]) if p else 1,
                              format_func=STYLES.get)
             never = st.multiselect("절대 못 먹는 것 (알레르기 등)", sorted(set(tags) | set(cats)), placeholder="없음",
-                                   default=(p["hard_constraints"].get("allergies", []) +
-                                            p["hard_constraints"].get("never", [])) if p else [])
+                                   default=[t for t in hc.get("allergies", []) + hc.get("never", [])
+                                            if t not in POLARIZING])
             like_cats = st.multiselect("평소 좋아하는 음식", cats, placeholder="골라 주세요",
-                                       default=p["preferences"].get("categories", []) if p else [])
+                                       default=pref.get("categories", []))
             like_tastes = st.multiselect("평소 좋아하는 맛·스타일", tags, placeholder="골라 주세요",
-                                         default=p["preferences"].get("tastes", []) if p else [])
+                                         default=[t for t in pref.get("tastes", []) if t in tags])
+            st.markdown("**호불호 음식** (모름이면 이런 식당은 점수가 조금 낮아지고, 싫어요면 후보에서 빠져요)")
+            polar = {}
+            for food in POLARIZING:
+                now = ("좋아요" if food in pref.get("tastes", []) else
+                       "싫어요" if food in hc.get("allergies", []) + hc.get("never", []) else "모름")
+                polar[food] = st.radio(food, ["좋아요", "모름", "싫어요"], index=["좋아요", "모름", "싫어요"].index(now),
+                                       horizontal=True, key=f"polar_{food}")
             memo = st.text_area("에이전트만 아는 메모 (판단에만 쓰고 발언에는 직접 안 나와요)",
                                 value=" / ".join(map(str, p["private"].values())) if p else "")
             if st.form_submit_button("저장", type="primary", use_container_width=True):
@@ -199,7 +209,9 @@ with tab_profile:
                 else:
                     uid = me if p else f"u_{secrets.token_hex(4)}"
                     private = {"memo": memo.strip()} if memo.strip() else {}
-                    save_profile(conn, uid, name.strip(), style, {"allergies": never, "never": []},
-                                 {"categories": like_cats, "tastes": like_tastes}, private)
+                    liked = [f for f, v in polar.items() if v == "좋아요"]
+                    hated = [f for f, v in polar.items() if v == "싫어요"]
+                    save_profile(conn, uid, name.strip(), style, {"allergies": never, "never": hated},
+                                 {"categories": like_cats, "tastes": like_tastes + liked}, private)
                     st.query_params["user"] = uid
                     st.rerun()

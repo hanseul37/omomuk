@@ -10,6 +10,7 @@ QUESTIONS = [
     {"id": "walk", "label": "오늘 얼마나 걸을 수 있어요?", "multi": False, "options": ["5분", "10분", "15분", "상관 없음"]},
 ]
 OPTIONS_BY_ID = {q["id"]: q["options"] for q in QUESTIONS}
+POLARIZING = ["마라", "내장", "날것", "양고기"]  # 식당 태그 (kakao.TAG_RULES). 프로필에서 좋아요/모름/싫어요
 NOTE_LABEL = "한마디 (예: 어제 회식해서 해장하고 싶어요)"
 
 WALK = {"5분": 5, "10분": 10, "15분": 15}
@@ -47,6 +48,11 @@ def wrong_amount(answers: dict, opts: list[set[str]]) -> bool:
         return False
     every = set().union(*opts)
     return OPPOSITE_AMOUNT[amount] in every and AMOUNT_TAGS[amount] not in every
+
+
+def polarizing_unwanted(tags, liked) -> bool:
+    """호불호 음식점인데, 그 음식을 좋아한다고 한 적이 없는 사람. 싫어요는 하드 제약으로 이미 걸러진다."""
+    return "호불호" in tags and not (set(tags) & set(POLARIZING) & set(liked))
 
 
 def avoided(answers: dict, category: str, tags=()) -> bool:

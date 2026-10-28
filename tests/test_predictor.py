@@ -52,3 +52,11 @@ def test_scores_keep_order_near_top(conn):
     ctx = {"answers": {"u_jihoon": {"kinds": ["국물"], "tastes": ["매운맛"]}}}
     s = p.predict(["u_jihoon"], ["r_001", "r_007"], ctx)
     assert all(1.0 < v < 5.0 for v in s.values())
+
+
+def test_polarizing_food_needs_a_like(conn):
+    from lunch.preferences import polarizing_unwanted
+    tags = ["마라", "호불호", "매운맛"]
+    assert polarizing_unwanted(tags, set())               # 모름이면 감점
+    assert not polarizing_unwanted(tags, {"마라"})         # 좋아요(또는 오늘 원함)면 감점 없음
+    assert not polarizing_unwanted(["국물", "면"], set())  # 호불호 식당이 아니면 상관없음

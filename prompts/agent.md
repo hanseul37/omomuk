@@ -33,6 +33,6 @@ JSON 객체 하나만 출력한다. 다른 글은 쓰지 않는다.
 - round: ${round}
 - action: ${actions}
 - target_restaurant_id: 다음 중 하나 (${allowed})
-- score: 대상 식당에 대한 너의 점수, 1~10 숫자
+- score: null (예상 만족도는 코드가 채운다)
 - reason: 한두 문장의 한국어 구어체 발언. 식당은 ID가 아니라 이름으로 부른다. 지난 발언을 반복하지 않는다
 - concession: 양보 조건이 있으면 한 문장, 없으면 null

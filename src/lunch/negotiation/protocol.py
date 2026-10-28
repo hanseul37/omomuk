@@ -13,7 +13,7 @@ class Message(BaseModel):
     round: int
     action: Action
     target_restaurant_id: str
-    score: float | None = Field(default=None, ge=1, le=10)
+    score: float | None = Field(default=None, ge=1, le=10)  # 저장 시 코드가 예상 만족도(1~5)로 채운다
     reason: str = Field(min_length=1)
     concession: str | None = None
 

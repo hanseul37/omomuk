@@ -73,7 +73,7 @@ def candidate_cards(candidates: dict[str, dict], shortlist: list[str]) -> None:
 def message_bubble(m, names: dict[str, str], order: list[str], candidates: dict[str, dict],
                    meta: str | None = None) -> None:
     with st.chat_message("assistant", avatar=avatar(m.agent, order)):
-        score = f" · {m.score:g}점" if m.score else ""
+        score = f" · 예상 만족도 {m.score:.1f}/5" if m.score else ""
         st.markdown(f"**{names.get(m.agent, m.agent)}** · R{m.round} · {ACTIONS[m.action]} → "
                     f"**{candidates[m.target_restaurant_id]['name']}**{score}")
         st.text(m.reason)
