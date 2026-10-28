@@ -1,6 +1,7 @@
 """만족도 모델 학습: 피처 생성 → 날짜순 80/20 분할 → LightGBM → MLflow 기록·등록.
 
 source별로 모델 이름이 따로다 (lunch-sim, lunch-real). 가상 데이터로 배운 모델이 실제 협상에 섞이지 않게 한다.
+champion 승격은 여기서 하지 않는다. 재학습 파이프라인(pipeline.py)이 관문을 통과한 모델만 올린다.
 """
 import json
 import math
@@ -95,6 +96,9 @@ def train(db_path, source: str = "sim", artifact_dir=None, min_rows: int = 50) -
                "train_rows": len(ytr), "test_rows": len(yte)}
 
     mlflow.set_tracking_uri(tracking_uri())
+    champion = champion_on(source, Xte)  # 같은 평가 구간에서 현재 champion도 잰다 (오프라인 관문용)
+    if champion:
+        metrics |= {"champion_mae": mae(champion[1], yte), "champion_version": int(champion[0])}
     exp = mlflow.get_experiment_by_name(EXPERIMENT)
     exp_id = exp.experiment_id if exp else mlflow.create_experiment(
         EXPERIMENT, artifact_location=Path(artifact_dir or ROOT / "mlruns").resolve().as_uri())
@@ -106,8 +110,16 @@ def train(db_path, source: str = "sim", artifact_dir=None, min_rows: int = 50) -
         mlflow.log_dict(importance, "feature_importance.json")
         info = mlflow.lightgbm.log_model(model, name="model", registered_model_name=model_name(source))
     version = info.registered_model_version
-    # shortcut: 승격 관문은 평가 구간 MAE가 규칙 기반보다 낮은지 하나뿐이다. 6단계에서 champion과 비교·시나리오 관문을 더한다.
-    promoted = metrics["mae"] < metrics["rule_mae"]
-    if promoted:
-        MlflowClient().set_registered_model_alias(model_name(source), CHAMPION, version)
-    return metrics | {"version": version, "promoted": promoted, "run_id": run.info.run_id, "importance": importance}
+    # 다음 재학습 때 "새 데이터가 얼마나 쌓였나"를 이 값과 비교한다.
+    MlflowClient().set_model_version_tag(model_name(source), version, "labels", str(len(y)))
+    return metrics | {"version": version, "labels": len(y), "run_id": run.info.run_id, "importance": importance}
+
+
+def champion_on(source: str, X) -> tuple[str, list[float]] | None:
+    """(champion 버전, X에 대한 예측). champion이 없거나 지금 피처와 맞지 않으면 None."""
+    from lunch.predictor.lgbm import load_champion
+    try:
+        model, version = load_champion(source)
+    except Exception:
+        return None
+    return version.rsplit("v", 1)[1], [min(5.0, max(1.0, p)) for p in model.predict(X)]

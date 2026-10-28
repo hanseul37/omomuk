@@ -1,0 +1,21 @@
+# 테스트는 mock LLM으로만 돈다 (nvidia marker 테스트는 pyproject addopts로 제외). 비밀값이 필요 없다.
+image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+
+variables:
+  UV_CACHE_DIR: .uv-cache
+  UV_LINK_MODE: copy
+  MLFLOW_DISABLE_AGENT_HINT: "1"
+  PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+
+cache:
+  key:
+    files: [uv.lock]
+  paths: [.uv-cache]
+
+test:
+  stage: test
+  script:
+    - uv sync --locked
+    - uv run python -m pytest -q
+  after_script:
+    - uv cache prune --ci

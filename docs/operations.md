@@ -54,6 +54,20 @@ schtasks /Create /TN "lunch-run-today" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 11:
 - 확인: http://127.0.0.1:8600/health 의 model_version, API 문서는 http://127.0.0.1:8600/docs
 - 모델 교체: MLflow 화면(모델 레지스트리)에서 champion 별칭을 다른 버전으로 옮기면 30초 안에 바뀐다
 
-## 5. 수동 실행
+## 5. 재학습 파이프라인 (Prefect)
+- 한 번 실행: `uv run lunch pipeline run` (기본 sim. 실제 데이터는 `--db data/lunch.db --source real`)
+  - Prefect 서버가 없으면 임시 서버를 띄워 돌고, 기록은 `%USERPROFILE%\.prefect`에 남는다
+- 화면: `uv run prefect server start` → http://localhost:4200 (실행 기록, 단계별 로그, 다음 예약 시각)
+- 예약 실행 (매일 02:00 한국 시간):
+  1. 한 번만: `uv run prefect config set PREFECT_API_URL=http://127.0.0.1:4200/api`
+  2. `uv run prefect server start` 를 띄운 채로 `uv run lunch pipeline serve` (이 프로세스가 떠 있어야 예약이 돈다)
+- PC를 켜면 자동으로 띄우기 (명령 프롬프트, 각 한 줄):
+  ```
+  schtasks /Create /TN "lunch-prefect-server" /SC ONLOGON /TR "cmd /c cd /d C:\Users\hanse\Documents\Food && C:\Users\hanse\.local\bin\uv.exe run prefect server start >> data\prefect-server.log 2>&1" /F
+  schtasks /Create /TN "lunch-pipeline" /SC ONLOGON /DELAY 0001:00 /TR "cmd /c cd /d C:\Users\hanse\Documents\Food && C:\Users\hanse\.local\bin\uv.exe run lunch pipeline serve >> data\pipeline.log 2>&1" /F
+  ```
+- 관문 결과 확인: MLflow 화면 → 모델 레지스트리 → lunch-sim → 버전의 `gate` 태그
+
+## 6. 수동 실행
 - 화면 "오늘 결과" 탭의 "지금 협상 돌리기" 버튼
 - 또는 `uv run --env-file .env lunch run-today` (다시 돌리려면 `--force`)

@@ -13,7 +13,7 @@
 - docs/operations.md : 호스트 PC 운영 (화면 서버, 11:00 자동 협상 작업 스케줄러)
 
 ## 현재 단계
-**5단계 완료 (FastAPI 예측 서비스), 다음은 6단계** (2단계는 팀 실사용, 4단계 lunch-real 모델은 실사용 데이터, Postgres 전환은 미정. 단계가 끝나면 이 줄을 갱신할 것)
+**6단계 완료 (Prefect 재학습 파이프라인), 다음은 7단계** (2단계는 팀 실사용, 4단계 lunch-real 모델은 실사용 데이터 필요. 단계가 끝나면 이 줄을 갱신할 것)
 
 ## 핵심 설계 원칙 (반드시 지킬 것)
 1. 매 단계가 끝날 때 처음부터 끝까지 돌아가는 시스템이 있어야 한다.
@@ -38,11 +38,11 @@
   - 개인 에이전트 `AGENT_MODEL`, 중재자 `MEDIATOR_MODEL` 환경 변수로 지정 (모델 ID는 build.nvidia.com/models에서 확인)
   - 무료 등급은 프로토타이핑 용도이며 제한·정책이 바뀔 수 있음. 호출 수를 아끼는 설계를 우선한다
   - 대량 시뮬레이션은 LLM 대신 규칙 기반 협상으로 돌리는 것을 기본으로 한다 (3단계)
-- 저장소: SQLite (1~3단계) → Postgres (5단계~)
+- 저장소: SQLite (앱 DB, MLflow, Prefect 모두). 대형 확장 시 Postgres를 팀 구분·인증·배포와 함께 검토
 - 화면: Streamlit (2단계~)
 - ML: LightGBM (4단계~), MLflow 실험·레지스트리 (4단계~)
 - 예측 서비스: 함수 (1~4단계) → FastAPI 별도 서버 (5단계~)
-- 파이프라인: Airflow (6단계~), Evidently 드리프트 감지 (7단계~)
+- 파이프라인: Prefect (6단계~, Windows 호스트에서 Docker 없이 실행), Evidently 드리프트 감지 (7단계~)
 - CI: GitLab CI (.gitlab-ci.yml)
 
 ## 폴더 구조 (목표)
@@ -63,7 +63,8 @@ Food/                    # 저장소 루트
     daily.py             # 하루 한 번 협상 (run-today, 화면 버튼 공용)
     simulate.py          # 가상 팀원 시뮬레이터 (lunch simulate, data/sim.db)
     service.py           # 예측 서비스 FastAPI (lunch serve)
-    cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train / serve
+    pipeline.py          # 재학습 파이프라인 Prefect flow (lunch pipeline run|serve)
+    cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train / serve / pipeline
   tests/
     scenarios/           # 시나리오 회귀 테스트
 ```

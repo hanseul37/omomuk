@@ -65,6 +65,14 @@
 - 요청마다 DB를 새로 열어 프로필·메뉴판·만족도 기록을 최신으로 읽는다. 서버와 협상은 같은 DB를 봐야 한다
 - 협상 쪽: `LUNCH_PREDICTOR=remote`, `LUNCH_PREDICTOR_URL`(기본 http://127.0.0.1:8600). 서버에 못 붙거나 오류면 규칙 기반
 
+## 재학습 파이프라인 (6단계, `lunch pipeline`, Prefect)
+1. champion을 학습할 때의 만족도 수(모델 버전 태그 `labels`)보다 `--min-new`(기본 50)건 이상 늘었을 때만 재학습
+2. challenger 학습·등록 (`train()`은 승격하지 않는다)
+3. 오프라인 관문: 같은 평가 구간에서 challenger MAE < min(champion MAE, 규칙 기반 MAE)
+4. 시스템 관문 (sim만): 고정 seed·일수로 challenger와 champion(없으면 규칙 기반)을 협상까지 시뮬레이션.
+   그룹 평균 만족도와 가장 낮은 사람의 평균이 둘 다 champion - 0.02 이상. real은 숨은 정답이 없어 건너뜀
+5. 통과하면 champion 별칭 이동 (예측 서비스가 따라옴). 관문 결과는 모델 버전 태그 `gate`에 JSON으로 남긴다
+
 ## 재학습 승격 관문 (6단계~)
 1. 오프라인: 홀드아웃 RMSE / NDCG@3 가 champion보다 좋을 것
 2. 시스템 수준: 고정 시나리오 세트로 협상 시뮬레이션 → 그룹 평균 만족도, 최저 만족도(공정성), 평균 라운드 수가 champion 이상일 것

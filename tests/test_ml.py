@@ -16,8 +16,7 @@ def trained(tmp_path, monkeypatch):
     db = tmp_path / "sim.db"
     simulate(db, days=80, team_size=4, seed_=2)
     m = ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns")
-    if not m["promoted"]:  # 작은 데이터라 규칙 기반을 못 이길 수도 있다. 예측기 테스트를 위해 강제로 지정
-        MlflowClient().set_registered_model_alias("lunch-sim", ml_train.CHAMPION, m["version"])
+    MlflowClient().set_registered_model_alias("lunch-sim", ml_train.CHAMPION, m["version"])  # 승격은 파이프라인 몫
     return db, m
 
 

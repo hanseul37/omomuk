@@ -34,6 +34,12 @@ def main(argv=None) -> None:
     tr = sub.add_parser("train", help="만족도 모델(LightGBM)을 학습하고 MLflow에 기록·등록한다")
     tr.add_argument("--db", default="data/sim.db")
     tr.add_argument("--source", choices=["sim", "real"], default="sim")
+    pl = sub.add_parser("pipeline", help="재학습 파이프라인 (Prefect): 학습 → 관문 → champion 승격")
+    pl.add_argument("action", choices=["run", "serve"], help="run: 한 번 실행, serve: 예약 실행 대기")
+    pl.add_argument("--db", default="data/sim.db")
+    pl.add_argument("--source", choices=["sim", "real"], default="sim")
+    pl.add_argument("--min-new", type=int, default=50, help="champion 이후 새 만족도가 이만큼 쌓여야 재학습")
+    pl.add_argument("--cron", default="0 2 * * *", help="serve 일정, 한국 시간 (기본 매일 02:00)")
     sv = sub.add_parser("serve", help="예측 서비스(FastAPI)를 띄운다. 협상 쪽은 LUNCH_PREDICTOR=remote")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8600)
@@ -45,6 +51,20 @@ def main(argv=None) -> None:
         return simulate_cmd(args)
     if args.cmd == "train":
         return train_cmd(args)
+    if args.cmd == "pipeline":
+        import os
+        os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+        os.environ.setdefault("PREFECT_SERVER_ANALYTICS_ENABLED", "false")  # 외부로 통계를 보내지 않는다
+        from lunch.pipeline import retrain
+        params = {"db": args.db, "source": args.source, "min_new": args.min_new}
+        if args.action == "serve":
+            from prefect.schedules import Cron
+            # 시간대를 안 주면 UTC로 해석돼 02:00이 한국 11:00(점심 협상 시각)이 된다.
+            return retrain.serve(name=f"retrain-{args.source}", parameters=params,
+                                 schedules=[Cron(args.cron, timezone="Asia/Seoul")])
+        result = retrain(**params)
+        print(f"결과: {result['status']}")
+        return
     if args.cmd == "serve":
         import os
         import uvicorn
@@ -114,7 +134,7 @@ def train_cmd(args) -> None:
     print(f"평가 MAE: 모델 {m['mae']:.3f} | 규칙 기반 {m['rule_mae']:.3f} | 평균값 {m['mean_mae']:.3f}  "
           f"(RMSE 모델 {m['rmse']:.3f}, 규칙 {m['rule_rmse']:.3f})")
     print("중요 피처: " + ", ".join(list(m["importance"])[:6]))
-    print("champion으로 등록" if m["promoted"] else "규칙 기반보다 낫지 않아 champion으로 등록하지 않음")
+    print("champion 승격은 재학습 파이프라인이 관문을 보고 정해요: lunch pipeline run")
 
 
 def import_restaurants(args) -> None:

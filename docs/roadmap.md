@@ -38,9 +38,11 @@
   - Postgres 전환은 이 단계에서 하지 않았다 (호스트 PC에 Postgres·Docker 없음). 6단계 Airflow와 함께 다시 판단
 
 ## 6. 재학습 자동화
-- Airflow DAG: simulate → build_features → train_and_evaluate(2단계 관문) → promote
-- 프롬프트 버전 관리, 시나리오 회귀 테스트 + GitLab CI
+- Prefect flow (`lunch pipeline`): 새 데이터 확인 → challenger 학습 → 오프라인 관문 → 시스템 관문 → promote
+  - Airflow 대신 Prefect: Windows 호스트에서 Docker 없이 돌고, 기존 함수에 데코레이터만 붙인다
+- 프롬프트 버전 관리(prompt_version), 시나리오 회귀 테스트 + GitLab CI (`.gitlab-ci.yml`)
 - 완료: 모델이 주기적으로 재학습되고 더 나을 때만 교체된다
+  - 달성: sim에서 v4 승격 (MAE 0.427 vs champion 0.523, 시나리오 평균 3.49 vs 3.41), 새 데이터 없으면 건너뜀
 
 ## 7. 모니터링과 드리프트
 - 예측 vs 실제 잔차, 입력 분포 감시 (Evidently) → 재학습 트리거

@@ -86,7 +86,9 @@ def weekdays_until_yesterday(n: int) -> list[date]:
     return out[::-1]
 
 
-def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0, predictor: str = "rule") -> dict:
+def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0, predictor: str = "rule",
+             loaded=None) -> dict:
+    """loaded=(모델, 버전)을 주면 그 모델로 협상한다 (재학습 파이프라인의 시스템 관문이 challenger를 시험할 때)."""
     os.environ["LLM_PROVIDER"] = "mock"  # 대량 실행은 규칙 기반 협상만 쓴다 (LLM 호출 0회)
     rng = random.Random(seed_)
     path = Path(db_path) if Path(db_path).is_absolute() else ROOT / db_path
@@ -113,9 +115,9 @@ def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0, pred
     path.with_suffix(".truth.json").write_text(
         json.dumps({"seed": seed_, "team": team, "quality": quality}, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    if predictor == "ml":  # 같은 seed로 만든 sim 데이터로 학습한 모델(lunch-sim)
+    if predictor == "ml" or loaded:  # 기본은 레지스트리의 lunch-sim champion
         from lunch.predictor.lgbm import LGBMPredictor
-        predictor = LGBMPredictor(conn, "sim")
+        predictor = LGBMPredictor(conn, "sim", loaded=loaded)
     else:
         predictor = get_predictor(conn)
     last_visit: dict[tuple[str, str], int] = {}
