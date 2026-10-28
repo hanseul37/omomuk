@@ -67,3 +67,11 @@ def test_daily_input_and_profile_storage(conn):
     save_profile(conn, "u_sua", "수아", "stubborn", {}, {}, {})
     seed(conn)
     assert load_profile(conn, "u_sua")["negotiation_style"] == "stubborn"
+
+
+def test_wrong_amount():
+    from lunch.preferences import wrong_amount
+    light, hearty = [{"가벼움", "죽"}], [{"든든", "고기"}]
+    assert wrong_amount({"amount": "든든하게"}, light) and not wrong_amount({"amount": "든든하게"}, hearty)
+    assert wrong_amount({"amount": "가볍게"}, hearty) and not wrong_amount({}, light)
+    assert not wrong_amount({"amount": "든든하게"}, light + [{"든든"}])  # 메뉴판에 든든한 메뉴가 있으면 감점 없음

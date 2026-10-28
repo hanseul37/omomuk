@@ -13,6 +13,7 @@ NOTE_LABEL = "한마디 (예: 어제 회식해서 해장하고 싶어요)"
 
 WALK = {"5분": 5, "10분": 10, "15분": 15}
 AMOUNT_TAGS = {"가볍게": "가벼움", "든든하게": "든든"}
+OPPOSITE_AMOUNT = {"가볍게": "든든", "든든하게": "가벼움"}
 AVOID_CATEGORIES = {
     # 카카오 2단계 분류(한식·중식·아시아음식 등)와 세부 분류 태그를 함께 본다.
     "한식": {"한식", "국밥", "칼국수"}, "중식": {"중식"}, "일식": {"일식"},
@@ -36,6 +37,15 @@ def options(r: dict) -> list[set[str]]:
 
 def best_match(opts: list[set[str]], tags: set[str]) -> int:
     return max((len(o & tags) for o in opts), default=0)
+
+
+def wrong_amount(answers: dict, opts: list[set[str]]) -> bool:
+    """든든하게를 골랐는데 가벼운 것만 있는 곳처럼, 원하는 양과 반대인 식당."""
+    amount = answers.get("amount")
+    if amount not in AMOUNT_TAGS:
+        return False
+    every = set().union(*opts)
+    return OPPOSITE_AMOUNT[amount] in every and AMOUNT_TAGS[amount] not in every
 
 
 def avoided(answers: dict, category: str, tags=()) -> bool:

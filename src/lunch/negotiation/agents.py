@@ -16,6 +16,7 @@ STYLES = {
     "stubborn": "고집쟁이: 자기 1순위를 끝까지 주장하다가 마지막에야 양보한다",
 }
 STUBBORN_UNTIL = 3  # 고집쟁이는 이 라운드까지 반대한다
+FOREIGN = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # 모델이 가끔 섞는 일본어·한자
 RID = re.compile(r"\b[a-z]_\d+")  # r_007, k_12345 같은 식당 ID
 
 
@@ -105,6 +106,8 @@ def may_object(style: str, rnd: int, mine: list[Message]) -> bool:
 def check_text(reason: str) -> None:
     if RID.search(reason):
         raise ValueError("reason에 r_007 같은 식당 ID를 쓰지 말고 식당 이름으로 말해라")
+    if FOREIGN.search(reason):
+        raise ValueError("reason은 한국어로만 쓴다 (일본어·한자 금지)")
 
 
 def make_check(uid: str, rnd: int, s: State):

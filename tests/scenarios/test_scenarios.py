@@ -37,9 +37,9 @@ def test_end_to_end_logs_messages_and_predictions(conn):
     assert res["status"] == "agreed"
     neg = conn.execute("SELECT * FROM negotiations WHERE id = ?", (res["id"],)).fetchone()
     assert neg["result_restaurant_id"] == res["restaurant"]["id"]
-    assert neg["prompt_version"] and neg["predictor_version"] == "rule-v4"
+    assert neg["prompt_version"] and neg["predictor_version"] == "rule-v5"
     assert len(messages(conn, res["id"])) >= 3
-    assert conn.execute("SELECT COUNT(*) FROM predictions WHERE negotiation_id = ? AND model_version = 'rule-v4'",
+    assert conn.execute("SELECT COUNT(*) FROM predictions WHERE negotiation_id = ? AND model_version = 'rule-v5'",
                         (res["id"],)).fetchone()[0] == 3 * 7
     assert conn.execute("SELECT note FROM daily_notes").fetchone()[0] == "해장 필요"
 
@@ -137,3 +137,9 @@ def test_10_falls_back_to_rule_when_llm_keeps_failing(conn, monkeypatch):
     monkeypatch.setattr(agents, "chat_json", broken)
     res = engine.run_negotiation(conn, ALL)
     assert res["status"] in ("agreed", "decided") and res["total_tokens"] > 0
+
+
+def test_11_reason_must_be_korean():
+    with pytest.raises(ValueError, match="한국어"):
+        agents.check_text("오늘은やっぱり 국물이죠")
+    agents.check_text("오늘은 역시 국물이죠")

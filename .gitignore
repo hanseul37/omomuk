@@ -9,3 +9,4 @@ mlruns/
 data/*.log
 data/*.truth.json
 data/*.db-journal
+.claude/settings.local.json

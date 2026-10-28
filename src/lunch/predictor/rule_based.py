@@ -1,14 +1,14 @@
 import json
 import sqlite3
 
-from lunch.preferences import avoided, best_match, options, wanted_tags
+from lunch.preferences import avoided, best_match, options, wanted_tags, wrong_amount
 from lunch.storage.db import attach_menus
 
 
 class RuleBasedPredictor:
     """예상 만족도(1~5)를 프로필 선호, 오늘의 취향, 식당·메뉴 태그 일치, 최근 방문으로 계산한다."""
 
-    version = "rule-v4"
+    version = "rule-v5"
     RECENT_DAYS = 5         # 이 기간 안에 같이 간 곳은 감점
     RECENT_PENALTY = 1.0
 
@@ -42,6 +42,7 @@ class RuleBasedPredictor:
                 score += 0.5 if any(t in note for t in every) else 0.0
                 score += 1.0 * best_match(opts, wanted)  # 오늘 입력이 평소 선호보다 크게 반영되도록
                 score -= 1.5 if avoided(today, category, tags) else 0.0
+                score -= 1.0 if wrong_amount(today, opts) else 0.0
                 score = min(5.0, score)  # 감점은 상한을 자른 뒤에 해야 취향이 아주 잘 맞는 곳에도 먹힌다
                 score -= self.RECENT_PENALTY if (uid, rid) in recent else 0.0
                 out[(uid, rid)] = max(1.0, score)
