@@ -7,7 +7,7 @@ from lunch.negotiation.agents import agent_message, prompt_version
 from lunch.negotiation.mediator import decide
 from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
-from lunch.preferences import walk_limit
+from lunch.preferences import POLARIZING, has_other_menu, walk_limit
 from lunch.storage.db import attach_menus
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
@@ -34,7 +34,11 @@ def load_users(conn: sqlite3.Connection, user_ids: list[str]) -> dict[str, dict]
 def violates(user: dict, restaurant: dict) -> bool:
     hc = user["hard_constraints"]
     banned = set(hc.get("allergies", [])) | set(hc.get("never", []))
-    return bool(banned & (set(restaurant["tags"]) | {restaurant["category"]}))
+    hit = banned & (set(restaurant["tags"]) | {restaurant["category"]})
+    # 호불호 음식만 싫은 거라면 메뉴판에 다른 메뉴가 있을 때 갈 수 있다 (순댓국집의 고기국밥). 알레르기는 예외 없음.
+    if hit and hit <= set(POLARIZING) and not hit & set(hc.get("allergies", [])):
+        return not has_other_menu(restaurant.get("menus", []), hit)
+    return bool(hit)
 
 
 def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
@@ -43,10 +47,9 @@ def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
     limits = [w for uid in users if (w := walk_limit((answers or {}).get(uid, {}))) is not None]
     rows = conn.execute("SELECT * FROM restaurants WHERE is_active = 1 AND walk_min <= ? ORDER BY id",
                         (min(limits, default=10**6),))
-    restaurants = [dict(r, tags=json.loads(r["tags"])) for r in rows]
-    # 하드 제약은 식당 기본 태그로만 거른다. 메뉴판은 팀원이 쌓는 정보라 빠진 메뉴가 있을 수 있다.
-    ok = {r["id"]: r for r in restaurants if not any(violates(u, r) for u in users.values())}
-    return list(attach_menus(conn, ok).values())
+    restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in rows})
+    # 하드 제약은 식당 기본 태그로 거른다 (메뉴판은 빠진 메뉴가 있을 수 있다). 호불호 음식만 메뉴판 예외를 둔다.
+    return [r for r in restaurants.values() if not any(violates(u, r) for u in users.values())]
 
 
 def pick_candidates(candidates: list[dict], user_ids: list[str], preds: dict) -> list[dict]:

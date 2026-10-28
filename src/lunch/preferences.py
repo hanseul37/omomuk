@@ -50,9 +50,15 @@ def wrong_amount(answers: dict, opts: list[set[str]]) -> bool:
     return OPPOSITE_AMOUNT[amount] in every and AMOUNT_TAGS[amount] not in every
 
 
-def polarizing_unwanted(tags, liked) -> bool:
-    """호불호 음식점인데, 그 음식을 좋아한다고 한 적이 없는 사람. 싫어요는 하드 제약으로 이미 걸러진다."""
-    return "호불호" in tags and not (set(tags) & set(POLARIZING) & set(liked))
+def has_other_menu(menus, polar) -> bool:
+    """메뉴판에 그 호불호 음식이 아닌 메뉴가 있다 (예: 순댓국집의 고기국밥)."""
+    return any(not (set(m["tags"]) & set(polar)) for m in menus)
+
+
+def polarizing_unwanted(tags, liked, menus=()) -> bool:
+    """호불호 음식점인데, 그 음식을 좋아한다고 한 적이 없고 메뉴판에 다른 메뉴도 없는 경우."""
+    polar = set(tags) & set(POLARIZING)
+    return "호불호" in tags and not (polar & set(liked)) and not has_other_menu(menus, polar)
 
 
 def avoided(answers: dict, category: str, tags=()) -> bool:
