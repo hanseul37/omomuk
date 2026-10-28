@@ -52,7 +52,9 @@ def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
     # 오늘 피하고 싶다고 고른 음식도 도보 제한처럼 뺀다 (감점만 하면 다수가 원할 때 그대로 정해진다).
     today = answers or {}
     return [r for r in restaurants.values() if not any(violates(u, r) for u in users.values())
-            and not any(avoided(today.get(uid, {}), r["category"], r["tags"]) for uid in users)]
+            and not any(avoided(today.get(uid, {}), r["category"], r["tags"]) for uid in users)
+            # 저녁 위주 식당(고깃집 구이·양꼬치 등)은 메뉴판에 점심 메뉴가 있을 때만 후보
+            and not ("저녁" in r["tags"] and not has_other_menu(r["menus"], {"저녁"}))]
 
 
 def pick_candidates(candidates: list[dict], user_ids: list[str], preds: dict) -> list[dict]:

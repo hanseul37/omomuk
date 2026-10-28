@@ -110,6 +110,28 @@ def text_tags(text: str) -> list[str]:
         w in text for w in ("칼국수", "국밥", "찌개", "탕", "해장국", "우동", "짬뽕", "쌀국수")))]
 
 
+# 점심 후보로 곤란한 저녁 위주 식당 (고깃집 구이·양꼬치·곱창·횟집·포차). 메뉴판에 점심 메뉴가 있으면 다시 후보가 된다.
+DINNER_CATEGORIES = ("> 삼겹살", "> 곱창,막창", "양꼬치", "> 갈비", "> 장어", "> 오리", "> 회", "참치회")
+DINNER_WORDS = ("숯불", "화로", "갈매기", "냉삼", "연탄", "포차", "펍", "오마카세", "양갈비", "생고기", "소금구이",
+                "이자카야", "한우상회", "한우촌", "램")
+LUNCH_WORDS = ("국밥", "순대국", "순댓국", "해장국", "찌개", "백반", "정식", "탕", "국수", "덮밥")
+DINNER_MENU_WORDS = ("삼겹", "목살", "항정", "갈매기살", "생갈비", "양갈비", "양꼬치", "곱창", "막창", "대창", "숯불",
+                     "모듬회", "사시미", "오마카세", "꽃등심", "차돌", "구이")
+
+
+def dinner_place(category_name: str, place_name: str) -> bool:
+    if any(w in place_name for w in LUNCH_WORDS):  # 할매순대국&할매포차처럼 점심 메뉴가 이름에 있으면 점심 가능
+        return False
+    return (any(c in category_name for c in DINNER_CATEGORIES) or any(w in place_name for w in DINNER_WORDS)
+            or (category_name.endswith("육류,고기") and "한우" in place_name))
+
+
+def menu_tags(name: str) -> list[str]:
+    """메뉴판 메뉴의 태그. 삼겹살·양꼬치 같은 구이 메뉴는 '저녁'을 붙여 점심 메뉴로 치지 않는다 (생선구이는 점심)."""
+    dinner = any(w in name for w in DINNER_MENU_WORDS) and "생선구이" not in name
+    return text_tags(name) + (["저녁"] if dinner else [])
+
+
 def dishes(place_name: str) -> list[dict]:
     """가게 이름에 음식이 둘 이상이면 따로 파는 대표 메뉴로 본다 (예: 항아리닭갈비막국수 → 닭갈비, 막국수).
     태그를 하나로 합치면 '닭갈비가 든 국물 막국수'처럼 한 그릇으로 계산되기 때문이다."""
@@ -128,7 +150,7 @@ def auto_tags(category_name: str, place_name: str) -> list[str]:
     tags = [t for p in parts[1:] for t in p.split(",") if t]   # 세부 분류도 태그로 (예: 해장국)
     tags = list(dict.fromkeys(tags + text_tags(f"{category_name} {place_name}")))
     drop = set().union(*(NOT_GENERIC[t] for t in tags if t in NOT_GENERIC))
-    return [t for t in tags if t not in drop]
+    return [t for t in tags if t not in drop] + (["저녁"] if dinner_place(category_name, place_name) else [])
 
 
 def to_restaurant(doc: dict, origin: tuple[float, float]) -> dict:

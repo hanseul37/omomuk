@@ -90,7 +90,7 @@ def save_feedback(conn: sqlite3.Connection, negotiation_id: int, user_id: str, s
 def add_menu_item(conn: sqlite3.Connection, restaurant_id: str, name: str, price: int | None = None,
                   user_id: str | None = None) -> int:
     """메뉴를 식당 메뉴판에 넣고 id를 돌려준다. 이미 있으면 가격만 새 값으로 갱신한다 (가격을 넣었을 때)."""
-    from lunch.kakao import text_tags
+    from lunch.kakao import menu_tags
     name = " ".join(name.split())
     if not name or len(name) > MAX_MENU_NAME:
         raise ValueError(f"메뉴 이름은 1~{MAX_MENU_NAME}자로 입력해 주세요.")
@@ -101,7 +101,7 @@ def add_menu_item(conn: sqlite3.Connection, restaurant_id: str, name: str, price
             "INSERT INTO menu_items (restaurant_id, name, price, tags, created_by) VALUES (?, ?, ?, ?, ?) "
             "ON CONFLICT(restaurant_id, name) DO UPDATE SET price = COALESCE(excluded.price, menu_items.price)",
             (restaurant_id, name, None if price is None else int(price),
-             json.dumps(text_tags(name), ensure_ascii=False), user_id))
+             json.dumps(menu_tags(name), ensure_ascii=False), user_id))
     return conn.execute("SELECT id FROM menu_items WHERE restaurant_id = ? AND name = ?",
                         (restaurant_id, name)).fetchone()[0]
 

@@ -178,7 +178,7 @@ with tab_profile:
     else:
         p = load_profile(conn, me) if me != NEW else None
         tags = sorted({t for r in conn.execute("SELECT tags FROM restaurants") for t in json.loads(r["tags"])}
-                      - set(POLARIZING) - {"호불호"})  # 호불호 음식은 아래 칸에서 따로 고른다
+                      - set(POLARIZING) - {"호불호", "저녁"})  # 호불호 음식은 아래 칸에서 따로 고른다
         hc = (p["hard_constraints"] if p else {}) or {}
         pref = (p["preferences"] if p else {}) or {}
         cats = [r[0] for r in conn.execute("SELECT DISTINCT category FROM restaurants ORDER BY category")]

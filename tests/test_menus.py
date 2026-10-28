@@ -81,3 +81,16 @@ def test_polarizing_place_ok_when_other_menu_exists(conn):
     add_menu_item(conn, "r_001", "고기국밥")
     assert "r_001" in {r["id"] for r in engine.filter_candidates(conn, sua)}
     assert RuleBasedPredictor(conn).predict(["u_jihoon"], ["r_001"], {})[("u_jihoon", "r_001")] > before
+
+
+def test_dinner_place_needs_lunch_menu(conn):
+    """고깃집 같은 저녁 위주 식당은 메뉴판에 점심 메뉴가 있을 때만 후보가 된다."""
+    conn.execute("UPDATE restaurants SET tags = '[\"고기\", \"든든\", \"저녁\"]' WHERE id = 'r_001'")
+    conn.commit()
+    users = engine.load_users(conn, ["u_jihoon"])
+    ids = lambda: {r["id"] for r in engine.filter_candidates(conn, users)}
+    assert "r_001" not in ids()
+    add_menu_item(conn, "r_001", "생삼겹살")
+    assert "r_001" not in ids()  # 구이 메뉴는 점심 메뉴가 아니다
+    add_menu_item(conn, "r_001", "점심특선 김치찌개")
+    assert "r_001" in ids()
