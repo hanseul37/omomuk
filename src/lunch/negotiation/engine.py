@@ -12,7 +12,7 @@ from lunch.preferences import walk_limit
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
 MAX_CANDIDATES = 7
 SHORTLIST = 3
-AGREE_ACTIONS = {"propose", "support", "concede"}
+AGREE_ACTIONS = {"propose", "support", "concede", "counter_propose"}  # 모두 같은 곳을 가리키면 합의
 
 
 def load_users(conn: sqlite3.Connection, user_ids: list[str]) -> dict[str, dict]:

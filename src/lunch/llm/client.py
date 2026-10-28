@@ -17,7 +17,9 @@ _limiter = None
 
 
 class LLMFormatError(RuntimeError):
-    pass
+    def __init__(self, msg: str, usage: dict | None = None):
+        super().__init__(msg)
+        self.usage = usage  # 실패한 시도도 토큰은 썼으므로 기록용으로 넘긴다
 
 
 def provider() -> str:
@@ -100,4 +102,4 @@ def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=N
             error = e
             messages += [{"role": "assistant", "content": text},
                          {"role": "user", "content": f"형식 오류: {e}\n스키마에 맞는 JSON 객체 하나만 다시 출력해."}]
-    raise LLMFormatError(f"{FORMAT_RETRIES + 1}회 시도 후에도 형식 오류: {error}")
+    raise LLMFormatError(f"{FORMAT_RETRIES + 1}회 시도 후에도 형식 오류: {error}", usage)

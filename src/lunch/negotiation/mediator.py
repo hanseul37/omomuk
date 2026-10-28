@@ -1,5 +1,5 @@
-from lunch.llm.client import chat_json
-from lunch.negotiation.agents import history_lines, render
+from lunch.llm.client import LLMFormatError, chat_json
+from lunch.negotiation.agents import check_text, history_lines, render
 from lunch.negotiation.protocol import Message, State
 
 
@@ -18,7 +18,10 @@ def decide(s: State, rnd: int) -> tuple[Message, dict]:
         history=history_lines(s))
     msgs = [{"role": "system", "content": prompt},
             {"role": "user", "content": "판정 메시지를 JSON 하나로 출력해."}]
-    obj, usage = chat_json("mediator", msgs, Message, mock_obj=rule)
+    try:
+        obj, usage = chat_json("mediator", msgs, Message, mock_obj=rule, check=lambda m: check_text(m.reason))
+    except LLMFormatError as e:
+        obj, usage = rule, e.usage
     # LLM이 다른 식당을 골라도 코드 판정으로 덮어쓴다.
     return obj.model_copy(update={"agent": "mediator", "round": rnd, "action": "decide",
                                   "target_restaurant_id": winner}), usage

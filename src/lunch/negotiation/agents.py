@@ -1,8 +1,9 @@
 import hashlib
 import json
+import re
 from string import Template
 
-from lunch.llm.client import chat_json
+from lunch.llm.client import LLMFormatError, chat_json
 from lunch.negotiation.protocol import Message, State
 from lunch.preferences import describe, walk_limit, wanted_tags
 from lunch.storage.db import ROOT
@@ -15,6 +16,7 @@ STYLES = {
     "stubborn": "고집쟁이: 자기 1순위를 끝까지 주장하다가 마지막에야 양보한다",
 }
 STUBBORN_UNTIL = 3  # 고집쟁이는 이 라운드까지 반대한다
+RID = re.compile(r"\b[a-z]_\d+")  # r_007, k_12345 같은 식당 ID
 
 
 def prompt_version() -> str:
@@ -47,7 +49,7 @@ def history_lines(s: State) -> str:
         return "(아직 없음)"
     names = {u: p["name"] for u, p in s.users.items()} | {"mediator": "중재자"}
     return "\n".join(
-        f"[R{m.round}] {names[m.agent]}: {m.action} {m.target_restaurant_id}"
+        f"[R{m.round}] {names[m.agent]}: {m.action} {m.target_restaurant_id} {s.candidates[m.target_restaurant_id]['name']}"
         + (f" ({m.score:g}점)" if m.score else "") + f" - {m.reason}"
         + (f" / 양보 조건: {m.concession}" if m.concession else "")
         for m in s.history)
@@ -91,6 +93,18 @@ def private_terms(user: dict) -> list[str]:
     return terms
 
 
+def may_object(style: str, rnd: int, mine: list[Message]) -> bool:
+    """반대를 계속 되풀이하면 협상이 끝나지 않는다. 고집쟁이만 STUBBORN_UNTIL까지, 나머지는 한 번만."""
+    if style == "stubborn":
+        return rnd <= STUBBORN_UNTIL
+    return not any(m.action == "object" for m in mine)
+
+
+def check_text(reason: str) -> None:
+    if RID.search(reason):
+        raise ValueError("reason에 r_007 같은 식당 ID를 쓰지 말고 식당 이름으로 말해라")
+
+
 def make_check(uid: str, rnd: int, s: State):
     def check(m: Message) -> None:
         allowed = list(s.candidates) if rnd == 1 else s.shortlist
@@ -100,6 +114,18 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError("1라운드 action은 propose 또는 veto다")
         if rnd > 1 and m.action in ("propose", "decide"):
             raise ValueError("2라운드부터 action은 support, object, counter_propose, concede, veto 중 하나다")
+        if m.action in ("object", "concede") and m.target_restaurant_id != s.leader():
+            raise ValueError(f"object·concede의 target은 현재 선두 {s.leader()}다. 다른 곳을 원하면 counter_propose")
+        mine = [h for h in s.history if h.agent == uid]
+        if m.action == "object" and not may_object(s.users[uid]["negotiation_style"], rnd, mine):
+            raise ValueError("이미 반대했다. 이번엔 counter_propose로 절충안을 내거나 concede로 양보해라")
+        pushed = {h.target_restaurant_id for h in mine if h.action == "counter_propose"}
+        if (m.action == "counter_propose" and m.target_restaurant_id in pushed and m.target_restaurant_id != s.leader()
+                and not (s.users[uid]["negotiation_style"] == "stubborn" and rnd <= STUBBORN_UNTIL)):
+            raise ValueError("같은 절충안을 이미 냈다. 다른 절충안을 내거나 support·concede 해라")
+        if mine and m.reason == mine[-1].reason:
+            raise ValueError("직전 발언을 그대로 반복하지 마라. 새 근거나 새 제안을 말해라")
+        check_text(m.reason)
         text = m.reason + (m.concession or "")
         if any(t in text for t in private_terms(s.users[uid])):
             raise ValueError("비공개 정보를 그대로 말하면 안 된다. 돌려서 표현해라")
@@ -116,7 +142,8 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         leader = s.leader()
         instruction = (f"현재 선두 후보는 {leader} {s.candidates[leader]['name']}이다. 압축된 후보 중에서 "
                        "찬성(support), 반대(object), 절충안(counter_propose), 양보(concede) 중 하나를 고른다. "
-                       "협상 스타일을 지킨다.")
+                       "object·concede의 대상은 현재 선두이고, 다른 곳을 내세우려면 counter_propose를 쓴다. "
+                       "같은 반대를 되풀이하지 말고, 이미 반대했다면 절충안을 내거나 양보한다. 협상 스타일을 지킨다.")
     walk = walk_limit(s.answers.get(uid, {}))
     prompt = render(
         "agent.md", user_id=uid, name=u["name"], style=STYLES[u["negotiation_style"]],
@@ -128,6 +155,9 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         round=rnd, instruction=instruction, actions=actions, allowed=", ".join(rids))
     msgs = [{"role": "system", "content": prompt},
             {"role": "user", "content": f"{rnd}라운드 {u['name']}의 발언을 JSON 하나로 출력해."}]
-    obj, usage = chat_json("agent", msgs, Message, mock_obj=rule_message(uid, rnd, s),
-                           check=make_check(uid, rnd, s))
+    rule = rule_message(uid, rnd, s)
+    try:
+        obj, usage = chat_json("agent", msgs, Message, mock_obj=rule, check=make_check(uid, rnd, s))
+    except LLMFormatError as e:  # 재시도해도 규칙을 못 지키면 협상을 멈추지 않고 규칙 기반 발언으로 대신한다
+        obj, usage = rule, e.usage
     return obj.model_copy(update={"agent": uid, "round": rnd}), usage

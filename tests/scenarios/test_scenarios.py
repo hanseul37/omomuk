@@ -105,3 +105,35 @@ def test_failure_marks_negotiation_failed(conn, monkeypatch):
     with pytest.raises(RuntimeError):
         engine.run_negotiation(conn, ALL)
     assert conn.execute("SELECT status FROM negotiations").fetchone()[0] == "failed"
+
+
+def test_9_no_endless_repeats(conn):
+    """같은 반대·같은 절충안·식당 ID 노출은 형식 오류로 잡혀 재시도된다. 계속 어기면 규칙 기반 발언으로 대신한다."""
+    users = engine.load_users(conn, ALL)
+    s = State(users, {"r_001": {"name": "A"}, "r_003": {"name": "B"}}, {}, {}, {}, shortlist=["r_001", "r_003"])
+    say = lambda uid, rnd, action, rid, reason="새 이유": Message(
+        agent=uid, round=rnd, action=action, target_restaurant_id=rid, reason=reason)
+    s.history = [say("u_sua", 2, "object", "r_001")]
+    with pytest.raises(ValueError, match="이미 반대"):          # 협상가는 반대 한 번만
+        agents.make_check("u_sua", 3, s)(say("u_sua", 3, "object", "r_001"))
+    s.history = [say("u_jihoon", 2, "object", "r_001")]
+    agents.make_check("u_jihoon", 3, s)(say("u_jihoon", 3, "object", "r_001", "다른 이유"))  # 고집쟁이는 3라운드까지 허용
+    with pytest.raises(ValueError, match="이미 반대"):
+        agents.make_check("u_jihoon", 4, s)(say("u_jihoon", 4, "object", "r_001"))
+    s.history = [say("u_minho", 2, "counter_propose", "r_003")]
+    s.history.append(say("u_sua", 2, "support", "r_001"))  # 선두를 r_001로 되돌린다
+    s.history.append(say("u_sua", 2, "counter_propose", "r_001"))
+    with pytest.raises(ValueError, match="같은 절충안"):
+        agents.make_check("u_minho", 3, s)(say("u_minho", 3, "counter_propose", "r_003"))
+    with pytest.raises(ValueError, match="ID"):
+        agents.make_check("u_minho", 3, s)(say("u_minho", 3, "support", "r_001", "r_001 좋아요"))
+
+
+def test_10_falls_back_to_rule_when_llm_keeps_failing(conn, monkeypatch):
+    from lunch.llm.client import LLMFormatError
+
+    def broken(*a, **k):
+        raise LLMFormatError("계속 실패", {"tokens_in": 5, "tokens_out": 1, "latency_ms": 1, "model": "x"})
+    monkeypatch.setattr(agents, "chat_json", broken)
+    res = engine.run_negotiation(conn, ALL)
+    assert res["status"] in ("agreed", "decided") and res["total_tokens"] > 0
