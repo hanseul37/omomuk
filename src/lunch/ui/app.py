@@ -7,7 +7,7 @@ import streamlit as st
 from lunch.daily import RUN_AT, run_today, today
 from lunch.negotiation.engine import run_negotiation
 from lunch.negotiation.agents import STYLES
-from lunch.preferences import NOTE_LABEL, POLARIZING, QUESTIONS
+from lunch.preferences import CHARACTERS, NOTE_LABEL, POLARIZING, QUESTIONS
 from lunch.storage.db import (add_menu_item, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
                               load_profile, menus_by_restaurant, negotiation_on, pending_feedback, save_daily_input,
                               save_feedback, save_profile, seed)
@@ -185,8 +185,12 @@ with tab_profile:
         with st.form("profile"):
             name = st.text_input("이름", value=p["name"] if p else "")
             styles = list(STYLES)
-            style = st.radio("내 에이전트 성격", styles, index=styles.index(p["negotiation_style"]) if p else 1,
-                             format_func=STYLES.get)
+            style = st.radio("내 에이전트 협상 태도 (오늘의 취향에서 그날만 바꿀 수 있어요)", styles,
+                             index=styles.index(p["negotiation_style"]) if p else 1, format_func=STYLES.get)
+            chars = ["", *CHARACTERS]
+            character = st.selectbox("내 에이전트 캐릭터", chars, index=chars.index(pref.get("character", "")),
+                                     format_func=lambda c: f"{c} · {CHARACTERS[c]}" if c else "없음 (자연스러운 말투)",
+                                     key="profile_character")
             never = st.multiselect("절대 못 먹는 것 (알레르기 등)", sorted(set(tags) | set(cats)), placeholder="없음",
                                    default=[t for t in hc.get("allergies", []) + hc.get("never", [])
                                             if t not in POLARIZING])
@@ -212,6 +216,6 @@ with tab_profile:
                     liked = [f for f, v in polar.items() if v == "좋아요"]
                     hated = [f for f, v in polar.items() if v == "싫어요"]
                     save_profile(conn, uid, name.strip(), style, {"allergies": never, "never": hated},
-                                 {"categories": like_cats, "tastes": like_tastes + liked}, private)
+                                 {"categories": like_cats, "tastes": like_tastes + liked, "character": character}, private)
                     st.query_params["user"] = uid
                     st.rerun()

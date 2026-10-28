@@ -7,7 +7,7 @@ from lunch.negotiation.agents import agent_message, prompt_version
 from lunch.negotiation.mediator import decide
 from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
-from lunch.preferences import POLARIZING, avoided, has_other_menu, walk_limit
+from lunch.preferences import ATTITUDE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
 from lunch.storage.db import attach_menus
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
@@ -52,7 +52,7 @@ def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
     # 오늘 피하고 싶다고 고른 음식도 도보 제한처럼 뺀다 (감점만 하면 다수가 원할 때 그대로 정해진다).
     today = answers or {}
     return [r for r in restaurants.values() if not any(violates(u, r) for u in users.values())
-            and not any(avoided(today.get(uid, {}), r["category"], r["tags"]) for uid in users)
+            and not any(avoided(a := today.get(uid, {}), r["category"], r["tags"]) and hard_avoid(a) for uid in users)
             # 저녁 위주 식당(고깃집 구이·양꼬치 등)은 메뉴판에 점심 메뉴가 있을 때만 후보
             and not ("저녁" in r["tags"] and not has_other_menu(r["menus"], {"저녁"}))]
 
@@ -104,6 +104,10 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
     context = {"weekday": date.today().strftime("%a")} | (context or {})
     predictor = predictor or get_predictor(conn)
     users = load_users(conn, user_ids)
+    for uid, u in users.items():  # 오늘 고른 태도·캐릭터가 프로필 기본값보다 우선한다
+        today = answers.get(uid, {})
+        u["negotiation_style"] = ATTITUDE.get(today.get("attitude"), u["negotiation_style"])
+        u["character"] = today.get("character") or u["preferences"].get("character")
     llm_models = {"agent": model_name("agent"), "mediator": model_name("mediator")}
     with conn:
         nid = conn.execute(

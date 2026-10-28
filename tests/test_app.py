@@ -61,6 +61,7 @@ def test_create_profile(conn):
     at.text_input[0].input("하늘")
     at.radio(key="polar_마라").set_value("싫어요")
     at.radio(key="polar_날것").set_value("좋아요")
+    at.selectbox(key="profile_character").set_value("모험가")
     next(b for b in at.button if b.label == "저장").click().run()
     assert not at.exception
     row = conn.execute("SELECT id, negotiation_style FROM users WHERE name = '하늘'").fetchone()
@@ -68,6 +69,7 @@ def test_create_profile(conn):
     assert at.query_params["user"] == row["id"]
     prof = conn.execute("SELECT hard_constraints, preferences FROM profiles WHERE user_id = ?", (row["id"],)).fetchone()
     assert "마라" in prof["hard_constraints"] and "날것" in prof["preferences"]  # 싫어요는 제외, 좋아요는 선호
+    assert "모험가" in prof["preferences"]
 
 
 def test_test_negotiation_button_runs_without_inputs(conn):

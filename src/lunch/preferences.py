@@ -3,12 +3,30 @@
 QUESTIONS = [
     {"id": "kinds", "label": "오늘 어떤 종류가 당기나요?", "multi": True,
      "options": ["밥", "면", "빵", "고기", "국물", "샐러드"]},
+    {"id": "kinds_level", "label": "얼마나 당겨요?", "multi": False, "options": ["조금", "보통", "많이"]},
     {"id": "tastes", "label": "어떤 맛이 좋아요?", "multi": True, "options": ["매운맛", "담백", "기름진"]},
+    {"id": "tastes_level", "label": "그 맛이 얼마나 당겨요?", "multi": False, "options": ["조금", "보통", "많이"]},
     {"id": "amount", "label": "얼마나 먹고 싶어요?", "multi": False, "options": ["가볍게", "보통", "든든하게"]},
     {"id": "avoid", "label": "오늘은 피하고 싶은 음식은?", "multi": True,
      "options": ["한식", "중식", "일식", "양식", "분식", "아시안", "샐러드·포케"]},
+    {"id": "avoid_level", "label": "얼마나 피하고 싶어요?", "multi": False, "options": ["되도록", "절대"]},
     {"id": "walk", "label": "오늘 얼마나 걸을 수 있어요?", "multi": False, "options": ["5분", "10분", "15분", "상관 없음"]},
+    {"id": "attitude", "label": "오늘 협상 태도 (비우면 프로필 기본)", "multi": False,
+     "options": ["양보할게요", "적당히 맞출게요", "꼭 내 뜻대로"]},
+    {"id": "character", "label": "오늘 캐릭터 (비우면 프로필 기본)", "multi": False,
+     "options": ["실속파", "모험가", "건강파", "미식가", "분위기메이커", "츤데레"]},
 ]
+LEVEL_WEIGHT = {"조금": 1.0, "보통": 1.5, "많이": 2.5}  # 오늘 고른 종류·맛이 맞을 때 더하는 점수
+ATTITUDE = {"양보할게요": "peacemaker", "적당히 맞출게요": "negotiator", "꼭 내 뜻대로": "stubborn"}
+# 캐릭터: 무엇을 중요하게 보고 어떻게 말하는지. 점수 보정은 ±0.5 안으로 작게 (rule_based.character_bonus).
+CHARACTERS = {
+    "실속파": "가까운 거리와 가성비를 중요하게 본다. 짧고 실용적으로 말한다 (예: \"5분이면 가는데 굳이 멀리 가요?\")",
+    "모험가": "최근에 안 가 본 곳, 새로운 메뉴를 좋아한다. 들뜬 말투로 도전을 권한다",
+    "건강파": "가볍고 담백한 음식, 오후 컨디션을 중요하게 본다. 차분하게 건강 이야기를 근거로 든다",
+    "미식가": "메뉴와 맛 이야기를 좋아한다. 후보 목록의 메뉴·태그에 있는 사실만 근거로 맛을 묘사한다",
+    "분위기메이커": "모두가 즐거운 쪽을 중요하게 본다. 남의 제안을 먼저 칭찬하고 다 같이 가자고 한다",
+    "츤데레": "속으로는 맞춰 주지만 말은 퉁명스럽게 한다 (예: \"뭐, 거기 가자면 가 줄 수도 있고요\")",
+}
 OPTIONS_BY_ID = {q["id"]: q["options"] for q in QUESTIONS}
 POLARIZING = ["마라", "내장", "날것", "양고기"]  # 식당 태그 (kakao.TAG_RULES). 프로필에서 좋아요/모름/싫어요
 NOTE_LABEL = "한마디 (예: 어제 회식해서 해장하고 싶어요)"
@@ -22,6 +40,19 @@ AVOID_CATEGORIES = {
     "양식": {"양식", "베이커리", "패스트푸드", "패밀리레스토랑"}, "분식": {"분식"},
     "아시안": {"베트남", "아시아음식"}, "샐러드·포케": {"샐러드", "포케"},
 }
+
+
+def wanted_score(opts: list[set[str]], answers: dict) -> float:
+    """오늘 고른 종류·맛·양이 한 메뉴에서 얼마나 맞는지. 강도(조금·보통·많이)를 곱한다."""
+    kinds, tastes = set(answers.get("kinds", [])), set(answers.get("tastes", []))
+    amount = {AMOUNT_TAGS[answers["amount"]]} if answers.get("amount") in AMOUNT_TAGS else set()
+    wk, wt = (LEVEL_WEIGHT[answers.get(k) or "보통"] for k in ("kinds_level", "tastes_level"))
+    return max((wk * len(o & kinds) + wt * len(o & tastes) + 1.5 * len(o & amount) for o in opts), default=0.0)
+
+
+def hard_avoid(answers: dict) -> bool:
+    """피할 음식을 후보에서 아예 뺄지. '되도록'이면 감점만 한다."""
+    return answers.get("avoid_level") != "되도록"
 
 
 def wanted_tags(answers: dict) -> set[str]:
@@ -77,7 +108,7 @@ def describe(answers: dict) -> str:
     parts = []
     for q in QUESTIONS:
         v = answers.get(q["id"])
-        if v:
+        if v and q["id"] not in ("attitude", "character"):  # 태도·캐릭터는 프롬프트에 따로 넣는다
             parts.append(f"{q['label']} {', '.join(v) if isinstance(v, list) else v}")
     if answers.get("note"):
         parts.append(f"한마디: {answers['note']}")

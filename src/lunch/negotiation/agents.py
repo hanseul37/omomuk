@@ -7,15 +7,15 @@ from string import Template
 
 from lunch.llm.client import LLMFormatError, chat_json
 from lunch.negotiation.protocol import Message, State
-from lunch.preferences import OPTIONS_BY_ID, describe, walk_limit, wanted_tags
+from lunch.preferences import CHARACTERS, OPTIONS_BY_ID, describe, walk_limit, wanted_tags
 from lunch.storage.db import ROOT
 
 PROMPTS = ROOT / "prompts"
 PROMPT_FILES = ["agent.md", "mediator.md"]
 STYLES = {
-    "peacemaker": "평화주의자: 갈등을 피하고, 다수 의견이 보이면 먼저 양보한다",
-    "negotiator": "협상가: 모두가 받아들일 만한 절충안을 찾아 제안한다",
-    "stubborn": "고집쟁이: 자기 1순위를 끝까지 주장하다가 마지막에야 양보한다",
+    "peacemaker": "양보형: 갈등을 피하고, 다수 의견이 보이면 먼저 양보한다",
+    "negotiator": "절충형: 모두가 받아들일 만한 절충안을 찾아 제안한다",
+    "stubborn": "고집형: 자기 1순위를 끝까지 주장하다가 마지막에야 양보한다",
 }
 STUBBORN_UNTIL = 3  # 고집쟁이는 이 라운드까지 반대한다
 FOREIGN = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # 모델이 가끔 섞는 일본어·한자
@@ -187,6 +187,8 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
     walk = walk_limit(s.answers.get(uid, {}))
     prompt = render(
         "agent.md", user_id=uid, name=u["name"], style=STYLES[u["negotiation_style"]],
+        character=(f"{u['character']}: {CHARACTERS[u['character']]}" if u.get("character") in CHARACTERS
+                   else "특별히 없음 (자연스러운 말투)"),
         preferences=dump(u["preferences"]), hard_constraints=dump(u["hard_constraints"]),
         private=dump(u["private"]), walk=f"{walk}분" if walk else "제한 없음",
         points=s.points.get(uid, 0),

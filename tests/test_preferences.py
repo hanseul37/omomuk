@@ -83,3 +83,37 @@ def test_today_avoid_filters_candidates(conn):
         "SELECT DISTINCT category FROM restaurants JOIN predictions p ON p.restaurant_id = restaurants.id "
         "WHERE p.negotiation_id = ?", (res["id"],))]
     assert cats and "한식" not in cats and "국밥" not in cats
+
+
+def test_level_changes_weight():
+    from lunch.preferences import wanted_score
+    opts = [{"면", "국물"}]
+    little, much = (wanted_score(opts, {"kinds": ["면"], "kinds_level": lv}) for lv in ("조금", "많이"))
+    assert little < wanted_score(opts, {"kinds": ["면"]}) < much  # 강도를 안 고르면 보통
+
+
+def test_soft_avoid_only_penalizes(conn):
+    res = run_negotiation(conn, ALL, answers={"u_sua": {"avoid": ["한식"], "avoid_level": "되도록"}})
+    cats = {r[0] for r in conn.execute(
+        "SELECT DISTINCT category FROM restaurants JOIN predictions p ON p.restaurant_id = restaurants.id "
+        "WHERE p.negotiation_id = ?", (res["id"],))}
+    assert cats & {"한식", "국밥"}  # '되도록'이면 후보에 남고 감점만 된다
+
+
+def test_today_attitude_and_character_override(conn):
+    from lunch.negotiation import engine
+    seen = {}
+    run_negotiation(conn, ALL, answers={"u_minho": {"attitude": "꼭 내 뜻대로", "character": "실속파"}},
+                    on_message=lambda m, s: seen.update({u: (p["negotiation_style"], p["character"])
+                                                         for u, p in s.users.items()}))
+    assert seen["u_minho"] == ("stubborn", "실속파")  # 프로필은 평화주의자지만 오늘은 고집형
+    assert seen["u_sua"][0] == "negotiator"
+
+
+def test_character_bonus():
+    from lunch.predictor.rule_based import character_bonus
+    assert character_bonus("실속파", set(), 2, False) > character_bonus("실속파", set(), 15, False)
+    assert character_bonus("모험가", set(), 5, True) < 0 < character_bonus("모험가", set(), 5, False)
+    assert character_bonus("건강파", {"담백"}, 5, False) > 0 > character_bonus("건강파", {"기름진"}, 5, False)
+    assert all(abs(character_bonus(c, {"가성비", "기름진"}, w, v)) <= 0.5
+               for c in ("실속파", "모험가", "건강파", "미식가", None) for w in (1, 30) for v in (True, False))

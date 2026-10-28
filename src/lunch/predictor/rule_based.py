@@ -3,7 +3,8 @@ import json
 import math
 import sqlite3
 
-from lunch.preferences import avoided, best_match, options, polarizing_unwanted, wanted_tags, wrong_amount
+from lunch.preferences import (avoided, best_match, options, polarizing_unwanted, wanted_score, wanted_tags,
+                               wrong_amount)
 from lunch.storage.db import attach_menus
 
 
@@ -13,10 +14,21 @@ def day_jitter(day: str, rid: str) -> float:
     return 0.3 * (h - 0.5)
 
 
+def character_bonus(character: str | None, tags: set[str], walk_min: int, visited: bool) -> float:
+    """캐릭터가 중요하게 보는 것. ±0.5 안이라 취향을 뒤집지 않고 비슷한 곳 사이의 방향만 정한다."""
+    if character == "실속파":
+        return max(-0.4, min(0.4, 0.05 * (7 - walk_min))) + (0.1 if "가성비" in tags else 0.0)
+    if character == "모험가":
+        return -0.4 if visited else 0.2
+    if character == "건강파":
+        return (0.4 if tags & {"가벼움", "담백", "저칼로리"} else 0.0) - (0.4 if "기름진" in tags else 0.0)
+    return 0.0  # 미식가·분위기메이커·츤데레는 말투와 근거만 다르다
+
+
 class RuleBasedPredictor:
     """예상 만족도(1~5)를 프로필 선호, 오늘의 취향, 식당·메뉴 태그 일치, 최근 방문으로 계산한다."""
 
-    version = "rule-v10"
+    version = "rule-v11"
     RECENT_DAYS = 5         # 이 기간 안에 같이 간 곳은 감점
     RECENT_PENALTY = 1.0
 
@@ -25,14 +37,16 @@ class RuleBasedPredictor:
         self.prefs = {r["user_id"]: json.loads(r["preferences"])
                       for r in conn.execute("SELECT user_id, preferences FROM profiles")}
         rows = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"]))
-                                   for r in conn.execute("SELECT id, category, tags, dishes FROM restaurants")})
+                                   for r in conn.execute("SELECT id, category, tags, dishes, walk_min FROM restaurants")})
         # (분류, 기본 태그, 메뉴별 태그 묶음). 피할 음식은 분류·기본 태그로만 본다 (한식집의 샐러드 메뉴 때문에 피하지 않게).
         self.restaurants = {rid: (r["category"], set(r["tags"]), options(r), r["menus"]) for rid, r in rows.items()}
+        self.walk = {rid: r["walk_min"] for rid, r in rows.items()}
 
     def predict(self, user_ids, restaurant_ids, context):
         notes = context.get("notes", {})
         answers = context.get("answers", {})
         recent = self.recent_visits(context.get("date"))
+        visited = self.recent_visits(context.get("date"), days=30)
         day = context.get("date")  # 날짜가 있을 때만 동점 순서를 돌린다 (테스트·CLI는 결정적으로)
         out = {}
         for uid in user_ids:
@@ -51,21 +65,23 @@ class RuleBasedPredictor:
                 score += usual * 1.0 if category in cats or every & cats else 0.0
                 score += usual * 0.5 * best_match(opts, tastes)
                 score += 0.5 if any(t in note for t in every) else 0.0
-                score += 1.5 * best_match(opts, wanted)
+                score += wanted_score(opts, today)
                 score -= 1.5 if avoided(today, category, tags) else 0.0
                 score -= 1.0 if wrong_amount(today, opts) else 0.0
                 score -= 1.0 if polarizing_unwanted(tags, tastes | wanted, menus) else 0.0
                 score -= self.RECENT_PENALTY if (uid, rid) in recent else 0.0
                 score += day_jitter(day, rid) if day else 0.0
+                score += character_bonus(today.get("character") or pref.get("character"), every, self.walk[rid],
+                                         (uid, rid) in visited)
                 # 1~5로 자르면 잘 맞는 곳이 전부 5.0으로 같아진다. 3을 중심으로 부드럽게 눌러 순서를 남긴다.
                 out[(uid, rid)] = 3.0 + 2.0 * math.tanh((score - 3.0) / 2.0)
         return out
 
-    def recent_visits(self, as_of: str | None) -> set[tuple[str, str]]:
+    def recent_visits(self, as_of: str | None, days: int | None = None) -> set[tuple[str, str]]:
         """(user_id, restaurant_id): as_of(협상 날짜, 없으면 지금) 기준 최근 RECENT_DAYS일 안에 결과로 정해진 곳.
         시뮬레이터가 예측기 하나를 계속 쓰므로 생성자가 아니라 예측할 때마다 읽는다."""
         rows = self.conn.execute(
             "SELECT participants, result_restaurant_id FROM negotiations WHERE status IN ('agreed', 'decided') "
             "AND created_at >= datetime(?, ?) AND created_at < datetime(?)",
-            (as_of or "now", f"-{self.RECENT_DAYS} days", as_of or "now"))  # 그날 결과는 빼야 학습 때 다시 계산해도 같다
+            (as_of or "now", f"-{days or self.RECENT_DAYS} days", as_of or "now"))  # 그날 결과는 빼야 학습 때 다시 계산해도 같다
         return {(u, r["result_restaurant_id"]) for r in rows for u in json.loads(r["participants"])}
