@@ -69,15 +69,15 @@ def test_history_learns_from_eaten_menu_tags():
 
 
 def test_polarizing_place_ok_when_other_menu_exists(conn):
-    """순댓국집이라도 고기국밥이 메뉴판에 있으면 내장을 싫어하는 사람도 갈 수 있고 감점도 없다."""
+    """내장 요리집이라도 고기국밥이 메뉴판에 있으면 내장을 싫어하는 사람도 갈 수 있고 감점도 없다."""
     conn.execute("UPDATE restaurants SET tags = '[\"국물\", \"밥\", \"내장\", \"호불호\"]' WHERE id = 'r_001'")
     conn.execute("UPDATE profiles SET hard_constraints = '{\"allergies\": [], \"never\": [\"내장\"]}' WHERE user_id = 'u_sua'")
     conn.commit()
     sua = engine.load_users(conn, ["u_sua"])
     assert "r_001" not in {r["id"] for r in engine.filter_candidates(conn, sua)}  # 메뉴판이 비면 거른다
     before = RuleBasedPredictor(conn).predict(["u_jihoon"], ["r_001"], {})[("u_jihoon", "r_001")]
-    add_menu_item(conn, "r_001", "순대국밥")
-    assert "r_001" not in {r["id"] for r in engine.filter_candidates(conn, sua)}  # 순대국밥만으론 안 된다
+    add_menu_item(conn, "r_001", "막창구이")
+    assert "r_001" not in {r["id"] for r in engine.filter_candidates(conn, sua)}  # 내장 메뉴만으론 안 된다
     add_menu_item(conn, "r_001", "고기국밥")
     assert "r_001" in {r["id"] for r in engine.filter_candidates(conn, sua)}
     assert RuleBasedPredictor(conn).predict(["u_jihoon"], ["r_001"], {})[("u_jihoon", "r_001")] > before

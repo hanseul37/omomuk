@@ -94,3 +94,4 @@ def test_polarizing_tags():
     assert {"내장", "호불호"} <= set(kakao.auto_tags("음식점 > 한식 > 육류,고기 > 곱창,막창", "황소곱창"))
     assert {"날것", "호불호"} <= set(kakao.auto_tags("음식점 > 한식 > 해물,생선 > 회", "바다횟집"))
     assert "호불호" not in kakao.auto_tags("음식점 > 한식", "강남회관")  # '회관'은 회가 아니다
+    assert "호불호" not in kakao.auto_tags("음식점 > 한식 > 국밥", "할매순대국")  # 순대국밥은 호불호로 보지 않는다

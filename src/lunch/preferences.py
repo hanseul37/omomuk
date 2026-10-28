@@ -51,7 +51,7 @@ def wrong_amount(answers: dict, opts: list[set[str]]) -> bool:
 
 
 def has_other_menu(menus, polar) -> bool:
-    """메뉴판에 그 호불호 음식이 아닌 메뉴가 있다 (예: 순댓국집의 고기국밥)."""
+    """메뉴판에 그 호불호 음식이 아닌 메뉴가 있다 (예: 곱창집의 고기국밥)."""
     return any(not (set(m["tags"]) & set(polar)) for m in menus)
 
 
