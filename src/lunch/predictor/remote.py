@@ -1,0 +1,30 @@
+import sqlite3
+import sys
+
+import httpx
+
+from lunch.predictor.rule_based import RuleBasedPredictor
+
+
+class RemotePredictor:
+    """예측 서비스(lunch serve)에 HTTP로 묻는다. 서버가 응답하지 않으면 규칙 기반으로 대신한다 (점심 협상은 돌아야 한다)."""
+
+    def __init__(self, conn: sqlite3.Connection, url: str, client: httpx.Client | None = None):
+        self.client = client or httpx.Client(base_url=url, timeout=10)
+        self.rule = RuleBasedPredictor(conn)
+        resp = self.client.get("/health")
+        resp.raise_for_status()
+        self.version = resp.json()["model_version"]
+
+    def predict(self, user_ids, restaurant_ids, context):
+        try:
+            resp = self.client.post("/predict", json={"user_ids": list(user_ids),
+                                                      "restaurant_ids": list(restaurant_ids), "context": context})
+            resp.raise_for_status()
+        except httpx.HTTPError as e:
+            print(f"예측 서비스 오류, 규칙 기반으로 대신해요: {e}", file=sys.stderr)
+            self.version = self.rule.version
+            return self.rule.predict(user_ids, restaurant_ids, context)
+        data = resp.json()
+        self.version = data["model_version"]
+        return {(p["user_id"], p["restaurant_id"]): p["score"] for p in data["predictions"]}

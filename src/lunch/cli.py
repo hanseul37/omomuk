@@ -34,6 +34,10 @@ def main(argv=None) -> None:
     tr = sub.add_parser("train", help="만족도 모델(LightGBM)을 학습하고 MLflow에 기록·등록한다")
     tr.add_argument("--db", default="data/sim.db")
     tr.add_argument("--source", choices=["sim", "real"], default="sim")
+    sv = sub.add_parser("serve", help="예측 서비스(FastAPI)를 띄운다. 협상 쪽은 LUNCH_PREDICTOR=remote")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8600)
+    sv.add_argument("--source", choices=["sim", "real"], help="쓸 모델 (기본 LUNCH_MODEL_SOURCE 또는 real)")
     args = parser.parse_args(argv)
     if args.cmd == "import-restaurants":
         return import_restaurants(args)
@@ -41,6 +45,12 @@ def main(argv=None) -> None:
         return simulate_cmd(args)
     if args.cmd == "train":
         return train_cmd(args)
+    if args.cmd == "serve":
+        import os
+        import uvicorn
+        os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+        from lunch.service import create_app
+        return uvicorn.run(create_app(args.source), host=args.host, port=args.port)
 
     conn = connect()
     init_db(conn)

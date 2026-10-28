@@ -48,6 +48,12 @@ schtasks /Create /TN "lunch-run-today" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 11:
 - 시뮬레이션으로 효과 확인: `uv run lunch simulate --predictor ml --db data/sim_ml.db`
   (`--db`를 꼭 다르게. 기본 data/sim.db는 학습 데이터라 지워진다)
 
-## 4. 수동 실행
+## 4. 예측 서비스 (선택)
+- 띄우기: `uv run --env-file .env lunch serve` (기본 127.0.0.1:8600, 모델 lunch-real. 가상 모델은 `--source sim`)
+- 협상이 서비스를 쓰게 하기: `.env`에 `LUNCH_PREDICTOR=remote` (서버가 꺼져 있으면 규칙 기반으로 돈다)
+- 확인: http://127.0.0.1:8600/health 의 model_version, API 문서는 http://127.0.0.1:8600/docs
+- 모델 교체: MLflow 화면(모델 레지스트리)에서 champion 별칭을 다른 버전으로 옮기면 30초 안에 바뀐다
+
+## 5. 수동 실행
 - 화면 "오늘 결과" 탭의 "지금 협상 돌리기" 버튼
 - 또는 `uv run --env-file .env lunch run-today` (다시 돌리려면 `--force`)

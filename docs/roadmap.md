@@ -34,6 +34,8 @@
 ## 5. 예측 서비스 분리
 - FastAPI 서버, MLflow 레지스트리의 champion 모델 로드
 - 완료: 레지스트리에서 모델을 바꾸면 협상 코드 수정 없이 예측이 바뀐다
+  - 달성: `lunch serve`가 champion 별칭을 주기적으로 확인해 재시작 없이 새 모델을 읽는다 (test_service.py)
+  - Postgres 전환은 이 단계에서 하지 않았다 (호스트 PC에 Postgres·Docker 없음). 6단계 Airflow와 함께 다시 판단
 
 ## 6. 재학습 자동화
 - Airflow DAG: simulate → build_features → train_and_evaluate(2단계 관문) → promote

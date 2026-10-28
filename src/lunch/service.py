@@ -1,0 +1,94 @@
+"""5단계 예측 서비스: predict()를 HTTP로 제공한다. 실행: uv run --env-file .env lunch serve
+
+MLflow 레지스트리의 champion 별칭을 주기적으로 확인해서, 별칭이 다른 버전을 가리키면 새 모델을 읽는다.
+그래서 레지스트리에서 champion만 바꾸면 협상 코드·서버 재시작 없이 예측이 바뀐다.
+"""
+import os
+import sys
+import threading
+import time
+
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+from lunch.predictor.rule_based import RuleBasedPredictor
+from lunch.storage.db import connect, init_db
+
+
+class PredictIn(BaseModel):
+    user_ids: list[str]
+    restaurant_ids: list[str]
+    context: dict = {}
+
+
+class Score(BaseModel):
+    user_id: str
+    restaurant_id: str
+    score: float
+
+
+class PredictOut(BaseModel):
+    model_version: str
+    predictions: list[Score]
+
+
+class ModelHolder:
+    """champion 모델을 한 번 읽어 두고, check_every초마다 별칭이 바뀌었는지 본다. 모델이 없으면 None (규칙 기반)."""
+
+    def __init__(self, source: str, check_every: float):
+        self.source, self.check_every = source, check_every
+        self.loaded, self.version, self.rejected, self.checked = None, None, None, -float("inf")
+        self.lock = threading.Lock()
+
+    def get(self):
+        from lunch.predictor.lgbm import champion_version, load_champion
+        with self.lock:
+            if time.monotonic() - self.checked >= self.check_every:
+                self.checked = time.monotonic()
+                v = None
+                try:
+                    v = champion_version(self.source)
+                    if v not in (self.version, self.rejected):
+                        self.loaded = load_champion(self.source)
+                        self.version = v
+                        print(f"champion 모델 lunch-{self.source} v{v} 로드", file=sys.stderr)
+                except Exception as e:  # 레지스트리를 못 읽거나 쓸 수 없는 모델이면 이전 모델(없으면 규칙 기반)로 계속 답한다
+                    self.rejected = v  # 같은 버전을 매번 다시 읽지 않는다
+                    kept = f"lunch-{self.source} v{self.version}" if self.loaded else "규칙 기반"
+                    print(f"새 champion을 쓰지 않고 {kept}(으)로 답해요: {e}", file=sys.stderr)
+            return self.loaded
+
+
+def create_app(source: str | None = None, check_every: float | None = None) -> FastAPI:
+    source = source or os.environ.get("LUNCH_MODEL_SOURCE", "real")
+    holder = ModelHolder(source, float(os.environ.get("LUNCH_MODEL_CHECK_SEC", "30")) if check_every is None
+                         else check_every)
+    app = FastAPI(title="lunch predictor")
+
+    def predictor(conn):
+        from lunch.predictor.lgbm import LGBMPredictor
+        loaded = holder.get()
+        # 요청마다 DB를 새로 연다 (sqlite 연결은 스레드 간 공유 불가). 프로필·메뉴판·만족도도 최신으로 읽힌다.
+        return LGBMPredictor(conn, source, loaded=loaded) if loaded else RuleBasedPredictor(conn)
+
+    @app.get("/health")
+    def health():
+        conn = connect()
+        try:
+            return {"status": "ok", "source": source, "model_version": predictor(conn).version}
+        finally:
+            conn.close()
+
+    @app.post("/predict", response_model=PredictOut)
+    def predict(req: PredictIn):
+        conn = connect()
+        try:
+            init_db(conn)
+            p = predictor(conn)
+            scores = p.predict(req.user_ids, req.restaurant_ids, req.context)
+        finally:
+            conn.close()
+        return PredictOut(model_version=p.version, predictions=[
+            Score(user_id=u, restaurant_id=r, score=s) for (u, r), s in scores.items()])
+
+    return app

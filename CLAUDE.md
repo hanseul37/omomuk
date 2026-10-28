@@ -13,7 +13,7 @@
 - docs/operations.md : 호스트 PC 운영 (화면 서버, 11:00 자동 협상 작업 스케줄러)
 
 ## 현재 단계
-**4단계 완료 (sim 기준), 다음은 5단계** (2단계는 팀 실사용, 4단계 lunch-real 모델은 실사용 데이터 필요. 단계가 끝나면 이 줄을 갱신할 것)
+**5단계 완료 (FastAPI 예측 서비스), 다음은 6단계** (2단계는 팀 실사용, 4단계 lunch-real 모델은 실사용 데이터, Postgres 전환은 미정. 단계가 끝나면 이 줄을 갱신할 것)
 
 ## 핵심 설계 원칙 (반드시 지킬 것)
 1. 매 단계가 끝날 때 처음부터 끝까지 돌아가는 시스템이 있어야 한다.
@@ -54,7 +54,7 @@ Food/                    # 저장소 루트
   prompts/               # agent.md, mediator.md
   src/lunch/
     negotiation/         # engine.py, agents.py, mediator.py, protocol.py
-    predictor/           # interface.py, rule_based.py, lgbm.py (MLflow champion 모델)
+    predictor/           # interface.py, rule_based.py, lgbm.py (MLflow champion 모델), remote.py (예측 서비스 호출)
     ml/                  # features.py (학습·예측 공용 피처), train.py (lunch train)
     llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py
     storage/             # db.py, schema.sql
@@ -62,7 +62,8 @@ Food/                    # 저장소 루트
     preferences.py       # 오늘의 취향 질문과 답변 → 태그·제약 변환 규칙
     daily.py             # 하루 한 번 협상 (run-today, 화면 버튼 공용)
     simulate.py          # 가상 팀원 시뮬레이터 (lunch simulate, data/sim.db)
-    cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train
+    service.py           # 예측 서비스 FastAPI (lunch serve)
+    cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train / serve
   tests/
     scenarios/           # 시나리오 회귀 테스트
 ```
