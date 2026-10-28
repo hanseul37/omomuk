@@ -2,6 +2,7 @@ import difflib
 import hashlib
 import json
 import re
+import sys
 from string import Template
 
 from lunch.llm.client import LLMFormatError, chat_json
@@ -194,6 +195,7 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         obj, usage = chat_json("agent", msgs, Message, mock_obj=rule, check=make_check(uid, rnd, s))
     except LLMFormatError as e:  # 재시도해도 규칙을 못 지키면 협상을 멈추지 않고 규칙 기반 발언으로 대신한다
         obj, usage = rule, e.usage
+        print(f"[규칙 대체] {uid} R{rnd}: {e}", file=sys.stderr)  # 운영 로그에서 LLM이 어떤 규칙을 자주 어기는지 본다
     # score는 LLM이 적은 값 대신 코드가 계산한 그 사람의 예상 만족도(1~5)로 둔다.
     return obj.model_copy(update={"agent": uid, "round": rnd,
                                   "score": round(s.preds[(uid, obj.target_restaurant_id)], 1)}), usage

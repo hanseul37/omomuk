@@ -60,3 +60,11 @@ def test_polarizing_food_needs_a_like(conn):
     assert polarizing_unwanted(tags, set())               # 모름이면 감점
     assert not polarizing_unwanted(tags, {"마라"})         # 좋아요(또는 오늘 원함)면 감점 없음
     assert not polarizing_unwanted(["국물", "면"], set())  # 호불호 식당이 아니면 상관없음
+
+
+def test_today_beats_usual_profile(conn):
+    """평소 샐러드파(수아)라도 오늘 면을 고르면 면집이 샐러드집보다 높다."""
+    p = get_predictor(conn)
+    noodle, salad = "r_003", "r_011"  # 포메인(국물·면), 그린볼 샐러드
+    s = p.predict(["u_sua"], [noodle, salad], {"answers": {"u_sua": {"kinds": ["면"]}}})
+    assert s[("u_sua", noodle)] > s[("u_sua", salad)]

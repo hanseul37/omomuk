@@ -9,7 +9,7 @@ from lunch.storage.db import attach_menus
 class RuleBasedPredictor:
     """예상 만족도(1~5)를 프로필 선호, 오늘의 취향, 식당·메뉴 태그 일치, 최근 방문으로 계산한다."""
 
-    version = "rule-v8"
+    version = "rule-v9"
     RECENT_DAYS = 5         # 이 기간 안에 같이 간 곳은 감점
     RECENT_PENALTY = 1.0
 
@@ -37,11 +37,13 @@ class RuleBasedPredictor:
             for rid in restaurant_ids:
                 category, tags, opts, menus = self.restaurants[rid]
                 every = set().union(*opts)
+                # 오늘 종류·맛을 골랐으면 평소 선호는 절반만 본다 (평소 샐러드파라도 오늘 면을 고르면 면이 앞서게).
+                usual = 0.5 if wanted else 1.0
                 score = 3.0
-                score += 1.0 if category in cats or every & cats else 0.0
-                score += 0.5 * best_match(opts, tastes)
+                score += usual * 1.0 if category in cats or every & cats else 0.0
+                score += usual * 0.5 * best_match(opts, tastes)
                 score += 0.5 if any(t in note for t in every) else 0.0
-                score += 1.0 * best_match(opts, wanted)  # 오늘 입력이 평소 선호보다 크게 반영되도록
+                score += 1.5 * best_match(opts, wanted)
                 score -= 1.5 if avoided(today, category, tags) else 0.0
                 score -= 1.0 if wrong_amount(today, opts) else 0.0
                 score -= 1.0 if polarizing_unwanted(tags, tastes | wanted, menus) else 0.0
