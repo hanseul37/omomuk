@@ -70,6 +70,16 @@ def pick_candidates(candidates: list[dict], user_ids: list[str], preds: dict) ->
     return sorted(picked.values(), key=group, reverse=True)
 
 
+def shortlist_after_proposals(s: State, proposals: list[Message]) -> list[str]:
+    """압축 후보: 1라운드 제안을 많이 받은 곳(동점은 그룹 점수) SHORTLIST-1곳 + 그룹 점수 1위(절충안 후보).
+    그룹 점수로만 압축하면 각자 제안한 곳이 2라운드에서 바로 사라져 1라운드가 형식이 된다."""
+    count = {r: sum(m.target_restaurant_id == r for m in proposals) for r in s.candidates}
+    by_votes = sorted((r for r in s.candidates if count[r]), key=lambda r: (-count[r], -s.group_score(r)))
+    by_group = sorted(s.candidates, key=s.group_score, reverse=True)
+    picked = list(dict.fromkeys(by_votes[:SHORTLIST - 1] + by_group[:1]))
+    return list(dict.fromkeys(picked + by_group))[:SHORTLIST]
+
+
 def recent_points(conn: sqlite3.Connection, user_ids: list[str], as_of: str | None = None) -> dict[str, float]:
     # as_of(협상 날짜) 기준 최근 14일. 시뮬레이터는 과거 날짜로 돌아서 현재 시각을 쓰면 안 된다.
     rows = conn.execute(
@@ -125,6 +135,7 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
                 "VALUES (?, ?, ?, ?, ?)",
                 [(nid, u, r["id"], preds[(u, r["id"])], predictor.version) for u in user_ids for r in candidates])
         s = State(users, {r["id"]: r for r in candidates}, preds, recent_points(conn, user_ids, context.get("date")), notes, answers)
+        # 1라운드 전에는 그룹 점수 상위로 임시 압축. 1라운드가 끝나면 제안을 반영해 다시 정한다.
         s.shortlist = sorted(s.candidates, key=s.group_score, reverse=True)[:SHORTLIST]
 
         for rnd in range(1, MAX_ROUNDS + 2):
@@ -136,6 +147,8 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
                     msg = msg.model_copy(update={"action": "object"})
                 log(msg, usage)
                 said.append(msg)
+            if rnd == 1:
+                s.shortlist = shortlist_after_proposals(s, said)
             targets = {m.target_restaurant_id for m in said}
             if len(targets) == 1 and all(m.action in AGREE_ACTIONS for m in said):
                 result, status = targets.pop(), "agreed"

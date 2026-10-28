@@ -203,3 +203,13 @@ def test_16_no_objection_to_own_favorite():
         agents.make_check("a", 2, st)(say("object", "x"))
     with pytest.raises(ValueError, match="낮은 곳"):
         agents.make_check("a", 2, st)(say("counter_propose", "y"))
+
+
+def test_17_shortlist_keeps_round1_proposals():
+    from lunch.negotiation.engine import shortlist_after_proposals
+    users = {u: {"name": u} for u in ("a", "b", "c")}
+    preds = {(u, r): s for u in users for r, s in (("g1", 5.0), ("g2", 4.9), ("p1", 3.0), ("p2", 2.0), ("p3", 1.0))}
+    st = State(users, {r: {} for r in ("g1", "g2", "p1", "p2", "p3")}, preds, {}, {})
+    said = [Message(agent=u, round=1, action="propose", target_restaurant_id=r, reason="x")
+            for u, r in (("a", "p1"), ("b", "p2"), ("c", "p2"))]
+    assert shortlist_after_proposals(st, said) == ["p2", "p1", "g1"]  # 제안 많은 순 + 그룹 1위
