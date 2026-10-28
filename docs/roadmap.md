@@ -28,6 +28,8 @@
 - LightGBM 만족도 예측, 규칙 기반과 비교, MLflow 실험 기록
 - 나으면 predict 구현 교체
 - 완료: 모델이 규칙 기반보다 정확하고 협상에 쓰인다
+  - sim 기준 달성: 평가 MAE 0.43 (규칙 기반 1.11), ML로 협상하면 평균 만족도 3.54 → 4.35
+  - 실제 협상용 모델(lunch-real)은 실사용 만족도가 쌓이면 `lunch train --db data/lunch.db --source real`
 
 ## 5. 예측 서비스 분리
 - FastAPI 서버, MLflow 레지스트리의 champion 모델 로드

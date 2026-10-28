@@ -48,5 +48,6 @@ class RuleBasedPredictor:
         시뮬레이터가 예측기 하나를 계속 쓰므로 생성자가 아니라 예측할 때마다 읽는다."""
         rows = self.conn.execute(
             "SELECT participants, result_restaurant_id FROM negotiations WHERE status IN ('agreed', 'decided') "
-            "AND created_at >= datetime(?, ?)", (as_of or "now", f"-{self.RECENT_DAYS} days"))
+            "AND created_at >= datetime(?, ?) AND created_at < datetime(?)",
+            (as_of or "now", f"-{self.RECENT_DAYS} days", as_of or "now"))  # 그날 결과는 빼야 학습 때 다시 계산해도 같다
         return {(u, r["result_restaurant_id"]) for r in rows for u in json.loads(r["participants"])}

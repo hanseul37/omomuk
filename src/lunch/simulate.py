@@ -86,7 +86,7 @@ def weekdays_until_yesterday(n: int) -> list[date]:
     return out[::-1]
 
 
-def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0) -> dict:
+def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0, predictor: str = "rule") -> dict:
     os.environ["LLM_PROVIDER"] = "mock"  # 대량 실행은 규칙 기반 협상만 쓴다 (LLM 호출 0회)
     rng = random.Random(seed_)
     path = Path(db_path) if Path(db_path).is_absolute() else ROOT / db_path
@@ -113,7 +113,11 @@ def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0) -> d
     path.with_suffix(".truth.json").write_text(
         json.dumps({"seed": seed_, "team": team, "quality": quality}, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    predictor = get_predictor(conn)
+    if predictor == "ml":  # 같은 seed로 만든 sim 데이터로 학습한 모델(lunch-sim)
+        from lunch.predictor.lgbm import LGBMPredictor
+        predictor = LGBMPredictor(conn, "sim")
+    else:
+        predictor = get_predictor(conn)
     last_visit: dict[tuple[str, str], int] = {}
     skipped = 0
     for i, d in enumerate(weekdays_until_yesterday(days)):
@@ -145,7 +149,7 @@ def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0) -> d
                 conn.execute(f"UPDATE {table} SET created_at = ? WHERE negotiation_id = ?", (stamp, res["id"]))
     summary = report(conn)
     conn.close()
-    return summary | {"skipped": skipped, "db": str(path)}
+    return summary | {"skipped": skipped, "db": str(path), "predictor": predictor.version}
 
 
 def report(conn) -> dict:
@@ -157,6 +161,7 @@ def report(conn) -> dict:
         "AND p.restaurant_id = n.result_restaurant_id WHERE f.source = 'sim'").fetchall()
     if not rows:
         return {"negotiations": 0, "labels": 0}
+    # 예측 오차는 규칙 기반 점수로 본다 (ML로 돌렸으면 ML 점수). 이름은 호환을 위해 rule_mae로 둔다.
     sats = [r[1] for r in rows]
     mean = sum(sats) / len(sats)
     per_user: dict[str, list[int]] = {}

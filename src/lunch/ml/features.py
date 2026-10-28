@@ -1,0 +1,82 @@
+"""만족도 모델 피처. 학습(train.py)과 예측(predictor/lgbm.py)이 이 파일 하나를 같이 써서 계산이 어긋나지 않는다.
+
+과거 기록 피처는 History에 그 시점 이전 만족도만 넣고 계산한다 (미래 정보 누수 방지).
+"""
+import json
+import math
+import sqlite3
+from collections import defaultdict
+from datetime import date
+
+import pandas as pd
+
+from lunch.preferences import avoided, walk_limit, wanted_tags
+
+TAGS = ["국물", "해장", "면", "밥", "빵", "고기", "해산물", "매운맛", "샐러드", "가벼움", "저칼로리", "담백", "기름진",
+        "든든", "가성비"]
+CATEGORICAL = ["user_id", "category", "weekday", "weather"]
+NUMERIC = (["walk_min", "wanted_match", "avoided", "walk_limit", "has_input", "rule_score",
+            "u_mean", "u_n", "ur_mean", "ur_n", "uc_mean", "uc_n", "r_mean", "r_n", "days_since"]
+           + [f"tag_{t}" for t in TAGS])
+FEATURES = CATEGORICAL + NUMERIC
+
+
+class History:
+    """사람·식당·분류별 만족도 누적 (합, 건수)과 마지막 방문일."""
+
+    def __init__(self):
+        self.sums = defaultdict(lambda: [0.0, 0])
+        self.last = {}
+
+    def add(self, uid: str, r: dict, sat: float, day: str) -> None:
+        for key in (("u", uid), ("ur", uid, r["id"]), ("uc", uid, r["category"]), ("r", r["id"])):
+            self.sums[key][0] += sat
+            self.sums[key][1] += 1
+        self.last[(uid, r["id"])] = day
+
+    def stat(self, *key) -> tuple[float, int]:
+        s, n = self.sums.get(key, (0.0, 0))
+        return (s / n if n else math.nan), n
+
+    def user_count(self, uid: str) -> int:
+        return self.stat("u", uid)[1]
+
+    def row(self, uid: str, r: dict, answers: dict, context: dict, rule_score: float) -> dict:
+        day = context.get("date") or date.today().isoformat()
+        last = self.last.get((uid, r["id"]))
+        walk = walk_limit(answers)
+        out = {
+            "user_id": uid, "category": r["category"], "weekday": context.get("weekday", ""),
+            "weather": context.get("weather", ""), "walk_min": r["walk_min"],
+            "wanted_match": len(set(r["tags"]) & wanted_tags(answers)),
+            "avoided": int(avoided(answers, r["category"], r["tags"])),
+            "walk_limit": walk if walk is not None else math.nan, "has_input": int(bool(answers)),
+            "rule_score": rule_score,
+            "days_since": (date.fromisoformat(day) - date.fromisoformat(last)).days if last else math.nan,
+        }
+        for name, key in (("u", ("u", uid)), ("ur", ("ur", uid, r["id"])), ("uc", ("uc", uid, r["category"])),
+                          ("r", ("r", r["id"]))):
+            out[f"{name}_mean"], out[f"{name}_n"] = self.stat(*key)
+        out |= {f"tag_{t}": int(t in r["tags"]) for t in TAGS}
+        return out
+
+
+def frame(rows: list[dict]) -> pd.DataFrame:
+    df = pd.DataFrame(rows, columns=FEATURES)
+    for c in CATEGORICAL:
+        df[c] = df[c].astype("category")
+    return df
+
+
+def load_restaurants(conn: sqlite3.Connection) -> dict[str, dict]:
+    return {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in conn.execute("SELECT * FROM restaurants")}
+
+
+def labeled(conn: sqlite3.Connection, source: str, before: str | None = None, since: str = "") -> list[sqlite3.Row]:
+    """결과 식당에 대한 만족도 기록, 날짜순. day는 협상 날짜(YYYY-MM-DD)."""
+    return conn.execute(
+        "SELECT substr(n.created_at, 1, 10) AS day, n.id AS nid, n.context, f.user_id, f.satisfaction, "
+        "n.result_restaurant_id AS rid FROM feedback f JOIN negotiations n ON n.id = f.negotiation_id "
+        "WHERE f.source = ? AND n.result_restaurant_id IS NOT NULL AND substr(n.created_at, 1, 10) >= ? "
+        "AND substr(n.created_at, 1, 10) < ? ORDER BY day, n.id, f.user_id",
+        (source, since, before or "9999")).fetchall()

@@ -40,6 +40,14 @@ schtasks /Create /TN "lunch-run-today" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 11:
 - 삭제: `schtasks /Delete /TN "lunch-run-today" /F`
 - 기본 설정은 "사용자가 로그온한 경우에만 실행"이다. 11:00에 호스트 PC가 켜져 있고 로그인돼 있어야 한다
 
-## 3. 수동 실행
+## 3. 만족도 모델 학습과 확인 (MLflow)
+- 학습: `uv run lunch train --db data/sim.db --source sim` (실제 데이터는 `--db data/lunch.db --source real`)
+- 결과 보기: `uv run mlflow ui --backend-store-uri sqlite:///data/mlflow.db --port 5000` → http://localhost:5000
+  - 실험 목록, 지표 비교(mae, rule_mae, mean_mae), feature_importance.json, 모델 레지스트리(lunch-sim, lunch-real)
+- 실제 협상에 쓰기: `.env`에 `LUNCH_PREDICTOR=ml` (lunch-real champion이 없으면 규칙 기반으로 돈다)
+- 시뮬레이션으로 효과 확인: `uv run lunch simulate --predictor ml --db data/sim_ml.db`
+  (`--db`를 꼭 다르게. 기본 data/sim.db는 학습 데이터라 지워진다)
+
+## 4. 수동 실행
 - 화면 "오늘 결과" 탭의 "지금 협상 돌리기" 버튼
 - 또는 `uv run --env-file .env lunch run-today` (다시 돌리려면 `--force`)

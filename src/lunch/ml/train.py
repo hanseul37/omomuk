@@ -1,0 +1,113 @@
+"""만족도 모델 학습: 피처 생성 → 날짜순 80/20 분할 → LightGBM → MLflow 기록·등록.
+
+source별로 모델 이름이 따로다 (lunch-sim, lunch-real). 가상 데이터로 배운 모델이 실제 협상에 섞이지 않게 한다.
+"""
+import json
+import math
+import os
+import sqlite3
+from itertools import groupby
+from pathlib import Path
+
+import lightgbm as lgb
+import mlflow
+import mlflow.lightgbm
+from mlflow import MlflowClient
+
+from lunch.ml.features import FEATURES, History, frame, labeled, load_restaurants
+from lunch.predictor.rule_based import RuleBasedPredictor
+from lunch.storage.db import ROOT
+
+EXPERIMENT = "lunch-satisfaction"
+CHAMPION = "champion"
+PARAMS = {"n_estimators": 300, "learning_rate": 0.05, "num_leaves": 15, "min_child_samples": 20,
+          "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.8, "verbose": -1}
+
+
+def model_name(source: str) -> str:
+    return f"lunch-{source}"
+
+
+def tracking_uri() -> str:
+    return os.environ.get("MLFLOW_TRACKING_URI") or f"sqlite:///{(ROOT / 'data' / 'mlflow.db').as_posix()}"
+
+
+def day_inputs(conn: sqlite3.Connection, day: str) -> dict[str, dict]:
+    return {r[0]: json.loads(r[1]) for r in conn.execute("SELECT user_id, answers FROM daily_inputs WHERE date = ?", (day,))}
+
+
+def build_dataset(conn: sqlite3.Connection, source: str):
+    """(X, y, days). 각 날짜의 피처는 그 전날까지의 기록만으로 계산하고, 그날 만족도는 다음 날부터 반영한다."""
+    restaurants = load_restaurants(conn)
+    rule = RuleBasedPredictor(conn)
+    hist = History()
+    rows, ys, days = [], [], []
+    for day, day_rows in groupby(labeled(conn, source), key=lambda r: r["day"]):
+        day_rows = list(day_rows)
+        answers = day_inputs(conn, day)
+        for nid, neg_rows in groupby(day_rows, key=lambda r: r["nid"]):
+            neg_rows = list(neg_rows)
+            context = json.loads(neg_rows[0]["context"]) | {"date": day}
+            notes = {r[0]: r[1] for r in conn.execute("SELECT user_id, note FROM daily_notes WHERE negotiation_id = ?",
+                                                      (nid,))}
+            rid = neg_rows[0]["rid"]
+            uids = [r["user_id"] for r in neg_rows]
+            scores = rule.predict(uids, [rid], context | {"notes": notes, "answers": answers})
+            for r in neg_rows:
+                rows.append(hist.row(r["user_id"], restaurants[rid], answers.get(r["user_id"], {}), context,
+                                     scores[(r["user_id"], rid)]))
+                ys.append(r["satisfaction"])
+                days.append(day)
+        for r in day_rows:
+            hist.add(r["user_id"], restaurants[r["rid"]], r["satisfaction"], day)
+    return frame(rows), ys, days
+
+
+def mae(a, b) -> float:
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
+
+
+def rmse(a, b) -> float:
+    return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)) / len(a))
+
+
+def train(db_path, source: str = "sim", artifact_dir=None, min_rows: int = 50) -> dict:
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    X, y, days = build_dataset(conn, source)
+    conn.close()
+    if len(y) < min_rows:
+        raise ValueError(f"만족도 기록이 {len(y)}건이라 학습하지 않았어요 ({min_rows}건 이상 필요).")
+    # 날짜순 분할: 뒤 20% 날짜를 평가용으로 남긴다 (같은 날 기록이 학습·평가로 갈라지지 않게).
+    cut = sorted(set(days))[int(len(set(days)) * 0.8)]
+    train_idx = [i for i, d in enumerate(days) if d < cut]
+    test_idx = [i for i, d in enumerate(days) if d >= cut]
+    Xtr, Xte = X.iloc[train_idx], X.iloc[test_idx]
+    ytr, yte = [y[i] for i in train_idx], [y[i] for i in test_idx]
+
+    model = lgb.LGBMRegressor(**PARAMS, random_state=0)
+    model.fit(Xtr, ytr, categorical_feature=[c for c in FEATURES if str(X[c].dtype) == "category"])
+    pred = [min(5.0, max(1.0, p)) for p in model.predict(Xte)]
+    rule = list(Xte["rule_score"])
+    mean = sum(ytr) / len(ytr)
+    metrics = {"mae": mae(pred, yte), "rmse": rmse(pred, yte), "rule_mae": mae(rule, yte),
+               "rule_rmse": rmse(rule, yte), "mean_mae": mae([mean] * len(yte), yte),
+               "train_rows": len(ytr), "test_rows": len(yte)}
+
+    mlflow.set_tracking_uri(tracking_uri())
+    exp = mlflow.get_experiment_by_name(EXPERIMENT)
+    exp_id = exp.experiment_id if exp else mlflow.create_experiment(
+        EXPERIMENT, artifact_location=Path(artifact_dir or ROOT / "mlruns").resolve().as_uri())
+    with mlflow.start_run(experiment_id=exp_id) as run:
+        mlflow.set_tags({"source": source, "db": str(db_path), "test_from": cut})
+        mlflow.log_params(PARAMS)
+        mlflow.log_metrics(metrics)
+        importance = dict(sorted(zip(FEATURES, map(int, model.feature_importances_)), key=lambda kv: -kv[1]))
+        mlflow.log_dict(importance, "feature_importance.json")
+        info = mlflow.lightgbm.log_model(model, name="model", registered_model_name=model_name(source))
+    version = info.registered_model_version
+    # shortcut: 승격 관문은 평가 구간 MAE가 규칙 기반보다 낮은지 하나뿐이다. 6단계에서 champion과 비교·시나리오 관문을 더한다.
+    promoted = metrics["mae"] < metrics["rule_mae"]
+    if promoted:
+        MlflowClient().set_registered_model_alias(model_name(source), CHAMPION, version)
+    return metrics | {"version": version, "promoted": promoted, "run_id": run.info.run_id, "importance": importance}

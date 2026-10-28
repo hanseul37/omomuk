@@ -29,11 +29,18 @@ def main(argv=None) -> None:
     sim.add_argument("--team", type=int, default=6, help="가상 팀원 수")
     sim.add_argument("--seed", type=int, default=0)
     sim.add_argument("--db", default="data/sim.db", help="결과 DB. 있으면 지우고 새로 만든다")
+    sim.add_argument("--predictor", choices=["rule", "ml"], default="rule",
+                     help="ml이면 lunch train으로 등록한 lunch-sim champion 모델로 협상한다")
+    tr = sub.add_parser("train", help="만족도 모델(LightGBM)을 학습하고 MLflow에 기록·등록한다")
+    tr.add_argument("--db", default="data/sim.db")
+    tr.add_argument("--source", choices=["sim", "real"], default="sim")
     args = parser.parse_args(argv)
     if args.cmd == "import-restaurants":
         return import_restaurants(args)
     if args.cmd == "simulate":
         return simulate_cmd(args)
+    if args.cmd == "train":
+        return train_cmd(args)
 
     conn = connect()
     init_db(conn)
@@ -71,14 +78,33 @@ def main(argv=None) -> None:
 def simulate_cmd(args) -> None:
     from lunch.simulate import simulate
     try:
-        s = simulate(args.db, days=args.days, team_size=args.team, seed_=args.seed)
+        s = simulate(args.db, days=args.days, team_size=args.team, seed_=args.seed, predictor=args.predictor)
     except (ValueError, OSError) as e:
         sys.exit(f"시뮬레이션 실패: {e}")
     if not s["labels"]:
         sys.exit("만족도 라벨이 하나도 만들어지지 않았어요.")
     print(f"협상 {s['negotiations']}건 (조건 맞는 식당이 없어 건너뜀 {s['skipped']}일), 만족도 라벨 {s['labels']}건 → {s['db']}")
-    print(f"평균 만족도 {s['mean']:.2f} | 오차(MAE): 규칙 기반 {s['rule_mae']:.3f}, 평균값 예측 {s['mean_mae']:.3f}")
+    print(f"평균 만족도 {s['mean']:.2f} | 오차(MAE): {s['predictor']} {s['rule_mae']:.3f}, 평균값 예측 {s['mean_mae']:.3f}")
     print("사람별 평균: " + ", ".join(f"{n} {v:.2f}" for n, v in s["per_user"].items()))
+
+
+def train_cmd(args) -> None:
+    import os
+    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+    from lunch.ml.train import train
+    from lunch.storage.db import ROOT
+    db = args.db if os.path.isabs(args.db) else ROOT / args.db
+    if not os.path.exists(db):
+        sys.exit(f"{db} 가 없어요. sim이면 먼저 lunch simulate 를 실행하세요.")
+    try:
+        m = train(db, args.source)
+    except ValueError as e:
+        sys.exit(f"학습 실패: {e}")
+    print(f"학습 {m['train_rows']}건, 평가 {m['test_rows']}건 → lunch-{args.source} v{m['version']}")
+    print(f"평가 MAE: 모델 {m['mae']:.3f} | 규칙 기반 {m['rule_mae']:.3f} | 평균값 {m['mean_mae']:.3f}  "
+          f"(RMSE 모델 {m['rmse']:.3f}, 규칙 {m['rule_rmse']:.3f})")
+    print("중요 피처: " + ", ".join(list(m["importance"])[:6]))
+    print("champion으로 등록" if m["promoted"] else "규칙 기반보다 낫지 않아 champion으로 등록하지 않음")
 
 
 def import_restaurants(args) -> None:
