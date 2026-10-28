@@ -213,3 +213,13 @@ def test_17_shortlist_keeps_round1_proposals():
     said = [Message(agent=u, round=1, action="propose", target_restaurant_id=r, reason="x")
             for u, r in (("a", "p1"), ("b", "p2"), ("c", "p2"))]
     assert shortlist_after_proposals(st, said) == ["p2", "p1", "g1"]  # 제안 많은 순 + 그룹 1위
+
+
+def test_18_no_made_up_past_without_points():
+    users = {"a": {"name": "a", "private": {}, "negotiation_style": "peacemaker"}}
+    st = State(users, {"x": {"name": "X"}}, {("a", "x"): 3.0}, {}, {}, shortlist=["x"])
+    say = lambda reason: Message(agent="a", round=1, action="propose", target_restaurant_id="x", reason=reason)
+    with pytest.raises(ValueError, match="양보 기록이 없다"):
+        agents.make_check("a", 1, st)(say("지난번에 제 의견을 먼저 냈으니 이번엔 따를게요"))
+    st.points = {"a": 1.0}
+    agents.make_check("a", 1, st)(say("지난번에 양보했으니 이번엔 여기 가요"))  # 기록이 있으면 말해도 된다

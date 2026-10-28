@@ -19,6 +19,7 @@ STYLES = {
 }
 STUBBORN_UNTIL = 3  # 고집쟁이는 이 라운드까지 반대한다
 FOREIGN = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # 모델이 가끔 섞는 일본어·한자
+PAST = re.compile(r"지난번|저번|지난 협상|지난주|예전에|전에도|번에도")  # 지난 협상을 근거로 드는 표현
 RID = re.compile(r"\b[a-z]_\d+")  # r_007, k_12345 같은 식당 ID
 
 
@@ -160,6 +161,8 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError(f"오늘 '{word}'을(를) 고르지 않았다. 오늘의 취향에 적힌 것만 내 취향으로 말해라")
         if copies_others(uid, m.reason, s):
             raise ValueError("다른 사람 발언을 따라 하지 말고 내 취향·내 근거로 새로 말해라")
+        if not s.points.get(uid) and PAST.search(m.reason + (m.concession or "")):
+            raise ValueError("최근 양보 기록이 없다. 지난 협상 이야기를 지어내지 말고 오늘 취향으로 말해라")
         text = m.reason + (m.concession or "")
         if any(t in text for t in private_terms(s.users[uid])):
             raise ValueError("비공개 정보를 그대로 말하면 안 된다. 돌려서 표현해라")
