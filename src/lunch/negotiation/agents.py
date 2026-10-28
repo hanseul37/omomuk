@@ -13,12 +13,13 @@ from lunch.storage.db import ROOT
 PROMPTS = ROOT / "prompts"
 PROMPT_FILES = ["agent.md", "mediator.md"]
 STYLES = {
-    "peacemaker": "양보형: 갈등을 피하고, 다수 의견이 보이면 먼저 양보한다",
-    "negotiator": "절충형: 모두가 받아들일 만한 절충안을 찾아 제안한다",
-    "stubborn": "고집형: 자기 1순위를 끝까지 주장하다가 마지막에야 양보한다",
+    "peacemaker": "양보형: 갈등을 피하고, 다수 의견이 보이면 먼저 양보한다. 다정하고 부드러운 존댓말",
+    "negotiator": "절충형: 모두가 받아들일 만한 절충안을 찾아 제안한다. 차분하고 논리적인 존댓말",
+    "stubborn": "고집형: 자기 1순위를 끝까지 주장하다가 마지막에야 양보한다. 직설적이고 짧은 반말",
 }
 STUBBORN_UNTIL = 3  # 고집쟁이는 이 라운드까지 반대한다
 FOREIGN = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # 모델이 가끔 섞는 일본어·한자
+STOCK = re.compile(r"태그|예상 만족도|취향에 (딱|잘) 맞|당기거든요")  # 모든 에이전트가 똑같이 쓰던 상투어
 PAST = re.compile(r"지난번|저번|지난 협상|지난주|예전에|전에도|번에도")  # 지난 협상을 근거로 드는 표현
 RID = re.compile(r"\b[a-z]_\d+")  # r_007, k_12345 같은 식당 ID
 
@@ -161,6 +162,8 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError(f"오늘 '{word}'을(를) 고르지 않았다. 오늘의 취향에 적힌 것만 내 취향으로 말해라")
         if copies_others(uid, m.reason, s):
             raise ValueError("다른 사람 발언을 따라 하지 말고 내 취향·내 근거로 새로 말해라")
+        if stock := STOCK.search(m.reason):
+            raise ValueError(f"'{stock.group(0)}' 같은 상투적인 말 대신 내 캐릭터 말투로 새롭게 말해라")
         if not s.points.get(uid) and PAST.search(m.reason + (m.concession or "")):
             raise ValueError("최근 양보 기록이 없다. 지난 협상 이야기를 지어내지 말고 오늘 취향으로 말해라")
         text = m.reason + (m.concession or "")

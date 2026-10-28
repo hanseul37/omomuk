@@ -223,3 +223,20 @@ def test_18_no_made_up_past_without_points():
         agents.make_check("a", 1, st)(say("지난번에 제 의견을 먼저 냈으니 이번엔 따를게요"))
     st.points = {"a": 1.0}
     agents.make_check("a", 1, st)(say("지난번에 양보했으니 이번엔 여기 가요"))  # 기록이 있으면 말해도 된다
+
+
+def test_19_result_has_two_backups(conn):
+    res = engine.run_negotiation(conn, ALL)
+    ids = [r["id"] for r in res["backups"]]
+    assert len(ids) == 2 and res["restaurant"]["id"] not in ids
+    ctx = conn.execute("SELECT context FROM negotiations WHERE id = ?", (res["id"],)).fetchone()[0]
+    assert '"backups"' in ctx
+
+
+def test_20_stock_phrases_are_rejected():
+    users = {"a": {"name": "a", "private": {}, "negotiation_style": "peacemaker"}}
+    st = State(users, {"x": {"name": "X"}}, {("a", "x"): 3.0}, {}, {}, shortlist=["x"])
+    say = lambda reason: Message(agent="a", round=1, action="propose", target_restaurant_id="x", reason=reason)
+    with pytest.raises(ValueError, match="상투적인"):
+        agents.make_check("a", 1, st)(say("X는 매운맛 태그가 있어서 좋아요"))
+    agents.make_check("a", 1, st)(say("X 짬뽕 국물 얼큰하잖아요, 오늘 같은 날 딱이죠"))

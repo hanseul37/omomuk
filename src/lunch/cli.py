@@ -102,6 +102,8 @@ def main(argv=None) -> None:
     conceded = ", ".join(f"{names[u]} +{p:g}" for u, p in res["concessions"].items()) or "없음"
     print(f"\n결과 ({res['status']}, {res['rounds']}라운드): {r['name']} | {r['category']} | "
           f"도보 {r['walk_min']}분")
+    print("다른 후보: " + " / ".join(f"{i}순위 {b['name']} (도보 {b['walk_min']}분)"
+                                    for i, b in enumerate(res["backups"], start=2)))
     print(f"양보: {conceded} | 토큰: {res['total_tokens']} | 협상 id: {res['id']}")
 
 

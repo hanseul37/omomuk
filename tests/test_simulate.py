@@ -24,7 +24,7 @@ def test_simulate_makes_dated_sim_labels(tmp_path):
     conn = connect(tmp_path / "sim.db")
     assert conn.execute("SELECT COUNT(*) FROM negotiations WHERE source != 'sim'").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM daily_inputs").fetchone()[0] > 0
-    assert conn.execute("SELECT COUNT(*) FROM messages WHERE created_at >= date('now')").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM messages WHERE created_at >= ?", (date.today().isoformat(),)).fetchone()[0] == 0
 
 
 def test_same_seed_same_data(tmp_path):

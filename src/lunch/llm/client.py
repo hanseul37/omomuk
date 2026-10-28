@@ -85,7 +85,9 @@ def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=N
     for _ in range(FORMAT_RETRIES + 1):
         _wait_rate_limit()
         start = time.perf_counter()
-        resp = client.chat.completions.create(model=model, messages=messages, temperature=0.7, **kwargs)
+        # 에이전트 발언은 말투가 다양하도록 조금 더 높게, 중재자 판정 이유는 차분하게.
+        resp = client.chat.completions.create(model=model, messages=messages,
+                                              temperature=0.9 if role == "agent" else 0.7, **kwargs)
         usage["latency_ms"] += int((time.perf_counter() - start) * 1000)
         if resp.usage:
             usage["tokens_in"] += resp.usage.prompt_tokens

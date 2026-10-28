@@ -170,6 +170,8 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
             log(msg, usage)
             result, status = msg.target_restaurant_id, "decided"
 
+        # 결과가 마음에 안 들 때 바로 바꿀 수 있게 그룹 점수 순 2·3순위를 함께 남긴다.
+        backups = [r for r in sorted(s.candidates, key=s.group_score, reverse=True) if r != result][:2]
         first = {m.agent: m.target_restaurant_id for m in s.history if m.round == 1}
         concessions = {u: 0.5 if s.ranked(u)[1:2] == [result] else 1.0
                        for u in user_ids if first[u] != result}
@@ -179,11 +181,13 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
             conn.execute("UPDATE negotiations SET status = ?, result_restaurant_id = ?, rounds = ?, total_tokens = ?, "
                          "context = ? WHERE id = ?",
                          (status, result, rnd, total_tokens,
-                          json.dumps(context | {"shortlist": s.shortlist}, ensure_ascii=False), nid))
+                          json.dumps(context | {"shortlist": s.shortlist, "backups": backups}, ensure_ascii=False),
+                          nid))
     except Exception:
         with conn:
             conn.execute("UPDATE negotiations SET status = 'failed', rounds = ?, total_tokens = ? WHERE id = ?",
                          (rnd, total_tokens, nid))
         raise
     return {"id": nid, "status": status, "restaurant": s.candidates[result], "rounds": rnd,
+            "backups": [s.candidates[r] for r in backups],
             "concessions": concessions, "total_tokens": total_tokens}

@@ -106,7 +106,9 @@ def transcript(data: dict, names: dict[str, str], details: bool = False) -> None
         message_bubble(m, names, order, data["candidates"], meta)
     if neg["result_restaurant_id"] and msgs:
         res = {"status": neg["status"], "rounds": neg["rounds"], "concessions": data["concessions"],
-               "restaurant": data["candidates"][neg["result_restaurant_id"]]}
+               "restaurant": data["candidates"][neg["result_restaurant_id"]],
+               "backups": [data["candidates"][r] for r in json.loads(neg["context"]).get("backups", [])
+                           if r in data["candidates"]]}
         result_card(res, msgs[-1], names)
     elif neg["status"] == "failed":
         st.error("이 협상은 중간에 실패했어요.")
@@ -127,3 +129,6 @@ def result_card(res: dict, last_message, names: dict[str, str]) -> None:
         f'<div style="margin-top:10px">💬 {escape(reason)}</div>'
         f'<div style="margin-top:6px; opacity:.9">🤝 오늘의 양보: {escape(conceded)}</div></div>',
         unsafe_allow_html=True)
+    for i, b in enumerate(res.get("backups", []), start=2):
+        st.markdown(f"**{i}순위** {escape(b['name'])} · {escape(b['category'])} · 도보 {b['walk_min']}분"
+                    f"{map_link(b)}", unsafe_allow_html=True)
