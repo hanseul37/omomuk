@@ -5,6 +5,7 @@ import secrets
 import streamlit as st
 
 from lunch.daily import RUN_AT, run_today, today
+from lunch.negotiation.engine import run_negotiation
 from lunch.negotiation.agents import STYLES
 from lunch.preferences import NOTE_LABEL, QUESTIONS
 from lunch.storage.db import (add_menu_item, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
@@ -69,6 +70,26 @@ with tab_today:
                 save_daily_input(conn, day, me, {k: v for k, v in answers.items() if v})
                 st.success("저장했어요. 점심 전까지 언제든 고칠 수 있어요.")
 
+def live_negotiation(run) -> None:
+    """협상을 돌리면서 발언을 하나씩 보여 주고, 끝나면 화면을 다시 그린다."""
+    live = st.container()
+
+    def on_message(m, s):
+        with live:
+            if len(s.history) == 1:
+                ui.candidate_cards(s.candidates, s.shortlist)
+            ui.message_bubble(m, names, list(s.users), s.candidates)
+
+    try:
+        with st.spinner("에이전트들이 협상 중..."):
+            res = run(on_message)
+    except Exception as e:
+        st.error(f"협상 실패: {e}")
+    else:
+        st.session_state["celebrate"] = res is not None
+        st.rerun()
+
+
 with tab_result:
     neg = negotiation_on(conn, day)
     if st.session_state.pop("celebrate", False):
@@ -79,22 +100,16 @@ with tab_result:
         n = len(daily_inputs(conn, day))
         st.info(f"아직 오늘 협상 전이에요. {RUN_AT}에 자동으로 돌아요. (지금 {n}명 입력)")
         if st.button("지금 협상 돌리기", disabled=n < 2, help="2명 이상 입력해야 돌릴 수 있어요" if n < 2 else None):
-            live = st.container()
+            live_negotiation(lambda cb: run_today(conn, day, on_message=cb)[0])
 
-            def on_message(m, s):
-                with live:
-                    if len(s.history) == 1:
-                        ui.candidate_cards(s.candidates, s.shortlist)
-                    ui.message_bubble(m, names, list(s.users), s.candidates)
-
-            try:
-                with st.spinner("에이전트들이 협상 중..."):
-                    res, info = run_today(conn, day, on_message=on_message)
-            except Exception as e:
-                st.error(f"협상 실패: {e}")
-            else:
-                st.session_state["celebrate"] = res is not None
-                st.rerun()
+    # 테스트용: 오늘 이미 돌았거나 입력이 2명 미만이어도, 고른 사람들로 바로 협상한다 (입력한 사람은 그 취향을 쓴다).
+    with st.expander("🧪 테스트 협상", expanded=not neg):
+        picked = st.multiselect("참여자", user_ids, default=user_ids, format_func=names.get, key="test_users")
+        if st.button("테스트 협상 돌리기", type="primary", disabled=len(picked) < 2):
+            inputs = daily_inputs(conn, day)
+            live_negotiation(lambda cb: run_negotiation(
+                conn, picked, answers={u: inputs[u] for u in picked if u in inputs}, context={"date": day},
+                on_message=cb))
 
 with tab_history:
     negs = list_negotiations(conn)

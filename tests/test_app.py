@@ -64,3 +64,11 @@ def test_create_profile(conn):
     row = conn.execute("SELECT id, negotiation_style FROM users WHERE name = '하늘'").fetchone()
     assert row and row["negotiation_style"] == "negotiator"
     assert at.query_params["user"] == row["id"]
+
+
+def test_test_negotiation_button_runs_without_inputs(conn):
+    at = app("u_sua")
+    btn = next(b for b in at.button if b.label == "테스트 협상 돌리기")
+    btn.click().run()
+    assert not at.exception and not at.error
+    assert conn.execute("SELECT COUNT(*) FROM negotiations WHERE status IN ('agreed', 'decided')").fetchone()[0] == 1
