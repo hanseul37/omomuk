@@ -133,8 +133,8 @@ def check_text(reason: str) -> None:
 
 def wrong_honorific(reason: str, my_name: str) -> str | None:
     """자기를 3인칭으로 부르거나('민호님'), 자기 행동에 높임말을 쓰는 경우('제가 드시고')."""
-    if f"{my_name}님" in reason:
-        return f"'{my_name}님'은 나 자신이다. 나는 '저'라고 부른다"
+    if my_name in reason:  # '민호님도 동의하신', '지훈처럼:' 같은 자기 이름 호칭
+        return f"'{my_name}'은(는) 나 자신이다. 내 이름을 쓰지 말고 '저'라고 말해라"
     for sent in re.split(r"(?<=[.!?…])\s+", reason):
         if (re.search(r"(^|\s)(저는|저도|제가|제게|저한테)", sent) and SELF_HONOR.search(sent)
                 and not re.search(r"[가-힣]+님", sent)):

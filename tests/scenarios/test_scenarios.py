@@ -259,7 +259,7 @@ def test_22_honorifics_and_menu_fit():
     st = State(users, rest, {(u, "x"): 3.0 for u in users}, {}, {},
                answers={"a": {"kinds": ["밥"]}, "b": {"kinds": ["고기"]}}, shortlist=["x"])
     say = lambda reason: Message(agent="a", round=1, action="propose", target_restaurant_id="x", reason=reason)
-    for bad in ("이미 민호님도 동의하신 만큼 가요.", "오늘은 제가 가볍게 드시고 싶어요."):
+    for bad in ("이미 민호님도 동의하신 만큼 가요.", "오늘은 제가 가볍게 드시고 싶어요.", "민호처럼: X 좋아요."):
         with pytest.raises(ValueError):
             agents.make_check("a", 1, st)(say(bad))
     agents.make_check("a", 1, st)(say("수아님이 고기를 드시고 싶어 하시니 저도 좋아요."))
