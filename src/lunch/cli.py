@@ -1,4 +1,5 @@
 import argparse
+import json
 import sys
 from datetime import datetime
 
@@ -40,6 +41,9 @@ def main(argv=None) -> None:
     pl.add_argument("--source", choices=["sim", "real"], default="sim")
     pl.add_argument("--min-new", type=int, default=50, help="champion 이후 새 만족도가 이만큼 쌓여야 재학습")
     pl.add_argument("--cron", default="0 2 * * *", help="serve 일정, 한국 시간 (기본 매일 02:00)")
+    gm = sub.add_parser("guess-menus", help="AI로 식당 대표 메뉴를 추정해 data/menu_guess.json에 저장하고 DB에 넣는다")
+    gm.add_argument("--limit", type=int, help="이번에 추정할 최대 식당 수 (기본 전부)")
+    gm.add_argument("--force", action="store_true", help="이미 추정한 식당도 다시")
     sv = sub.add_parser("serve", help="예측 서비스(FastAPI)를 띄운다. 협상 쪽은 LUNCH_PREDICTOR=remote")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8600)
@@ -64,6 +68,15 @@ def main(argv=None) -> None:
                                  schedules=[Cron(args.cron, timezone="Asia/Seoul")])
         result = retrain(**params)
         print(f"결과: {result['status']}")
+        return
+    if args.cmd == "guess-menus":
+        from lunch.menu_guess import guess_all, guess_path
+        rows = json.loads((data_dir() / "restaurants.json").read_text(encoding="utf-8"))
+        done = guess_all(rows, guess_path(), force=args.force, limit=args.limit)
+        conn = connect()
+        init_db(conn)
+        seed(conn)
+        print(f"추정 메뉴 {len(done)}곳 → {guess_path()} (DB 반영)")
         return
     if args.cmd == "serve":
         import os

@@ -40,6 +40,7 @@ class RuleBasedPredictor:
                                    for r in conn.execute("SELECT id, category, tags, dishes, walk_min FROM restaurants")})
         # (분류, 기본 태그, 메뉴별 태그 묶음). 피할 음식은 분류·기본 태그로만 본다 (한식집의 샐러드 메뉴 때문에 피하지 않게).
         self.restaurants = {rid: (r["category"], set(r["tags"]), options(r), r["menus"]) for rid, r in rows.items()}
+        self.guess = {rid: [set(m["tags"]) for m in r["guess_menus"]] for rid, r in rows.items()}
         self.walk = {rid: r["walk_min"] for rid, r in rows.items()}
 
     def predict(self, user_ids, restaurant_ids, context):
@@ -65,7 +66,7 @@ class RuleBasedPredictor:
                 score += usual * 1.0 if category in cats or every & cats else 0.0
                 score += usual * 0.5 * best_match(opts, tastes)
                 score += 0.5 if any(t in note for t in every) else 0.0
-                score += wanted_score(opts, today)
+                score += max(wanted_score(opts, today), 0.5 * wanted_score(self.guess[rid], today))  # 추정 메뉴는 절반
                 score -= 1.5 if avoided(today, category, tags) else 0.0
                 score -= 1.0 if wrong_amount(today, opts) else 0.0
                 score -= 1.0 if polarizing_unwanted(tags, tastes | wanted, menus) else 0.0
