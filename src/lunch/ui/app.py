@@ -137,19 +137,25 @@ with tab_today:
                 st.warning(warn)
 
 def live_negotiation(run) -> None:
-    """협상을 돌리면서 발언을 하나씩 보여 주고, 끝나면 화면을 다시 그린다."""
-    live = st.container()
+    """협상을 돌리면서 발언을 하나씩 대화방에 올리고 현황판을 갱신한다. 끝나면 화면을 다시 그린다."""
+    board, chat, typing = st.empty(), st.container(), st.empty()
+    seen = []
+    typing.markdown(f'<div class="nego">{ui.typing_html()}</div>', unsafe_allow_html=True)
 
     def on_message(m, s):
-        with live:
-            if len(s.history) == 1:
-                ui.candidate_cards(s.candidates, s.shortlist)
-            ui.message_bubble(m, names, list(s.users), s.candidates)
+        seen.append(m)
+        order = list(s.users)
+        board.markdown(f'<div class="nego">{ui.board_html(seen, s.candidates, s.shortlist, names, order)}</div>',
+                       unsafe_allow_html=True)
+        new_round = len(seen) == 1 or seen[-2].round != m.round
+        with chat:
+            ui.html((ui.round_html(m.round, judge=m.agent == "mediator") if new_round else "")
+                    + ui.bubble_html(m, names, order, s.candidates, me=me, fresh=True))
 
     try:
-        with st.spinner("에이전트들이 협상 중..."):
-            res = run(on_message)
+        res = run(on_message)
     except Exception as e:
+        typing.empty()
         st.error(f"협상 실패: {e}")
     else:
         st.session_state["celebrate"] = res is not None
@@ -161,7 +167,7 @@ with tab_result:
     if st.session_state.pop("celebrate", False):
         st.balloons()
     if neg:
-        ui.transcript(load_negotiation(conn, neg["id"]), names)
+        ui.transcript(load_negotiation(conn, neg["id"]), names, me=me)
     else:
         n = len(participants(conn, day)[0])
         st.info(f"아직 오늘 협상 전이에요. {RUN_AT}에 자동으로 돌아요. (지금 참여 {n}명)")
@@ -187,7 +193,7 @@ with tab_history:
             format_func=lambda i: next(
                 f"#{n['id']} · {json.loads(n['context']).get('date', n['created_at'][:10])} · "
                 f"{n['restaurant'] or '-'} · {ui.STATUS.get(n['status'], n['status'])}" for n in negs if n["id"] == i))
-        ui.transcript(load_negotiation(conn, pick), names, details=True)
+        ui.transcript(load_negotiation(conn, pick), names, details=True, me=me)
 
 with tab_fb:
     if not logged_in:
