@@ -106,7 +106,6 @@ CREATE TABLE IF NOT EXISTS menu_items (
     tags          TEXT NOT NULL DEFAULT '[]',
     created_by    TEXT REFERENCES users(id),
     created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    source        TEXT NOT NULL DEFAULT 'user',   -- user: 팀원이 입력 / guess: AI 추정 (lunch guess-menus)
     UNIQUE (restaurant_id, name)
 );
 

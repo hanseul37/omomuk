@@ -35,8 +35,6 @@ def init_db(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE restaurants ADD COLUMN {col} TEXT")
     if "dishes" not in cols("restaurants"):
         conn.execute("ALTER TABLE restaurants ADD COLUMN dishes TEXT NOT NULL DEFAULT '[]'")
-    if "source" not in cols("menu_items"):
-        conn.execute("ALTER TABLE menu_items ADD COLUMN source TEXT NOT NULL DEFAULT 'user'")
     if "menu_item_id" not in cols("feedback"):
         conn.execute("ALTER TABLE feedback ADD COLUMN menu_item_id INTEGER REFERENCES menu_items(id)")
     conn.commit()
@@ -78,14 +76,6 @@ def seed(conn: sqlite3.Connection, data_dir_=None) -> None:
         # JSON에서 빠진 식당은 지우지 않고 끈다 (과거 협상·예측 기록이 참조한다).
         ids = [r["id"] for r in restaurants]
         conn.execute(f"UPDATE restaurants SET is_active = 0 WHERE id NOT IN ({','.join('?' * len(ids))})", ids)
-        if (base / "menu_guess.json").exists():  # AI 추정 메뉴 (lunch guess-menus 결과)
-            from lunch.kakao import menu_tags
-            known = {row[0] for row in conn.execute("SELECT id FROM restaurants")}
-            conn.execute("DELETE FROM menu_items WHERE source = 'guess'")
-            for rid, names in json.loads((base / "menu_guess.json").read_text(encoding="utf-8")).items():
-                for n in names if rid in known else []:
-                    conn.execute("INSERT INTO menu_items (restaurant_id, name, tags, source) VALUES (?, ?, ?, 'guess') "
-                                 "ON CONFLICT(restaurant_id, name) DO NOTHING", (rid, n, dump(menu_tags(n))))
 
 
 def save_feedback(conn: sqlite3.Connection, negotiation_id: int, user_id: str, satisfaction: int,
@@ -109,27 +99,24 @@ def add_menu_item(conn: sqlite3.Connection, restaurant_id: str, name: str, price
     with conn:
         conn.execute(
             "INSERT INTO menu_items (restaurant_id, name, price, tags, created_by) VALUES (?, ?, ?, ?, ?) "
-            "ON CONFLICT(restaurant_id, name) DO UPDATE SET price = COALESCE(excluded.price, menu_items.price), "
-            "source = 'user'",  # 추정 메뉴를 사람이 다시 입력하면 실제 메뉴가 된다
+            "ON CONFLICT(restaurant_id, name) DO UPDATE SET price = COALESCE(excluded.price, menu_items.price)",
             (restaurant_id, name, None if price is None else int(price),
              json.dumps(menu_tags(name), ensure_ascii=False), user_id))
     return conn.execute("SELECT id FROM menu_items WHERE restaurant_id = ? AND name = ?",
                         (restaurant_id, name)).fetchone()[0]
 
 
-def menus_by_restaurant(conn: sqlite3.Connection, source: str = "user") -> dict[str, list[dict]]:
+def menus_by_restaurant(conn: sqlite3.Connection) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {}
-    for r in conn.execute("SELECT * FROM menu_items WHERE source = ? ORDER BY restaurant_id, name", (source,)):
+    for r in conn.execute("SELECT * FROM menu_items ORDER BY restaurant_id, name"):
         out.setdefault(r["restaurant_id"], []).append(dict(r, tags=json.loads(r["tags"])))
     return out
 
 
 def attach_menus(conn: sqlite3.Connection, restaurants: dict[str, dict]) -> dict[str, dict]:
     """식당 dict에 menus(이름·가격·태그 목록)와 price(메뉴 가격 중간값, 모르면 None)를 붙이고 dishes를 푼다."""
-    menus, guesses = menus_by_restaurant(conn), menus_by_restaurant(conn, "guess")
+    menus = menus_by_restaurant(conn)
     for rid, r in restaurants.items():
-        # 실제 메뉴가 하나라도 있으면 추정 메뉴는 쓰지 않는다. 추정은 점수에 약하게만 쓰고 안전 판단에는 안 쓴다.
-        r["guess_menus"] = [] if menus.get(rid) else guesses.get(rid, [])
         r["dishes"] = json.loads(r["dishes"]) if isinstance(r.get("dishes"), str) else r.get("dishes", [])
         r["menus"] = menus.get(rid, [])
         prices = sorted(m["price"] for m in r["menus"] if m["price"] is not None)

@@ -49,7 +49,6 @@ def menu_fit_lines(s: State, rids) -> str:
         r = s.candidates[rid]
         named = ([(d["name"], set(d["tags"])) for d in r.get("dishes") or []]
                  + [(m["name"], set(m["tags"])) for m in r.get("menus", [])]
-                 + [(m["name"] + "(추정)", set(m["tags"])) for m in r.get("guess_menus", [])]
                  or [("·".join(r["tags"][:3]) or r["category"], set(r["tags"]))])
         parts = [f"{name} → {', '.join(s.users[u]['name'] + '님' for u in who)}"
                  for name, tags in named if (who := [u for u in s.users if tags & wants[u]])]
@@ -65,8 +64,6 @@ def candidate_lines(s: State, rids, uid=None) -> str:
                 f" | 태그: {', '.join(r['tags'])}")
         if r.get("dishes"):
             line += " | 대표 메뉴(각각 따로 파는 메뉴): " + ", ".join(d["name"] for d in r["dishes"])
-        if r.get("guess_menus"):
-            line += " | 추정 메뉴(AI가 추정, 단정하지 말 것): " + ", ".join(m["name"] for m in r["guess_menus"])
         if r.get("menus"):
             line += " | 메뉴: " + ", ".join(m["name"] + (f" {m['price']:,}원" if m["price"] else "") for m in r["menus"])
         if uid:

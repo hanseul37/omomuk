@@ -62,9 +62,7 @@ def candidate_cards(candidates: dict[str, dict], shortlist: list[str]) -> None:
         chips = "".join(f'<span class="lunch-chip">{escape(t)}</span>' for t in r["tags"])
         price = f" · 약 {r['price']:,}원" if r.get("price") else ""
         menus = (f'<div class="meta">메뉴: {escape(", ".join(map(menu_label, r["menus"])))}</div>'
-                 if r.get("menus") else
-                 f'<div class="meta">추정 메뉴: {escape(", ".join(m["name"] for m in r["guess_menus"]))}</div>'
-                 if r.get("guess_menus") else "")
+                 if r.get("menus") else "")
         cols[i % 3].markdown(
             f'<div class="lunch-card{" short" if rid in shortlist else ""}">'
             f'<div class="name">{escape(r["name"])}</div>'
