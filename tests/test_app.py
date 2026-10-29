@@ -37,7 +37,7 @@ def test_save_today_answers(conn):
     at = app("u_sua")
     assert not at.exception
     at.text_input[0].input("국물 땡겨요")
-    at.button[0].click().run()
+    next(b for b in at.button if b.label == "저장").click().run()
     assert not at.exception
     assert daily_inputs(conn, today())["u_sua"] == {"note": "국물 땡겨요"}
 
@@ -45,6 +45,7 @@ def test_save_today_answers(conn):
 def test_run_now_then_history_and_feedback(conn):
     for u in ["u_sua", "u_minho"]:
         save_daily_input(conn, today(), u, {"kinds": ["면"]})
+    save_daily_input(conn, today(), "u_jihoon", {"skip": True})
     at = app("u_sua")
     run_now = next(b for b in at.button if b.label == "지금 협상 돌리기")
     run_now.click().run()
@@ -78,3 +79,17 @@ def test_test_negotiation_button_runs_without_inputs(conn):
     btn.click().run()
     assert not at.exception and not at.error
     assert conn.execute("SELECT COUNT(*) FROM negotiations WHERE status IN ('agreed', 'decided')").fetchone()[0] == 1
+
+
+
+def test_quick_buttons(conn):
+    from lunch.storage.db import save_daily_input as save
+    save(conn, "2000-01-01", "u_sua", {"kinds": ["면"], "note": "옛날 메모"})
+    at = app("u_sua")
+    next(b for b in at.button if b.label == "🔁 어제처럼").click().run()
+    assert daily_inputs(conn, today())["u_sua"] == {"kinds": ["면"]}  # 한마디는 옮기지 않는다
+    next(b for b in at.button if b.label == "🙅 오늘 빠져요").click().run()
+    assert daily_inputs(conn, today())["u_sua"] == {"skip": True}
+    next(b for b in at.button if b.label == "다시 참여할게요").click().run()
+    assert daily_inputs(conn, today())["u_sua"] == {}
+    assert not at.exception

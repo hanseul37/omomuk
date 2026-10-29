@@ -179,6 +179,13 @@ def daily_inputs(conn: sqlite3.Connection, day: str) -> dict[str, dict]:
     return {r["user_id"]: json.loads(r["answers"]) for r in rows}
 
 
+def past_inputs(conn: sqlite3.Connection, user_id: str, before: str) -> list[dict]:
+    """그날 이전에 입력한 오늘의 취향들, 최근 것부터 ('오늘 빠져요'는 뺀다)."""
+    rows = conn.execute("SELECT answers FROM daily_inputs WHERE user_id = ? AND date < ? ORDER BY date DESC",
+                        (user_id, before))
+    return [a for r in rows if not (a := json.loads(r["answers"])).get("skip")]
+
+
 def negotiation_on(conn: sqlite3.Connection, day: str) -> sqlite3.Row | None:
     """그날 결과가 난 마지막 협상."""
     return conn.execute("SELECT * FROM negotiations WHERE json_extract(context, '$.date') = ? "

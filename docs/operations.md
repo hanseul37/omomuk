@@ -28,7 +28,7 @@ uv run --env-file .env streamlit run src/lunch/ui/app.py --server.address 0.0.0.
 - 주소 뒤에 `?user=<user_id>`를 붙여 즐겨찾기하면 매번 이름을 고르지 않아도 된다
 
 ## 2. 점심 전 자동 협상 (Windows 작업 스케줄러)
-평일 11:00에 `lunch run-today`를 실행한다. 오늘 취향을 입력한 사람이 2명 이상일 때만 협상하고, 하루 한 번만 돈다.
+평일 11:00에 `lunch run-today`를 실행한다. 프로필이 있는 사람은 입력을 안 해도 모두 참여하고('오늘 빠져요'만 제외), 참여자가 2명 이상일 때 하루 한 번만 돈다.
 
 등록 (명령 프롬프트, 한 줄):
 ```

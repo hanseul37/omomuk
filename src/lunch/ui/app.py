@@ -1,16 +1,17 @@
 """점심 협상 화면. 실행: uv run --env-file .env streamlit run src/lunch/ui/app.py"""
 import json
 import secrets
+from collections import Counter
 
 import streamlit as st
 
-from lunch.daily import RUN_AT, run_today, today
+from lunch.daily import RUN_AT, participants, run_today, today
 from lunch.negotiation.engine import run_negotiation
 from lunch.negotiation.agents import STYLES
 from lunch.preferences import CHARACTERS, NOTE_LABEL, POLARIZING, QUESTIONS
 from lunch.storage.db import (add_menu_item, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
-                              load_profile, menus_by_restaurant, negotiation_on, pending_feedback, save_daily_input,
-                              save_feedback, save_profile, seed)
+                              load_profile, menus_by_restaurant, negotiation_on, past_inputs, pending_feedback,
+                              save_daily_input, save_feedback, save_profile, seed)
 from lunch.ui import components as ui
 
 st.set_page_config(page_title="점심 협상", page_icon="🍱")
@@ -36,9 +37,26 @@ with st.sidebar:
                       placeholder="이름을 골라 주세요", label_visibility="collapsed")
     if me and me != NEW:
         st.query_params["user"] = me
-    st.caption(f"매일 {RUN_AT}에 오늘 취향을 입력한 사람끼리 자동으로 협상해요.")
+    st.caption(f"매일 {RUN_AT}에 자동으로 협상해요. 입력을 안 해도 평소 프로필로 참여하고, "
+               "'오늘 빠져요'를 누른 날만 빠져요.")
 
 st.title("🍱 오늘 점심 뭐 먹지?")
+
+
+def rate_now(nid: int, uid: str, key: str) -> None:
+    """별을 누르는 즉시 저장한다 (버튼 없이 한 번에)."""
+    if (score := st.session_state.get(key)) is not None:
+        c = connect()
+        save_feedback(c, nid, uid, score + 1)  # stars는 0~4
+        c.close()
+        st.toast("고마워요! 다음 추천에 반영할게요.")
+
+
+# 별점 줄 협상이 있으면 맨 위에서 바로 받는다. 먹은 메뉴는 '만족도' 탭에서 적을 수 있다.
+if me and me != NEW and (todo := [p for p in pending_feedback(conn) if me in p["users"]]):
+    p = todo[0]
+    st.markdown(f"**{p['restaurant']}** ({p['created_at'][:10]}) 어땠어요? 별을 누르면 바로 저장돼요.")
+    st.feedback("stars", key=f"quick_fb_{p['id']}", on_change=rate_now, args=(p["id"], me, f"quick_fb_{p['id']}"))
 tab_today, tab_result, tab_history, tab_fb, tab_profile = st.tabs(
     ["오늘의 취향", "오늘 결과", "협상 기록", "만족도", "내 프로필"])
 logged_in = bool(me) and me != NEW
@@ -50,25 +68,55 @@ def ask_login() -> None:
 
 with tab_today:
     inputs = daily_inputs(conn, day)
-    done = ", ".join(names.get(u, u) for u in inputs) or "아직 없음"
-    st.caption(f"{day} · {RUN_AT} 자동 협상 · 입력 완료: {done}")
+    people, _ = participants(conn, day)
+    skipped = [u for u, a in inputs.items() if a.get("skip")]
+    st.caption(f"{day} · {RUN_AT} 자동 협상 · 참여 {len(people)}명 · 입력 {len(inputs) - len(skipped)}명"
+               + (f" · 빠짐: {', '.join(names.get(u, u) for u in skipped)}" if skipped else ""))
     if negotiation_on(conn, day):
         st.warning("오늘 협상은 이미 끝났어요. 지금 입력하면 내일 협상에는 반영되지 않아요.")
     if not logged_in:
         ask_login()
     else:
         prev = inputs.get(me, {})
-        with st.form("today"):
-            st.markdown(f"**{names[me]}** 님, 오늘은 뭐가 당기세요? 원하는 것만 골라 주세요.")
-            answers = {}
-            for q in QUESTIONS:
-                answers[q["id"]] = st.pills(q["label"], q["options"], key=f"q_{q['id']}",
-                                            selection_mode="multi" if q["multi"] else "single",
-                                            default=prev.get(q["id"]) or ([] if q["multi"] else None))
-            answers["note"] = st.text_input(NOTE_LABEL, value=prev.get("note", ""))
-            if st.form_submit_button("저장", type="primary", use_container_width=True):
-                save_daily_input(conn, day, me, {k: v for k, v in answers.items() if v})
-                st.success("저장했어요. 점심 전까지 언제든 고칠 수 있어요.")
+        history = past_inputs(conn, me, day)
+
+        def quick_save(answers: dict, msg: str) -> None:
+            save_daily_input(conn, day, me, answers)
+            for q in QUESTIONS:  # 아래 칸들이 새로 저장한 값으로 다시 그려지게
+                st.session_state.pop(f"q_{q['id']}", None)
+            st.session_state["today_msg"] = msg
+            st.rerun()
+
+        if msg := st.session_state.pop("today_msg", None):
+            st.success(msg)
+        if prev.get("skip"):
+            st.info("오늘은 빠지는 걸로 되어 있어요.")
+            if st.button("다시 참여할게요", use_container_width=True):
+                quick_save({}, "다시 참여해요. 평소 프로필로 협상해요.")
+        else:
+            c1, c2, c3 = st.columns(3)
+            if c1.button("🙆 아무거나 좋아요", use_container_width=True, help="평소 프로필로 참여해요"):
+                quick_save({}, "좋아요! 평소 프로필로 협상해요.")
+            if c2.button("🔁 어제처럼", use_container_width=True, disabled=not history,
+                         help="지난번에 입력한 취향을 그대로 써요" if history else "지난 입력이 없어요"):
+                quick_save({k: v for k, v in history[0].items() if k != "note"}, "지난번 취향을 그대로 넣었어요.")
+            if c3.button("🙅 오늘 빠져요", use_container_width=True):
+                quick_save({"skip": True}, "오늘은 빠질게요. 협상에 참여하지 않아요.")
+
+            # 자주 고른 선택지를 앞에 둔다 (종류·맛·피할 음식만, 강도·태도는 순서가 의미라 그대로).
+            counts = Counter((qid, o) for a in history for qid in ("kinds", "tastes", "avoid") for o in a.get(qid, []))
+            with st.form("today"):
+                st.markdown(f"**{names[me]}** 님, 오늘은 뭐가 당기세요? 원하는 것만 골라 주세요. 안 골라도 참여해요.")
+                answers = {}
+                for q in QUESTIONS:
+                    opts = sorted(q["options"], key=lambda o: -counts[(q["id"], o)])
+                    answers[q["id"]] = st.pills(q["label"], opts, key=f"q_{q['id']}",
+                                                selection_mode="multi" if q["multi"] else "single",
+                                                default=prev.get(q["id"]) or ([] if q["multi"] else None))
+                answers["note"] = st.text_input(NOTE_LABEL, value=prev.get("note", ""))
+                if st.form_submit_button("저장", type="primary", use_container_width=True):
+                    save_daily_input(conn, day, me, {k: v for k, v in answers.items() if v})
+                    st.success("저장했어요. 점심 전까지 언제든 고칠 수 있어요.")
 
 def live_negotiation(run) -> None:
     """협상을 돌리면서 발언을 하나씩 보여 주고, 끝나면 화면을 다시 그린다."""
@@ -97,9 +145,9 @@ with tab_result:
     if neg:
         ui.transcript(load_negotiation(conn, neg["id"]), names)
     else:
-        n = len(daily_inputs(conn, day))
-        st.info(f"아직 오늘 협상 전이에요. {RUN_AT}에 자동으로 돌아요. (지금 {n}명 입력)")
-        if st.button("지금 협상 돌리기", disabled=n < 2, help="2명 이상 입력해야 돌릴 수 있어요" if n < 2 else None):
+        n = len(participants(conn, day)[0])
+        st.info(f"아직 오늘 협상 전이에요. {RUN_AT}에 자동으로 돌아요. (지금 참여 {n}명)")
+        if st.button("지금 협상 돌리기", disabled=n < 2, help="2명 이상 참여해야 돌릴 수 있어요" if n < 2 else None):
             live_negotiation(lambda cb: run_today(conn, day, on_message=cb)[0])
 
     # 테스트용: 오늘 이미 돌았거나 입력이 2명 미만이어도, 고른 사람들로 바로 협상한다 (입력한 사람은 그 취향을 쓴다).
