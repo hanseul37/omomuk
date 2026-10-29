@@ -113,14 +113,14 @@ def test_9_no_endless_repeats(conn):
     # 민호는 r_003, 나머지는 r_001을 더 좋아한다 (반대·절충안이 예상 점수와 맞게)
     preds = {(u, r): (4.0 if (r == "r_003") == (u == "u_minho") else 2.0) for u in users for r in ("r_001", "r_003")}
     s = State(users, {"r_001": {"name": "A"}, "r_003": {"name": "B"}}, preds, {}, {}, shortlist=["r_001", "r_003"])
-    say = lambda uid, rnd, action, rid, reason="새 이유": Message(
+    say = lambda uid, rnd, action, rid, reason="새 이유가 있어요": Message(
         agent=uid, round=rnd, action=action, target_restaurant_id=rid, reason=reason)
-    obj = lambda uid, rnd, reason="새 이유": say(uid, rnd, "object", s.leader(rnd), reason)  # 반대는 선두에만
+    obj = lambda uid, rnd, reason="새 이유가 있어요": say(uid, rnd, "object", s.leader(rnd), reason)  # 반대는 선두에만
     s.history = [say("u_sua", 2, "object", "r_001")]
     with pytest.raises(ValueError, match="이미 반대"):          # 협상가는 반대 한 번만
         agents.make_check("u_sua", 3, s)(obj("u_sua", 3))
     s.history = [say("u_jihoon", 2, "object", "r_001")]
-    agents.make_check("u_jihoon", 3, s)(obj("u_jihoon", 3, "다른 이유"))  # 고집쟁이는 3라운드까지 허용
+    agents.make_check("u_jihoon", 3, s)(obj("u_jihoon", 3, "다른 이유가 있어요"))  # 고집쟁이는 3라운드까지 허용
     with pytest.raises(ValueError, match="이미 반대"):
         agents.make_check("u_jihoon", 4, s)(obj("u_jihoon", 4))
     s.history = [say("u_minho", 2, "counter_propose", "r_003")]
@@ -240,3 +240,12 @@ def test_20_stock_phrases_are_rejected():
     with pytest.raises(ValueError, match="상투적인"):
         agents.make_check("a", 1, st)(say("X는 매운맛 태그가 있어서 좋아요"))
     agents.make_check("a", 1, st)(say("X 짬뽕 국물 얼큰하잖아요, 오늘 같은 날 딱이죠"))
+
+
+def test_21_always_polite():
+    users = {"a": {"name": "a", "private": {}, "negotiation_style": "stubborn"}}
+    st = State(users, {"x": {"name": "X"}}, {("a", "x"): 3.0}, {}, {}, shortlist=["x"])
+    say = lambda reason: Message(agent="a", round=1, action="propose", target_restaurant_id="x", reason=reason)
+    with pytest.raises(ValueError, match="존댓말"):
+        agents.make_check("a", 1, st)(say("민호님 의견에 동의한다. X는 국물이 진하다."))
+    agents.make_check("a", 1, st)(say("민호님 말씀에 동의해요. X는 국물이 진해서 해장에 좋습니다!"))

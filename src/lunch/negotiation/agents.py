@@ -15,11 +15,12 @@ PROMPT_FILES = ["agent.md", "mediator.md"]
 STYLES = {
     "peacemaker": "양보형: 갈등을 피하고, 다수 의견이 보이면 먼저 양보한다. 다정하고 부드러운 존댓말",
     "negotiator": "절충형: 모두가 받아들일 만한 절충안을 찾아 제안한다. 차분하고 논리적인 존댓말",
-    "stubborn": "고집형: 자기 1순위를 끝까지 주장하다가 마지막에야 양보한다. 직설적이고 짧은 반말",
+    "stubborn": "고집형: 자기 1순위를 끝까지 주장하다가 마지막에야 양보한다. 직설적이고 짧은 존댓말",
 }
 STUBBORN_UNTIL = 3  # 고집쟁이는 이 라운드까지 반대한다
 FOREIGN = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # 모델이 가끔 섞는 일본어·한자
 STOCK = re.compile(r"태그|예상 만족도|취향에 (딱|잘) 맞|당기거든요")  # 모든 에이전트가 똑같이 쓰던 상투어
+POLITE_END = ("요", "니다", "죠", "니까")  # 동료끼리는 항상 존댓말 (~요, ~습니다)
 PAST = re.compile(r"지난번|저번|지난 협상|지난주|예전에|전에도|번에도")  # 지난 협상을 근거로 드는 표현
 RID = re.compile(r"\b[a-z]_\d+")  # r_007, k_12345 같은 식당 ID
 
@@ -112,6 +113,15 @@ def check_text(reason: str) -> None:
         raise ValueError("reason은 한국어로만 쓴다 (일본어·한자 금지)")
 
 
+def impolite(reason: str) -> str | None:
+    """존댓말로 끝나지 않는 문장 (끝의 문장부호·이모지·물결은 무시). 있으면 그 문장."""
+    for sent in re.split(r"(?<=[.!?…])\s+", reason.strip()):
+        core = re.sub(r"[^가-힣]+$", "", sent)
+        if core and not core.endswith(POLITE_END):
+            return sent
+    return None
+
+
 def claims_unpicked(reason: str, answers: dict) -> str | None:
     """오늘 종류·맛을 입력했는데 고르지 않은 것을 '당긴다'고 말하면 그 단어. 입력이 없으면 검사하지 않는다."""
     for qid in ("kinds", "tastes"):
@@ -162,6 +172,8 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError(f"오늘 '{word}'을(를) 고르지 않았다. 오늘의 취향에 적힌 것만 내 취향으로 말해라")
         if copies_others(uid, m.reason, s):
             raise ValueError("다른 사람 발언을 따라 하지 말고 내 취향·내 근거로 새로 말해라")
+        if casual := impolite(m.reason):
+            raise ValueError(f"'{casual}'처럼 반말로 끝나는 문장이 있다. 모든 문장을 존댓말(~요, ~습니다)로 끝내라")
         if stock := STOCK.search(m.reason):
             raise ValueError(f"'{stock.group(0)}' 같은 상투적인 말 대신 내 캐릭터 말투로 새롭게 말해라")
         if not s.points.get(uid) and PAST.search(m.reason + (m.concession or "")):
@@ -186,7 +198,10 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
                        "압축된 후보 중에서 "
                        "찬성(support), 반대(object), 절충안(counter_propose), 양보(concede) 중 하나를 고른다. "
                        "object·concede의 대상은 현재 선두이고, 다른 곳을 내세우려면 counter_propose를 쓴다. "
-                       "같은 반대를 되풀이하지 말고, 이미 반대했다면 절충안을 내거나 양보한다. 협상 스타일을 지킨다.")
+                       "같은 반대를 되풀이하지 말고, 이미 반대했다면 절충안을 내거나 양보한다. 협상 스타일을 지킨다.\n"
+                       "압축 후보 전체 순위 (모두의 예상 만족도 합, 높을수록 다 같이 무난함): "
+                       + ", ".join(f"{i}위 {s.candidates[r]['name']}"
+                                   for i, r in enumerate(sorted(s.shortlist, key=s.group_score, reverse=True), 1)))
     walk = walk_limit(s.answers.get(uid, {}))
     prompt = render(
         "agent.md", user_id=uid, name=u["name"], style=STYLES[u["negotiation_style"]],
