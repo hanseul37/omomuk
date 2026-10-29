@@ -8,7 +8,7 @@ from lunch.negotiation.mediator import decide
 from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
 from lunch.preferences import ATTITUDE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
-from lunch.storage.db import attach_menus
+from lunch.storage.db import attach_menus, past_ratings
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
 MAX_CANDIDATES = 7
@@ -146,7 +146,8 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
                 "INSERT INTO predictions (negotiation_id, user_id, restaurant_id, predicted_score, model_version) "
                 "VALUES (?, ?, ?, ?, ?)",
                 [(nid, u, r["id"], preds[(u, r["id"])], predictor.version) for u in user_ids for r in candidates])
-        s = State(users, {r["id"]: r for r in candidates}, preds, recent_points(conn, user_ids, context.get("date")), notes, answers)
+        s = State(users, {r["id"]: r for r in candidates}, preds, recent_points(conn, user_ids, context.get("date")), notes,
+                  answers, ratings=past_ratings(conn, context.get("date")))
         # 1라운드 전에는 그룹 점수 상위로 임시 압축. 1라운드가 끝나면 제안을 반영해 다시 정한다.
         s.shortlist = sorted(s.candidates, key=s.group_score, reverse=True)[:SHORTLIST]
 

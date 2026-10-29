@@ -68,6 +68,9 @@ def candidate_lines(s: State, rids, uid=None) -> str:
             line += " | 메뉴: " + ", ".join(m["name"] + (f" {m['price']:,}원" if m["price"] else "") for m in r["menus"])
         if uid:
             line += f" | 내 예상 만족도 {s.preds[(uid, rid)]:.1f}/5"
+            if (uid, rid) in s.ratings:  # 내 별점만 보여 준다 (다른 사람 별점은 비공개)
+                avg, n = s.ratings[(uid, rid)]
+                line += f" | 내 지난 평가 ★{avg:.1f} ({n}번 감)"
         lines.append(line)
     return "\n".join(lines)
 
@@ -207,7 +210,8 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError(f"'{casual}'처럼 반말로 끝나는 문장이 있다. 모든 문장을 존댓말(~요, ~습니다)로 끝내라")
         if stock := STOCK.search(m.reason):
             raise ValueError(f"'{stock.group(0)}' 같은 상투적인 말 대신 내 캐릭터 말투로 새롭게 말해라")
-        if not s.points.get(uid) and PAST.search(m.reason + (m.concession or "")):
+        been = any(u == uid for u, _ in s.ratings)  # 실제로 가서 별점을 준 기록이 있으면 지난 방문 이야기는 해도 된다
+        if not s.points.get(uid) and not been and PAST.search(m.reason + (m.concession or "")):
             raise ValueError("최근 양보 기록이 없다. 지난 협상 이야기를 지어내지 말고 오늘 취향으로 말해라")
         text = m.reason + (m.concession or "")
         if any(t in text for t in private_terms(s.users[uid])):

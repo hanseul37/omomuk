@@ -179,6 +179,15 @@ def daily_inputs(conn: sqlite3.Connection, day: str) -> dict[str, dict]:
     return {r["user_id"]: json.loads(r["answers"]) for r in rows}
 
 
+def past_ratings(conn: sqlite3.Connection, as_of: str | None = None) -> dict[tuple[str, str], tuple[float, int]]:
+    """(사람, 식당) → (그 사람이 준 별점 평균, 횟수). as_of(협상 날짜) 이전 기록만."""
+    rows = conn.execute(
+        "SELECT f.user_id, n.result_restaurant_id, AVG(f.satisfaction), COUNT(*) FROM feedback f "
+        "JOIN negotiations n ON n.id = f.negotiation_id WHERE n.result_restaurant_id IS NOT NULL "
+        "AND n.created_at < datetime(?) GROUP BY f.user_id, n.result_restaurant_id", (as_of or "now",))
+    return {(r[0], r[1]): (r[2], r[3]) for r in rows}
+
+
 def past_inputs(conn: sqlite3.Connection, user_id: str, before: str) -> list[dict]:
     """그날 이전에 입력한 오늘의 취향들, 최근 것부터 ('오늘 빠져요'는 뺀다)."""
     rows = conn.execute("SELECT answers FROM daily_inputs WHERE user_id = ? AND date < ? ORDER BY date DESC",

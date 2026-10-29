@@ -5,7 +5,7 @@ import sqlite3
 
 from lunch.preferences import (avoided, best_match, options, polarizing_unwanted, wanted_score, wanted_tags,
                                wrong_amount)
-from lunch.storage.db import attach_menus
+from lunch.storage.db import attach_menus, past_ratings
 
 
 def day_jitter(day: str, rid: str) -> float:
@@ -28,7 +28,7 @@ def character_bonus(character: str | None, tags: set[str], walk_min: int, visite
 class RuleBasedPredictor:
     """예상 만족도(1~5)를 프로필 선호, 오늘의 취향, 식당·메뉴 태그 일치, 최근 방문으로 계산한다."""
 
-    version = "rule-v11"
+    version = "rule-v12"
     RECENT_DAYS = 5         # 이 기간 안에 같이 간 곳은 감점
     RECENT_PENALTY = 1.0
 
@@ -46,6 +46,7 @@ class RuleBasedPredictor:
         notes = context.get("notes", {})
         answers = context.get("answers", {})
         recent = self.recent_visits(context.get("date"))
+        rated = past_ratings(self.conn, context.get("date"))
         visited = self.recent_visits(context.get("date"), days=30)
         day = context.get("date")  # 날짜가 있을 때만 동점 순서를 돌린다 (테스트·CLI는 결정적으로)
         out = {}
@@ -70,6 +71,8 @@ class RuleBasedPredictor:
                 score -= 1.0 if wrong_amount(today, opts) else 0.0
                 score -= 1.0 if polarizing_unwanted(tags, tastes | wanted, menus) else 0.0
                 score -= self.RECENT_PENALTY if (uid, rid) in recent else 0.0
+                if (uid, rid) in rated:  # 내가 직접 준 별점: 3점 기준 ±1 (별 5개 +1, 별 1개 -1)
+                    score += 0.5 * (rated[(uid, rid)][0] - 3)
                 score += day_jitter(day, rid) if day else 0.0
                 score += character_bonus(today.get("character") or pref.get("character"), every, self.walk[rid],
                                          (uid, rid) in visited)
