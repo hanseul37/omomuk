@@ -3,10 +3,11 @@ import hashlib
 import json
 import re
 import sys
+import zlib
 from string import Template
 
 from lunch.llm.client import LLMFormatError, chat_json
-from lunch.negotiation.persuasion import auto_arguments, persuasion, verify
+from lunch.negotiation.persuasion import auto_arguments, josa, persuasion, verify
 from lunch.negotiation.protocol import Message, State
 from lunch.preferences import CHARACTERS, OPTIONS_BY_ID, describe, walk_limit, wanted_tags
 from lunch.storage.db import ROOT
@@ -92,32 +93,65 @@ def history_lines(s: State) -> str:
         for m in s.history)
 
 
+SAY = {"가벼움": "가벼운 거", "든든": "든든한 거", "매운맛": "매운 거", "담백": "담백한 거", "기름진": "기름진 거"}
+
+
 def rule_message(uid: str, rnd: int, s: State) -> Message:
-    """규칙 기반 발언. mock LLM 응답이자 3단계 대량 시뮬레이션용 정책이다."""
+    """규칙 기반 발언. mock LLM 응답이자 3단계 대량 시뮬레이션용 정책이다.
+    LLM 발언이 검사를 끝내 통과하지 못할 때도 쓰이므로, 근거(내 취향·남의 메뉴·전체 순위)를 담아 말한다."""
     name = lambda rid: s.candidates[rid]["name"]
-    msg = lambda action, rid, reason, concession=None: Message(
-        agent=uid, round=rnd, action=action, target_restaurant_id=rid,
-        score=round(s.preds[(uid, rid)], 1), reason=reason, concession=concession,
-        arguments=auto_arguments(s, uid, rid) if action in ("propose", "support", "counter_propose") else [])
+    pick = lambda *opts: opts[(zlib.crc32(uid.encode()) + rnd) % len(opts)]  # 사람마다 다르고 라운드마다 돌아가는 표현
+    want = wanted_tags(s.answers.get(uid, {}))
+
+    def why(rid: str, args) -> str:
+        mine = [t for t in s.candidates[rid]["tags"] if t in want][:2]
+        parts = [f"오늘 {', '.join(SAY.get(t, t) for t in mine)} 당기는데 딱이에요."] if mine else []
+        parts += [f"{s.users[a.to]['name']}님 드실 {a.menu}도 있어요." for a in args if a.kind == "menu"][:1]
+        parts += ["다 같이 보면 제일 무난해요." for a in args if a.kind == "group"]
+        return " ".join(parts[:2])
+
+    def msg(action, rid, opener, concession=None, reasons=True):
+        args = auto_arguments(s, uid, rid) if action in ("propose", "support", "counter_propose") else []
+        return Message(agent=uid, round=rnd, action=action, target_restaurant_id=rid,
+                       score=round(s.preds[(uid, rid)], 1), concession=concession, arguments=args,
+                       reason=(opener + " " + why(rid, args)).strip() if reasons else opener)
+
     mine = s.ranked(uid)
     if rnd == 1:
-        matched = [t for t in s.candidates[mine[0]]["tags"] if t in wanted_tags(s.answers.get(uid, {}))]
-        why = f"오늘 {', '.join(matched)} 당겨서 " if matched else "오늘은 "
-        return msg("propose", mine[0], f"{why}{name(mine[0])}이(가) 제일 끌려요.")
+        n = name(mine[0])
+        return msg("propose", mine[0], pick(f"{josa(n, '이/가')} 제일 끌려요.", f"저는 {josa(n, '으로/로')} 가고 싶어요.",
+                                            f"{n} 어떠세요?"))
     leader = s.leader(rnd)
+    n = name(leader)
+    prev = next((m for m in reversed(s.history) if m.agent == uid), None)
+    if prev and prev.action in ("support", "concede") and prev.target_restaurant_id == leader:
+        return msg("support", leader, pick("네, 저는 그대로 좋아요.", f"저도 {josa(n, '으로/로')} 가는 걸로 할게요.",
+                                           "아까 말씀드린 대로 저는 괜찮아요."), reasons=False)
     if leader in mine[:2]:
-        return msg("support", leader, f"{name(leader)} 좋아요.")
+        return msg("support", leader, pick(f"{n} 좋아요.", f"저도 {n}에 한 표요.", f"{josa(n, '이면/면')} 저도 좋아요."))
     if persuasion(s, uid, rnd)[0]:
-        return msg("concede", leader, f"말씀 듣고 보니 {name(leader)}도 괜찮겠어요.")
+        menus = [a.menu for m in s.history if m.round == rnd - 1 and m.target_restaurant_id == leader
+                 for a in m.arguments if a.kind == "menu" and a.to == uid]
+        return msg("concede", leader, f"{menus[0]}도 있다니 저도 {josa(n, '으로/로')} 할게요." if menus else
+                   f"말씀 듣고 보니 {josa(n, '이/가')} 낫겠네요.")
     style = s.users[uid]["negotiation_style"]
     if style == "negotiator":
         alt = max(s.shortlist, key=lambda r: s.preds[(uid, r)] + s.group_score(r))
-        # 그룹 점수가 선두보다 크게 낮은 곳은 내세우지 않는다.
-        if alt != leader and s.group_score(alt) >= s.group_score(leader) - 1.0:
-            return msg("counter_propose", alt, f"{name(alt)}이면 다들 무난할 것 같아요.")
+        # 그룹 점수가 선두보다 크게 낮은 곳, 나한테도 선두보다 못한 곳은 내세우지 않는다.
+        if (alt != leader and s.group_score(alt) >= s.group_score(leader) - 1.0
+                and s.preds[(uid, alt)] > s.preds[(uid, leader)]):
+            a = name(alt)
+            m = msg("counter_propose", alt, pick(f"{josa(a, '은/는')} 어떨까요?", f"차라리 {josa(a, '이/가')} 낫지 않을까요?"))
+            if m.reason.endswith("?"):  # 내세울 근거가 없으면 절충이라는 점이라도 말한다
+                m.reason += f" {n}보다는 다 같이 가기 나을 것 같아서요."
+            return m
     if style == "stubborn" and rnd <= STUBBORN_UNTIL:
-        return msg("object", leader, f"{name(leader)}은(는) 별로예요. {name(mine[0])} 가요.")
-    return msg("concede", leader, f"이번엔 {name(leader)}(으)로 양보할게요.", "다음엔 제 의견을 먼저 들어 주세요.")
+        best = name(mine[0])
+        return msg("object", leader, pick(f"{n}보다는 {josa(best, '이/가')} 어떨까요? ",
+                                          f"그래도 저는 {best} 쪽이 더 좋을 것 같아요. ")
+                   + why(mine[0], auto_arguments(s, uid, mine[0])), reasons=False)
+    return msg("concede", leader, pick(f"이번엔 {josa(n, '으로/로')} 양보할게요.", f"좋아요, 오늘은 {josa(n, '으로/로')} 가요."),
+               "다음엔 제 의견을 먼저 들어 주세요.", reasons=False)
 
 
 def private_terms(user: dict) -> list[str]:

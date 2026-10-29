@@ -36,10 +36,14 @@ def test_verified_argument_persuades():
     s.history = [say("a", 1, "propose", "x", [Argument(kind="menu", to="b", menu="우동")]), say("b", 1, "propose", "x")]
     ok, reasons, gap, tol = persuasion(s, "b", 2)
     assert not ok and tol == pytest.approx(0.6)  # 메뉴 근거 +0.3, 아직 부족
-    s.history = [say("a", 3, "support", "x", [Argument(kind="menu", to="b", menu="우동"), Argument(kind="group")]),
-                 say("b", 3, "support", "x")]
+    s.history = [say("b", 2, "counter_propose", "y"),
+                 say("a", 3, "support", "x", [Argument(kind="menu", to="b", menu="우동"), Argument(kind="group")])]
     ok, reasons, _, _ = persuasion(s, "b", 4)  # 라운드가 지나고(+0.3) 지난 라운드 근거 두 개(+0.5)면 설득된다
     assert ok and any("우동" in r for r in reasons)
+    s.history.append(say("b", 3, "support", "x"))
+    assert persuasion(s, "b", 4)[0] is False  # 이미 x를 밀고 있었으면 설득된 게 아니다
+    msg = agents.rule_message("b", 4, s)
+    assert msg.persuaded_by is None and msg.action == "support"
 
 
 def test_persuaded_agent_must_agree_and_false_claim_rejected():

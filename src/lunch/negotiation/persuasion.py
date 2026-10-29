@@ -10,10 +10,22 @@ from lunch.preferences import wanted_tags
 BASE_TOLERANCE = {"peacemaker": 1.0, "negotiator": 0.6, "stubborn": 0.3}
 PER_ROUND = 0.15
 BONUS = {"menu": 0.3, "fairness": 0.2, "group": 0.2}
+BACKING = ("propose", "support", "counter_propose", "concede")  # 이미 그곳을 밀거나 받아들인 발언
 # 메뉴 이름이 아닌 성격 태그. '면'이 '짜장면'에 들어 있다고 짜장면이 있는 걸로 치면 안 된다.
 GENERIC = {"국물", "해장", "면", "밥", "빵", "고기", "해산물", "해산물메뉴", "매운맛", "샐러드", "가벼움", "저칼로리",
            "담백", "기름진", "든든", "가성비", "호불호", "저녁", "마라", "내장", "날것", "양고기", "한식", "중식", "일식",
            "양식", "분식", "육류", "중국요리"}
+
+
+def josa(word: str, pair: str) -> str:
+    """받침에 맞춰 조사를 붙인다: josa('가쯔미', '이/가') → '가쯔미가'. 한글로 끝나지 않으면 '이(가)' 꼴."""
+    a, b = pair.split("/")
+    if not "가" <= word[-1] <= "힣":
+        return f"{word}{a}({b})"
+    jong = (ord(word[-1]) - 0xAC00) % 28
+    if pair == "으로/로":
+        return word + ("로" if jong in (0, 8) else "으로")  # ㄹ 받침은 '로'
+    return word + (a if jong else b)
 
 
 def wants(s: State, uid: str) -> set[str]:
@@ -55,7 +67,7 @@ def verify(s: State, speaker: str, rid: str, a: Argument) -> str | None:
 def describe(s: State, speaker: str, a: Argument) -> str:
     who = s.users[speaker]["name"]
     if a.kind == "menu":
-        return f"{who}님: {a.menu}이(가) 있어 나도 먹을 수 있음"
+        return f"{who}님: {josa(a.menu, '이/가')} 있어 나도 먹을 수 있음"
     return f"{who}님: " + ("지난번 양보를 더 많이 했음" if a.kind == "fairness" else "다 같이 보면 가장 무난함")
 
 
@@ -78,7 +90,10 @@ def persuasion(s: State, uid: str, rnd: int) -> tuple[bool, list[str], float, fl
             bonus += BONUS[a.kind]
             reasons.append(describe(s, m.agent, a))
     tol = BASE_TOLERANCE[s.users[uid]["negotiation_style"]] + PER_ROUND * max(0, rnd - 2) + bonus
-    return 0 < gap <= tol, reasons, gap, tol
+    # 이미 선두를 밀고 있었다면 설득된 게 아니다 (자기 제안을 계속 지지하는 경우)
+    prev = next((m for m in reversed(s.history) if m.agent == uid), None)
+    backing = prev is not None and prev.target_restaurant_id == leader and prev.action in BACKING
+    return 0 < gap <= tol and not backing, reasons, gap, tol
 
 
 def auto_arguments(s: State, speaker: str, rid: str) -> list[Argument]:
