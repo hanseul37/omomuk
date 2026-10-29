@@ -56,11 +56,11 @@ def test_check_failure_counts_as_format_error(nvidia):
     assert obj.x == 2
 
 
-def test_gives_up_after_three_attempts(nvidia):
-    fake = FakeClient(["a", "b", "c"])
+def test_gives_up_after_all_attempts(nvidia):
+    fake = FakeClient(["bad"] * (llm.FORMAT_RETRIES + 1))
     with pytest.raises(llm.LLMFormatError):
         llm.chat_json("agent", [], Out, client=fake)
-    assert len(fake.calls) == 3
+    assert len(fake.calls) == llm.FORMAT_RETRIES + 1
 
 
 def test_rate_limiter_spaces_calls(monkeypatch):

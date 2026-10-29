@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from lunch.llm import mock
 from lunch.llm.rate_limit import RateLimiter
 
-FORMAT_RETRIES = 2
+FORMAT_RETRIES = 4  # 규칙 기반 발언 대체를 줄이려고 늘림 (총 5번 시도)
 PROVIDERS = ("mock", "nvidia")
 
 _client = None

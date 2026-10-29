@@ -23,7 +23,7 @@
 4. 모든 예측은 predictions 테이블에 model_version과 함께 기록한다 (재학습·평가에 필수).
 5. 모든 데이터에 source(real | sim)를 남긴다.
 6. 에이전트 메시지는 정해진 JSON 스키마로만 주고받는다. 모델이 지원하면 JSON 모드/function calling을 쓰고,
-   아니면 응답을 파싱·검증(pydantic)한다. 형식이 깨지면 최대 2회 재시도.
+   아니면 응답을 파싱·검증(pydantic)한다. 형식이 깨지면 최대 4회 재시도.
 7. LLM 호출은 `llm/` 모듈 한 곳에서만 한다. OpenAI 호환 클라이언트 하나로 만들고,
    `LLM_PROVIDER`(mock | nvidia) 설정만으로 교체 가능해야 한다. 협상 코드는 provider를 몰라야 한다.
    - nvidia: NVIDIA Build 무료 엔드포인트 (실사용·데모용). 분당 요청 제한(약 40 RPM)이 있으므로
