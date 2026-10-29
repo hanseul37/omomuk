@@ -79,6 +79,11 @@ def message_bubble(m, names: dict[str, str], order: list[str], candidates: dict[
         st.text(m.reason)
         if m.concession:
             st.caption(f"양보 조건: {m.concession}")
+        if m.arguments:
+            from lunch.negotiation.persuasion import label
+            st.caption(f"근거: {label(m, names)}")
+        if m.persuaded_by:
+            st.caption(f"✅ 설득됨 ← {m.persuaded_by}")
         if meta:
             st.caption(meta)
 

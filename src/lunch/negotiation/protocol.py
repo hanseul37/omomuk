@@ -6,6 +6,14 @@ from pydantic import BaseModel, Field
 Action = Literal["propose", "support", "object", "counter_propose", "concede", "veto", "decide"]
 
 
+class Argument(BaseModel):
+    """다른 사람을 설득하는 근거. 코드가 사실인지 확인한다 (negotiation/persuasion.py)."""
+
+    kind: Literal["menu", "fairness", "group"]  # 메뉴(그 사람도 먹을 메뉴가 있음) / 공정성(내가 양보를 더 함) / 다 같이 무난함
+    to: str | None = None                       # 설득 대상 user_id (menu는 필수)
+    menu: str | None = None                     # menu일 때 메뉴 이름
+
+
 class Message(BaseModel):
     """에이전트·중재자가 주고받는 유일한 메시지 형식 (docs/negotiation_protocol.md)."""
 
@@ -16,6 +24,8 @@ class Message(BaseModel):
     score: float | None = Field(default=None, ge=1, le=10)  # 저장 시 코드가 예상 만족도(1~5)로 채운다
     reason: str = Field(min_length=1)
     concession: str | None = None
+    arguments: list[Argument] = Field(default_factory=list, max_length=3)
+    persuaded_by: str | None = None  # 코드가 채운다: 이 발언이 어떤 근거에 설득된 결과인지
 
 
 @dataclass

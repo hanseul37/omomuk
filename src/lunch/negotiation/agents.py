@@ -6,6 +6,7 @@ import sys
 from string import Template
 
 from lunch.llm.client import LLMFormatError, chat_json
+from lunch.negotiation.persuasion import auto_arguments, persuasion, verify
 from lunch.negotiation.protocol import Message, State
 from lunch.preferences import CHARACTERS, OPTIONS_BY_ID, describe, walk_limit, wanted_tags
 from lunch.storage.db import ROOT
@@ -85,6 +86,8 @@ def history_lines(s: State) -> str:
     return "\n".join(
         f"[R{m.round}] {names[m.agent]}: {m.action} {m.target_restaurant_id} {s.candidates[m.target_restaurant_id]['name']}"
         + f" - {m.reason}"
+        + (" [근거: " + ", ".join(f"{a.kind}{'→' + a.to if a.to else ''}{' ' + a.menu if a.menu else ''}"
+                                   for a in m.arguments) + "]" if m.arguments else "")
         + (f" / 양보 조건: {m.concession}" if m.concession else "")
         for m in s.history)
 
@@ -94,7 +97,8 @@ def rule_message(uid: str, rnd: int, s: State) -> Message:
     name = lambda rid: s.candidates[rid]["name"]
     msg = lambda action, rid, reason, concession=None: Message(
         agent=uid, round=rnd, action=action, target_restaurant_id=rid,
-        score=round(s.preds[(uid, rid)], 1), reason=reason, concession=concession)
+        score=round(s.preds[(uid, rid)], 1), reason=reason, concession=concession,
+        arguments=auto_arguments(s, uid, rid) if action in ("propose", "support", "counter_propose") else [])
     mine = s.ranked(uid)
     if rnd == 1:
         matched = [t for t in s.candidates[mine[0]]["tags"] if t in wanted_tags(s.answers.get(uid, {}))]
@@ -103,6 +107,8 @@ def rule_message(uid: str, rnd: int, s: State) -> Message:
     leader = s.leader(rnd)
     if leader in mine[:2]:
         return msg("support", leader, f"{name(leader)} 좋아요.")
+    if persuasion(s, uid, rnd)[0]:
+        return msg("concede", leader, f"말씀 듣고 보니 {name(leader)}도 괜찮겠어요.")
     style = s.users[uid]["negotiation_style"]
     if style == "negotiator":
         alt = max(s.shortlist, key=lambda r: s.preds[(uid, r)] + s.group_score(r))
@@ -185,6 +191,14 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError("2라운드부터 action은 support, object, counter_propose, concede, veto 중 하나다")
         if m.action in ("object", "concede") and m.target_restaurant_id != s.leader(rnd):
             raise ValueError(f"object·concede의 target은 현재 선두 {s.leader(rnd)}다. 다른 곳을 원하면 counter_propose")
+        for a in m.arguments:
+            if err := verify(s, uid, m.target_restaurant_id, a):
+                raise ValueError(f"근거(arguments)가 사실이 아니다: {err}")
+        if rnd > 1:
+            persuaded, reasons, _, _ = persuasion(s, uid, rnd)
+            if persuaded and (m.action not in ("support", "concede") or m.target_restaurant_id != s.leader(rnd)):
+                raise ValueError(f"이번 라운드에 설득됐다 (근거: {'; '.join(reasons) or '차이가 작음'}). "
+                                 f"선두 {s.leader(rnd)}에 support 또는 concede 하고, 무엇에 설득됐는지 말해라")
         mine = [h for h in s.history if h.agent == uid]
         # 예상 만족도와 어긋나는 반대·절충안은 LLM의 논리 실수다. 점수는 코드가 계산하므로 코드가 막는다.
         mine_score = lambda r: s.preds[(uid, r)]
@@ -241,6 +255,11 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
                        "압축 후보 전체 순위 (모두의 예상 만족도 합, 높을수록 다 같이 무난함): "
                        + ", ".join(f"{i}위 {s.candidates[r]['name']}"
                                    for i, r in enumerate(sorted(s.shortlist, key=s.group_score, reverse=True), 1)))
+        persuaded, reasons, gap, tol = persuasion(s, uid, rnd)
+        instruction += ("\n당신은 이번 라운드에 설득됐다 (근거: " + ("; ".join(reasons) or "선두와 내 최선의 차이가 작음")
+                        + "). 선두에 support 또는 concede 하고, 어떤 근거에 설득됐는지 말한다." if persuaded else
+                        f"\n아직 설득되지 않았다 (선두가 내 최선보다 {gap:.1f}점 낮고, 받아들일 수 있는 차이는 {tol:.1f}). "
+                        "다른 곳을 내세우거나 지지할 때는 다른 사람을 설득할 근거를 arguments로 함께 낸다.")
     walk = walk_limit(s.answers.get(uid, {}))
     prompt = render(
         "agent.md", user_id=uid, name=u["name"], style=STYLES[u["negotiation_style"]],
@@ -260,6 +279,8 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
     except LLMFormatError as e:  # 재시도해도 규칙을 못 지키면 협상을 멈추지 않고 규칙 기반 발언으로 대신한다
         obj, usage = rule, e.usage
         print(f"[규칙 대체] {uid} R{rnd}: {e}", file=sys.stderr)  # 운영 로그에서 LLM이 어떤 규칙을 자주 어기는지 본다
+    persuaded, reasons, _, _ = persuasion(s, uid, rnd) if rnd > 1 else (False, [], 0, 0)
     # score는 LLM이 적은 값 대신 코드가 계산한 그 사람의 예상 만족도(1~5)로 둔다.
     return obj.model_copy(update={"agent": uid, "round": rnd,
-                                  "score": round(s.preds[(uid, obj.target_restaurant_id)], 1)}), usage
+                                  "score": round(s.preds[(uid, obj.target_restaurant_id)], 1),
+                                  "persuaded_by": ("; ".join(reasons) or "차이가 작아 받아들임") if persuaded else None}), usage
