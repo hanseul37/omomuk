@@ -121,3 +121,7 @@ def test_dinner_places():
     assert "저녁" not in kakao.auto_tags("음식점 > 한식 > 육류,고기", "88제육 송파점")
     assert "저녁" in kakao.menu_tags("생삼겹살") and "저녁" not in kakao.menu_tags("점심특선 김치찌개")
     assert "저녁" not in kakao.menu_tags("고등어 생선구이")
+
+
+def test_jjamppong_has_seafood():
+    assert "해산물" in kakao.auto_tags("음식점 > 중식 > 중국요리", "해남짬뽕")  # 해산물 알레르기면 후보에서 빠져야 한다
