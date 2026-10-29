@@ -8,6 +8,16 @@ from lunch.preferences import (avoided, best_match, options, polarizing_unwanted
 from lunch.storage.db import attach_menus, past_ratings
 
 
+def with_rating(pred: float, rating: tuple[float, int] | None) -> float:
+    """직접 가서 준 별점이 있으면 예측보다 그쪽을 믿는다: 1번 가 봤으면 별점 60%, 2번 이상이면 75%.
+    오늘 취향에 잘 맞아도 별로였던 곳은 낮게, 좋았던 곳은 높게 나온다."""
+    if not rating:
+        return pred
+    avg, n = rating
+    w = 0.6 if n == 1 else 0.75
+    return w * avg + (1 - w) * pred
+
+
 def day_jitter(day: str, rid: str) -> float:
     """날짜·식당마다 정해지는 ±0.15. 태그가 같은 식당끼리 동점일 때 매일 같은 곳만 뽑히지 않게 순서를 돌린다."""
     h = int(hashlib.md5(f"{day}:{rid}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
@@ -28,7 +38,7 @@ def character_bonus(character: str | None, tags: set[str], walk_min: int, visite
 class RuleBasedPredictor:
     """예상 만족도(1~5)를 프로필 선호, 오늘의 취향, 식당·메뉴 태그 일치, 최근 방문으로 계산한다."""
 
-    version = "rule-v12"
+    version = "rule-v13"
     RECENT_DAYS = 5         # 이 기간 안에 같이 간 곳은 감점
     RECENT_PENALTY = 1.0
 
@@ -71,13 +81,12 @@ class RuleBasedPredictor:
                 score -= 1.0 if wrong_amount(today, opts) else 0.0
                 score -= 1.0 if polarizing_unwanted(tags, tastes | wanted, menus) else 0.0
                 score -= self.RECENT_PENALTY if (uid, rid) in recent else 0.0
-                if (uid, rid) in rated:  # 내가 직접 준 별점: 3점 기준 ±1 (별 5개 +1, 별 1개 -1)
-                    score += 0.5 * (rated[(uid, rid)][0] - 3)
                 score += day_jitter(day, rid) if day else 0.0
                 score += character_bonus(today.get("character") or pref.get("character"), every, self.walk[rid],
                                          (uid, rid) in visited)
                 # 1~5로 자르면 잘 맞는 곳이 전부 5.0으로 같아진다. 3을 중심으로 부드럽게 눌러 순서를 남긴다.
-                out[(uid, rid)] = 3.0 + 2.0 * math.tanh((score - 3.0) / 2.0)
+                pred = 3.0 + 2.0 * math.tanh((score - 3.0) / 2.0)
+                out[(uid, rid)] = with_rating(pred, rated.get((uid, rid)))
         return out
 
     def recent_visits(self, as_of: str | None, days: int | None = None) -> set[tuple[str, str]]:

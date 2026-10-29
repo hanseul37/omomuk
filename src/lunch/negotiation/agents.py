@@ -22,6 +22,8 @@ FOREIGN = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # 모델이 가끔 섞는
 STOCK = re.compile(r"태그|예상 만족도|취향에 (딱|잘) 맞|당기거든요")  # 모든 에이전트가 똑같이 쓰던 상투어
 SELF_HONOR = re.compile(r"드시|드셔|원하시|싶으시|하시고|계시")
 POLITE_END = ("요", "니다", "죠", "니까")  # 동료끼리는 항상 존댓말 (~요, ~습니다)
+# 각자 준 별점은 비공개 (예상 만족도에만 반영된다). "별 한 개 드린 곳" 같은 말을 막는다. '별로'는 막지 않는다.
+RATING = re.compile(r"별점|★|☆|별 ?(한|두|세|네|다섯|[1-5]) ?개|평가(를|했|한|가)|점 ?(줬|주었|드렸|매겼)")
 PAST = re.compile(r"지난번|저번|지난 협상|지난주|예전에|전에도|번에도")  # 지난 협상을 근거로 드는 표현
 RID = re.compile(r"\b[a-z]_\d+")  # r_007, k_12345 같은 식당 ID
 
@@ -68,9 +70,6 @@ def candidate_lines(s: State, rids, uid=None) -> str:
             line += " | 메뉴: " + ", ".join(m["name"] + (f" {m['price']:,}원" if m["price"] else "") for m in r["menus"])
         if uid:
             line += f" | 내 예상 만족도 {s.preds[(uid, rid)]:.1f}/5"
-            if (uid, rid) in s.ratings:  # 내 별점만 보여 준다 (다른 사람 별점은 비공개)
-                avg, n = s.ratings[(uid, rid)]
-                line += f" | 내 지난 평가 ★{avg:.1f} ({n}번 감)"
         lines.append(line)
     return "\n".join(lines)
 
@@ -210,8 +209,9 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError(f"'{casual}'처럼 반말로 끝나는 문장이 있다. 모든 문장을 존댓말(~요, ~습니다)로 끝내라")
         if stock := STOCK.search(m.reason):
             raise ValueError(f"'{stock.group(0)}' 같은 상투적인 말 대신 내 캐릭터 말투로 새롭게 말해라")
-        been = any(u == uid for u, _ in s.ratings)  # 실제로 가서 별점을 준 기록이 있으면 지난 방문 이야기는 해도 된다
-        if not s.points.get(uid) and not been and PAST.search(m.reason + (m.concession or "")):
+        if RATING.search(m.reason + (m.concession or "")):
+            raise ValueError("내가 준 별점·평가는 비공개다. 별점이나 평가 이야기를 하지 말고 오늘 취향으로 말해라")
+        if not s.points.get(uid) and PAST.search(m.reason + (m.concession or "")):
             raise ValueError("최근 양보 기록이 없다. 지난 협상 이야기를 지어내지 말고 오늘 취향으로 말해라")
         text = m.reason + (m.concession or "")
         if any(t in text for t in private_terms(s.users[uid])):

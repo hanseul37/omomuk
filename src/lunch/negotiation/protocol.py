@@ -26,7 +26,6 @@ class State:
     points: dict[str, float]                 # 최근 2주 양보 포인트
     notes: dict[str, str]
     answers: dict[str, dict] = field(default_factory=dict)   # 오늘의 취향 답변
-    ratings: dict[tuple[str, str], tuple[float, int]] = field(default_factory=dict)  # (사람, 식당) → (지난 별점 평균, 횟수)
     shortlist: list[str] = field(default_factory=list)
     history: list[Message] = field(default_factory=list)
 
