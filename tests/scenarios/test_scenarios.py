@@ -249,3 +249,18 @@ def test_21_always_polite():
     with pytest.raises(ValueError, match="존댓말"):
         agents.make_check("a", 1, st)(say("민호님 의견에 동의한다. X는 국물이 진하다."))
     agents.make_check("a", 1, st)(say("민호님 말씀에 동의해요. X는 국물이 진해서 해장에 좋습니다!"))
+
+
+def test_22_honorifics_and_menu_fit():
+    users = {"a": {"name": "민호", "private": {}, "negotiation_style": "peacemaker", "preferences": {}},
+             "b": {"name": "수아", "private": {}, "negotiation_style": "negotiator", "preferences": {}}}
+    rest = {"x": {"name": "X", "category": "한식", "tags": ["밥", "고기"],
+                  "dishes": [{"name": "비빔밥", "tags": ["밥"]}, {"name": "제육볶음", "tags": ["고기", "매운맛"]}]}}
+    st = State(users, rest, {(u, "x"): 3.0 for u in users}, {}, {},
+               answers={"a": {"kinds": ["밥"]}, "b": {"kinds": ["고기"]}}, shortlist=["x"])
+    say = lambda reason: Message(agent="a", round=1, action="propose", target_restaurant_id="x", reason=reason)
+    for bad in ("이미 민호님도 동의하신 만큼 가요.", "오늘은 제가 가볍게 드시고 싶어요."):
+        with pytest.raises(ValueError):
+            agents.make_check("a", 1, st)(say(bad))
+    agents.make_check("a", 1, st)(say("수아님이 고기를 드시고 싶어 하시니 저도 좋아요."))
+    assert agents.menu_fit_lines(st, ["x"]) == "- X: 비빔밥 → 민호님 / 제육볶음 → 수아님"

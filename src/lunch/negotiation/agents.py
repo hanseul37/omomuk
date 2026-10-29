@@ -20,6 +20,7 @@ STYLES = {
 STUBBORN_UNTIL = 3  # 고집쟁이는 이 라운드까지 반대한다
 FOREIGN = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # 모델이 가끔 섞는 일본어·한자
 STOCK = re.compile(r"태그|예상 만족도|취향에 (딱|잘) 맞|당기거든요")  # 모든 에이전트가 똑같이 쓰던 상투어
+SELF_HONOR = re.compile(r"드시|드셔|원하시|싶으시|하시고|계시")
 POLITE_END = ("요", "니다", "죠", "니까")  # 동료끼리는 항상 존댓말 (~요, ~습니다)
 PAST = re.compile(r"지난번|저번|지난 협상|지난주|예전에|전에도|번에도")  # 지난 협상을 근거로 드는 표현
 RID = re.compile(r"\b[a-z]_\d+")  # r_007, k_12345 같은 식당 ID
@@ -36,6 +37,23 @@ def render(prompt_file: str, /, **values) -> str:
 
 def dump(v) -> str:
     return json.dumps(v, ensure_ascii=False)
+
+
+def menu_fit_lines(s: State, rids) -> str:
+    """후보마다 메뉴별로 누구의 취향과 맞는지 (오늘 고른 종류·맛, 없으면 평소 좋아하는 맛).
+    '비빔밥도 제육도 있어서 둘 다 만족' 같은 근거를 LLM이 지어내지 않고 이 사실로 말하게 한다."""
+    wants = {u: wanted_tags(s.answers.get(u, {})) or set(p["preferences"].get("tastes", []))
+             for u, p in s.users.items()}
+    lines = []
+    for rid in rids:
+        r = s.candidates[rid]
+        named = ([(d["name"], set(d["tags"])) for d in r.get("dishes") or []]
+                 + [(m["name"], set(m["tags"])) for m in r.get("menus", [])]
+                 or [("·".join(r["tags"][:3]) or r["category"], set(r["tags"]))])
+        parts = [f"{name} → {', '.join(s.users[u]['name'] + '님' for u in who)}"
+                 for name, tags in named if (who := [u for u in s.users if tags & wants[u]])]
+        lines.append(f"- {r['name']}: " + (" / ".join(parts) or "맞는 사람이 뚜렷하지 않음"))
+    return "\n".join(lines)
 
 
 def candidate_lines(s: State, rids, uid=None) -> str:
@@ -113,6 +131,17 @@ def check_text(reason: str) -> None:
         raise ValueError("reason은 한국어로만 쓴다 (일본어·한자 금지)")
 
 
+def wrong_honorific(reason: str, my_name: str) -> str | None:
+    """자기를 3인칭으로 부르거나('민호님'), 자기 행동에 높임말을 쓰는 경우('제가 드시고')."""
+    if f"{my_name}님" in reason:
+        return f"'{my_name}님'은 나 자신이다. 나는 '저'라고 부른다"
+    for sent in re.split(r"(?<=[.!?…])\s+", reason):
+        if (re.search(r"(^|\s)(저는|저도|제가|제게|저한테)", sent) and SELF_HONOR.search(sent)
+                and not re.search(r"[가-힣]+님", sent)):
+            return f"'{sent}': 내 행동에는 높임말(드시다·원하시다 등)을 쓰지 않는다. '먹고 싶어요'처럼 말해라"
+    return None
+
+
 def impolite(reason: str) -> str | None:
     """존댓말로 끝나지 않는 문장 (끝의 문장부호·이모지·물결은 무시). 있으면 그 문장."""
     for sent in re.split(r"(?<=[.!?…])\s+", reason.strip()):
@@ -172,6 +201,8 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError(f"오늘 '{word}'을(를) 고르지 않았다. 오늘의 취향에 적힌 것만 내 취향으로 말해라")
         if copies_others(uid, m.reason, s):
             raise ValueError("다른 사람 발언을 따라 하지 말고 내 취향·내 근거로 새로 말해라")
+        if wrong := wrong_honorific(m.reason, s.users[uid]["name"]):
+            raise ValueError(wrong)
         if casual := impolite(m.reason):
             raise ValueError(f"'{casual}'처럼 반말로 끝나는 문장이 있다. 모든 문장을 존댓말(~요, ~습니다)로 끝내라")
         if stock := STOCK.search(m.reason):
@@ -211,7 +242,7 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         private=dump(u["private"]), walk=f"{walk}분" if walk else "제한 없음",
         points=s.points.get(uid, 0),
         today=describe(s.answers.get(uid, {}) | ({"note": s.notes[uid]} if s.notes.get(uid) else {})),
-        candidates=candidate_lines(s, rids, uid), history=history_lines(s),
+        candidates=candidate_lines(s, rids, uid), fits=menu_fit_lines(s, rids), history=history_lines(s),
         round=rnd, instruction=instruction, actions=actions, allowed=", ".join(rids))
     msgs = [{"role": "system", "content": prompt},
             {"role": "user", "content": f"{rnd}라운드 {u['name']}의 발언을 JSON 하나로 출력해."}]
