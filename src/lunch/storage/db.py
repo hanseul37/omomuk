@@ -188,6 +188,18 @@ def past_ratings(conn: sqlite3.Connection, as_of: str | None = None) -> dict[tup
     return {(r[0], r[1]): (r[2], r[3]) for r in rows}
 
 
+def rating_details(conn: sqlite3.Connection, as_of: str | None = None) -> dict[tuple[str, str], dict]:
+    """(사람, 식당) → {avg, n, menus}: 에이전트가 판단에 쓰는 내 지난 평가 (발언으로는 말하지 않는다)."""
+    out = {k: {"avg": avg, "n": n, "menus": []} for k, (avg, n) in past_ratings(conn, as_of).items()}
+    rows = conn.execute(
+        "SELECT f.user_id, n.result_restaurant_id, m.name FROM feedback f JOIN negotiations n ON n.id = f.negotiation_id "
+        "JOIN menu_items m ON m.id = f.menu_item_id WHERE n.created_at < datetime(?)", (as_of or "now",))
+    for uid, rid, menu in rows:
+        if (uid, rid) in out and menu not in out[(uid, rid)]["menus"]:
+            out[(uid, rid)]["menus"].append(menu)
+    return out
+
+
 def past_inputs(conn: sqlite3.Connection, user_id: str, before: str) -> list[dict]:
     """그날 이전에 입력한 오늘의 취향들, 최근 것부터 ('오늘 빠져요'는 뺀다)."""
     rows = conn.execute("SELECT answers FROM daily_inputs WHERE user_id = ? AND date < ? ORDER BY date DESC",

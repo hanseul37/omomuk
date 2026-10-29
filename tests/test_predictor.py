@@ -69,3 +69,16 @@ def test_today_beats_usual_profile(conn):
     noodle, salad = "r_003", "r_011"  # 포메인(국물·면), 그린볼 샐러드
     s = p.predict(["u_sua"], [noodle, salad], {"answers": {"u_sua": {"kinds": ["면"]}}})
     assert s[("u_sua", noodle)] > s[("u_sua", salad)]
+
+
+def test_allergen_menu_is_penalty_not_filter(conn):
+    from lunch.negotiation import engine
+    conn.execute("UPDATE restaurants SET tags = '[\"중국요리\", \"면\", \"해산물메뉴\"]' WHERE id = 'r_003'")
+    conn.commit()
+    minho = engine.load_users(conn, ["u_minho"])  # 해산물 알레르기
+    assert "r_003" in {r["id"] for r in engine.filter_candidates(conn, minho)}  # 짜장면이 있으니 빼지 않는다
+    s = get_predictor(conn).predict(["u_minho", "u_sua"], ["r_003"], {})
+    conn.execute("UPDATE restaurants SET tags = '[\"중국요리\", \"면\"]' WHERE id = 'r_003'")
+    conn.commit()
+    t = get_predictor(conn).predict(["u_minho", "u_sua"], ["r_003"], {})
+    assert s[("u_minho", "r_003")] < t[("u_minho", "r_003")] and s[("u_sua", "r_003")] == t[("u_sua", "r_003")]

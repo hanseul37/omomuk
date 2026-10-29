@@ -123,5 +123,6 @@ def test_dinner_places():
     assert "저녁" not in kakao.menu_tags("고등어 생선구이")
 
 
-def test_jjamppong_has_seafood():
-    assert "해산물" in kakao.auto_tags("음식점 > 중식 > 중국요리", "해남짬뽕")  # 해산물 알레르기면 후보에서 빠져야 한다
+def test_jjamppong_has_seafood_menu():
+    tags = kakao.auto_tags("음식점 > 중식 > 중국요리", "해남짬뽕")
+    assert "해산물메뉴" in tags and "해산물" not in tags  # 짜장면도 있으니 빼지 않고 표시만

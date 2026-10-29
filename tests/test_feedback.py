@@ -59,7 +59,24 @@ def test_ratings_are_private_in_speech():
     users = {"a": {"name": "수아", "private": {}, "negotiation_style": "negotiator"}}
     st = State(users, {"x": {"name": "X"}}, {("a", "x"): 3.0}, {}, {}, shortlist=["x"])
     say = lambda reason: Message(agent="a", round=1, action="propose", target_restaurant_id="x", reason=reason)
-    for bad in ("X는 지난번에 별 한 개만 드린 곳이라 싫어요.", "제 별점이 낮은 곳이에요.", "거기 평가를 안 좋게 했어요."):
+    for bad in ("X는 지난번에 별 한 개만 드린 곳이라 싫어요.", "제 별점이 낮은 곳이에요.", "거기 평가를 안 좋게 했어요.",
+                "X는 가 봤는데 별로였어요."):
         with pytest.raises(ValueError):
             agents.make_check("a", 1, st)(say(bad))
-    agents.make_check("a", 1, st)(say("오늘은 X가 별로 안 끌려서 다른 곳이 좋겠어요."))  # '별로'는 괜찮다
+    agents.make_check("a", 1, st)(say("오늘은 X보다는 다른 곳이 어떨까요? 국물이 있는 곳이 좋겠어요."))
+
+
+
+def test_agent_sees_own_rating_and_menu(conn):
+    from lunch.negotiation.agents import candidate_lines
+    from lunch.negotiation.protocol import State
+    from lunch.storage.db import add_menu_item, rating_details
+    nid = conn.execute("INSERT INTO negotiations (participants, status, result_restaurant_id, source, created_at) "
+                       "VALUES ('[\"u_sua\"]', 'agreed', 'r_003', 'real', '2026-10-20 11:00:00')").lastrowid
+    conn.commit()
+    save_feedback(conn, nid, "u_sua", 2, menu_item_id=add_menu_item(conn, "r_003", "쌀국수"))
+    s = State({"u_sua": {"name": "수아"}}, {"r_003": {"name": "포메인", "category": "베트남", "walk_min": 6,
+                                                   "tags": ["국물"]}}, {("u_sua", "r_003"): 2.0}, {}, {},
+              ratings=rating_details(conn, "2026-10-28"))
+    assert "내 지난 평가(비공개) ★2.0 (1번, 먹은 메뉴: 쌀국수)" in candidate_lines(s, ["r_003"], "u_sua")
+    assert "지난 평가" not in candidate_lines(s, ["r_003"], None)  # 남에게 보이는 목록에는 없다

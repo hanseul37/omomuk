@@ -38,7 +38,7 @@ def character_bonus(character: str | None, tags: set[str], walk_min: int, visite
 class RuleBasedPredictor:
     """예상 만족도(1~5)를 프로필 선호, 오늘의 취향, 식당·메뉴 태그 일치, 최근 방문으로 계산한다."""
 
-    version = "rule-v13"
+    version = "rule-v14"
     RECENT_DAYS = 5         # 이 기간 안에 같이 간 곳은 감점
     RECENT_PENALTY = 1.0
 
@@ -46,6 +46,8 @@ class RuleBasedPredictor:
         self.conn = conn
         self.prefs = {r["user_id"]: json.loads(r["preferences"])
                       for r in conn.execute("SELECT user_id, preferences FROM profiles")}
+        self.allergies = {r["user_id"]: json.loads(r["hard_constraints"]).get("allergies", [])
+                          for r in conn.execute("SELECT user_id, hard_constraints FROM profiles")}
         rows = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"]))
                                    for r in conn.execute("SELECT id, category, tags, dishes, walk_min FROM restaurants")})
         # (분류, 기본 태그, 메뉴별 태그 묶음). 피할 음식은 분류·기본 태그로만 본다 (한식집의 샐러드 메뉴 때문에 피하지 않게).
@@ -80,6 +82,8 @@ class RuleBasedPredictor:
                 score -= 1.5 if avoided(today, category, tags) else 0.0
                 score -= 1.0 if wrong_amount(today, opts) else 0.0
                 score -= 1.0 if polarizing_unwanted(tags, tastes | wanted, menus) else 0.0
+                # 못 먹는 재료가 든 메뉴가 일부 있는 곳(예: 해산물 알레르기에 짬뽕집): 갈 수는 있지만 고를 메뉴가 줄어든다
+                score -= 0.5 if any(f"{a}메뉴" in tags for a in self.allergies.get(uid, [])) else 0.0
                 score -= self.RECENT_PENALTY if (uid, rid) in recent else 0.0
                 score += day_jitter(day, rid) if day else 0.0
                 score += character_bonus(today.get("character") or pref.get("character"), every, self.walk[rid],
