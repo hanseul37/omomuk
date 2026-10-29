@@ -13,7 +13,7 @@
 - docs/operations.md : 호스트 PC 운영 (화면 서버, 11:00 자동 협상 작업 스케줄러)
 
 ## 현재 단계
-**6단계 완료 (Prefect 재학습 파이프라인), 다음은 7단계** (2단계는 팀 실사용, 4단계 lunch-real 모델은 실사용 데이터 필요. 단계가 끝나면 이 줄을 갱신할 것)
+**7단계 완료 (Evidently 드리프트 감시 → 재학습 트리거), 다음은 8단계(선택)** (2단계는 팀 실사용, 4단계 lunch-real 모델은 실사용 데이터 필요. 단계가 끝나면 이 줄을 갱신할 것)
 
 ## 핵심 설계 원칙 (반드시 지킬 것)
 1. 매 단계가 끝날 때 처음부터 끝까지 돌아가는 시스템이 있어야 한다.
@@ -64,7 +64,8 @@ Food/                    # 저장소 루트
     simulate.py          # 가상 팀원 시뮬레이터 (lunch simulate, data/sim.db)
     service.py           # 예측 서비스 FastAPI (lunch serve)
     pipeline.py          # 재학습 파이프라인 Prefect flow (lunch pipeline run|serve)
-    cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train / serve / pipeline
+    monitor.py           # 드리프트 감시·주입 실험 (lunch monitor check|experiment)
+    cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train / serve / pipeline / monitor
   tests/
     scenarios/           # 시나리오 회귀 테스트
 ```

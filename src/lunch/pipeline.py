@@ -1,4 +1,4 @@
-"""6단계 재학습 파이프라인 (Prefect): 새 데이터 확인 → challenger 학습 → 오프라인·시스템 관문 → champion 승격.
+"""재학습 파이프라인 (Prefect): 드리프트 감시·새 데이터 확인 → challenger 학습 → 오프라인·시스템 관문 → champion 승격.
 
 한 번 실행: uv run lunch pipeline run        예약 실행: uv run lunch pipeline serve --cron "0 2 * * *"
 실행 기록은 Prefect 화면(uv run prefect server start → http://localhost:4200)과 MLflow 모델 버전 태그에 남는다.
@@ -35,6 +35,12 @@ def new_labels(db: Path, source: str) -> tuple[int, int | None]:
     except Exception:
         return now, None
     return now, int(mv.tags.get("labels", 0))
+
+
+@task
+def monitor(db: Path, source: str, report_dir=None) -> dict:
+    from lunch.monitor import check
+    return check(db, source, report_dir=report_dir)
 
 
 @task
@@ -80,13 +86,18 @@ def record(source: str, version: str, result: dict, promote: bool) -> None:
 @flow(name="lunch-retrain", log_prints=True)
 def retrain(db: str = "data/sim.db", source: str = "sim", min_new: int = 50, margin: float = 0.0,
             gate_days: int = 120, gate_seed: int = 11, gate_team: int = 6, tolerance: float = TOLERANCE,
-            artifact_dir: str | None = None) -> dict:
-    """status: skipped(새 데이터 부족) | rejected(관문 탈락) | promoted. margin: challenger가 이만큼 더 좋아야 통과."""
+            artifact_dir: str | None = None, report_dir: str | None = None) -> dict:
+    """status: skipped(새 데이터 부족, 드리프트 없음) | rejected(관문 탈락) | promoted.
+    margin: challenger가 이만큼 더 좋아야 통과. 드리프트가 감지되면 새 데이터 양과 상관없이 재학습한다."""
     db = resolve(db)
     now, before = new_labels(db, source)
-    if before is not None and now - before < min_new:
+    drift = monitor(db, source, report_dir)
+    if drift["status"] == "checked":
+        print(f"감시: 최근 오차 {drift['mae_current']:.3f} vs 기준 {drift['mae_reference']:.3f}, "
+              f"분포 변화 {drift['drifted'] or '없음'} → {'재학습 필요' if drift['retrain'] else '정상'}")
+    if before is not None and now - before < min_new and not drift["retrain"]:
         print(f"새 만족도 {now - before}건 (기준 {min_new}건) → 재학습 안 함")
-        return {"status": "skipped", "labels": now, "champion_labels": before}
+        return {"status": "skipped", "labels": now, "champion_labels": before, "monitor": drift}
 
     m = train_challenger(db, source, artifact_dir)
     version = m["version"]
@@ -102,7 +113,7 @@ def retrain(db: str = "data/sim.db", source: str = "sim", min_new: int = 50, mar
               f"최저 {system['challenger']['min_person']:.2f} vs {system['baseline']['min_person']:.2f} "
               f"→ {'통과' if system['passed'] else '탈락'}")
     promote = offline["passed"] and system["passed"]
-    result = {"offline": offline, "system": system, "labels": now}
+    result = {"offline": offline, "system": system, "labels": now, "monitor": drift}
     record(source, version, result, promote)
     print(f"lunch-{source} v{version} {'champion 승격' if promote else '승격 안 함'}")
     return {"status": "promoted" if promote else "rejected", "version": version} | result

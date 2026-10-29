@@ -7,6 +7,7 @@ from prefect.testing.utilities import prefect_test_harness
 from lunch.ml.train import CHAMPION
 from lunch.pipeline import retrain
 from lunch.simulate import simulate
+from lunch.storage.db import connect
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -26,7 +27,7 @@ def sim_db(tmp_path, monkeypatch):
 def run(db, tmp, **kw):
     # 20일짜리 시뮬레이션은 흔들림이 커서 시스템 관문 허용 오차를 넓힌다 (승격 경로만 본다).
     return retrain(db=str(db), source="sim", gate_days=20, gate_team=4, artifact_dir=str(tmp / "mlruns"),
-                   **({"tolerance": 1.0} | kw))
+                   report_dir=str(tmp / "reports"), **({"tolerance": 1.0} | kw))
 
 
 def champion():
@@ -49,3 +50,16 @@ def test_worse_challenger_is_rejected(sim_db):
     second = run(db, tmp, min_new=0, margin=10)  # 기준보다 10점 더 좋아야 하는 불가능한 관문
     assert second["status"] == "rejected" and second["offline"]["champion_mae"] is not None
     assert champion() == first["version"]  # champion은 그대로
+
+
+def test_drift_triggers_retrain_without_new_data(sim_db):
+    db, tmp = sim_db
+    run(db, tmp)
+    conn = connect(db)
+    with conn:  # 최근 20일 만족도가 갑자기 바닥 → 감시가 재학습을 요구한다
+        conn.execute("UPDATE feedback SET satisfaction = 1 WHERE negotiation_id IN (SELECT id FROM negotiations "
+                     "WHERE substr(created_at, 1, 10) >= (SELECT substr(created_at, 1, 10) FROM negotiations "
+                     "ORDER BY created_at DESC LIMIT 1 OFFSET 19))")
+    conn.close()
+    second = run(db, tmp, min_new=10 ** 9)
+    assert second["monitor"]["retrain"] and second["status"] != "skipped", second

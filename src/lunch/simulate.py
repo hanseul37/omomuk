@@ -87,8 +87,10 @@ def weekdays_until_yesterday(n: int) -> list[date]:
 
 
 def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0, predictor: str = "rule",
-             loaded=None) -> dict:
-    """loaded=(모델, 버전)을 주면 그 모델로 협상한다 (재학습 파이프라인의 시스템 관문이 challenger를 시험할 때)."""
+             loaded=None, drift_at: int | None = None, hook=None, every: int = 20) -> dict:
+    """loaded=(모델, 버전)을 주면 그 모델로 협상한다 (재학습 파이프라인의 시스템 관문이 challenger를 시험할 때).
+    drift_at: 이 날(순번)부터 가상 팀원의 숨은 취향을 새로 뽑는다 (드리프트 주입, 프로필은 그대로).
+    hook(conn, i, day): every일마다 부른다. (모델, 버전)을 돌려주면 그 모델로 바꿔 협상한다 (모니터링 실험)."""
     os.environ["LLM_PROVIDER"] = "mock"  # 대량 실행은 규칙 기반 협상만 쓴다 (LLM 호출 0회)
     rng = random.Random(seed_)
     path = Path(db_path) if Path(db_path).is_absolute() else ROOT / db_path
@@ -124,6 +126,14 @@ def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0, pred
     skipped = 0
     for i, d in enumerate(weekdays_until_yesterday(days)):
         day, weather = d.isoformat(), rng.choice(WEATHER)
+        if i == drift_at:
+            for p in team:
+                h = p["hidden"]
+                h["categories"] = {c: rng.gauss(0, 0.7) for c in h["categories"]}
+                h["tags"] = {t: rng.gauss(0, 0.5) for t in TAGS}
+        if hook and i and i % every == 0 and (new := hook(conn, i, day)):
+            from lunch.predictor.lgbm import LGBMPredictor
+            predictor = LGBMPredictor(conn, "sim", loaded=new)
         members = rng.sample(team, rng.randint(min(3, team_size), team_size))
         ids = [p["id"] for p in members]
         answers = {p["id"]: a for p in members if (a := today_answers(rng, p, weather))}

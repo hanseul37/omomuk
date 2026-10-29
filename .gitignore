@@ -11,3 +11,4 @@ data/*.truth.json
 data/*.db-journal
 .claude/settings.local.json
 .uv-cache/
+data/reports/

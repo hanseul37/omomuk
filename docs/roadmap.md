@@ -48,6 +48,13 @@
 - 예측 vs 실제 잔차, 입력 분포 감시 (Evidently) → 재학습 트리거
 - 드리프트 주입 실험 (숨은 효용 함수 변경) → 감지·복구 과정 그래프화
 - 완료: 드리프트 발생→감지→재학습→복구 기록
+  - `lunch monitor check`: 최근 20일 vs 같은 모델의 앞 60일. 오차가 1.25배를 넘거나, 잔차·별점 분포가 바뀌고
+    오차도 늘면 재학습. Evidently HTML 리포트는 data/reports/, 수치는 MLflow lunch-monitoring
+  - 재학습 파이프라인이 감시를 먼저 돌리고, 드리프트면 새 데이터 양과 상관없이 재학습한다 (관문은 그대로)
+  - `lunch monitor experiment`: sim 400일, 120일째 첫 모델, 220일째 숨은 취향 교체, 20일마다 파이프라인
+    → data/reports/drift_experiment/ (그래프·log.json·별도 MLflow)
+  - 달성 (seed 3): 주입 후 오차 0.56→0.75, 4주 뒤 감지·승격, 2개월 뒤 0.6 수준으로 복구.
+    주입 전 잘못된 경보 1회는 시스템 관문에서 탈락해 champion이 바뀌지 않았다
 
 ## 8. 확장 (선택)
 - docker-compose → 쿠버네티스 (kind/minikube, Helm, KubernetesPodOperator)

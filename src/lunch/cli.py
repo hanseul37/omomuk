@@ -40,6 +40,13 @@ def main(argv=None) -> None:
     pl.add_argument("--source", choices=["sim", "real"], default="sim")
     pl.add_argument("--min-new", type=int, default=50, help="champion 이후 새 만족도가 이만큼 쌓여야 재학습")
     pl.add_argument("--cron", default="0 2 * * *", help="serve 일정, 한국 시간 (기본 매일 02:00)")
+    mo = sub.add_parser("monitor", help="예측 오차·입력 분포 드리프트 감시 (Evidently)")
+    mo.add_argument("action", choices=["check", "experiment"],
+                    help="check: 지금 DB 점검, experiment: 드리프트 주입 → 감지 → 재학습 → 복구 실험")
+    mo.add_argument("--db", default="data/sim.db")
+    mo.add_argument("--source", choices=["sim", "real"], default="sim")
+    mo.add_argument("--days", type=int, default=400, help="experiment: 시뮬레이션할 평일 수")
+    mo.add_argument("--drift-at", type=int, default=220, help="experiment: 숨은 취향을 바꾸는 날(순번)")
     sv = sub.add_parser("serve", help="예측 서비스(FastAPI)를 띄운다. 협상 쪽은 LUNCH_PREDICTOR=remote")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8600)
@@ -64,6 +71,26 @@ def main(argv=None) -> None:
                                  schedules=[Cron(args.cron, timezone="Asia/Seoul")])
         result = retrain(**params)
         print(f"결과: {result['status']}")
+        return
+    if args.cmd == "monitor":
+        import os
+        os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+        os.environ.setdefault("PREFECT_SERVER_ANALYTICS_ENABLED", "false")
+        from lunch import monitor
+        if args.action == "check":
+            r = monitor.check(args.db, args.source)
+            if r["status"] != "checked":
+                return print(f"기록이 부족해요 (협상한 날 {r['days']}일)")
+            print(f"최근 오차 {r['mae_current']:.3f} vs 기준 {r['mae_reference']:.3f}, 분포 변화: "
+                  f"{', '.join(r['drifted']) or '없음'} → {'재학습 필요' if r['retrain'] else '정상'}")
+            print(f"리포트: {r['report']}")
+            return
+        r = monitor.experiment(days=args.days, drift_at=args.drift_at)
+        for c in r["checks"]:
+            mae = f"{c['mae_current']:.3f}/{c['mae_reference']:.3f}" if c["mae_current"] is not None else "-"
+            print(f"{c['day']} 오차 {mae} 감지 {c['retrain']} → {c['status']} {c['version'] or ''}")
+        print(f"취향 변화 주입: {r['drift_day']}")
+        print("그래프: data/reports/drift_experiment/drift_experiment.png")
         return
     if args.cmd == "serve":
         import os
