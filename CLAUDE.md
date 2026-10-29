@@ -51,7 +51,7 @@ Food/                    # 저장소 루트
   CLAUDE.md
   docs/
   data/                  # personas.json, restaurants.json (샘플 데이터)
-  prompts/               # agent.md, mediator.md
+  prompts/               # agent.md, mediator.md, note.md
   src/lunch/
     negotiation/         # engine.py, agents.py, mediator.py, protocol.py
     predictor/           # interface.py, rule_based.py, lgbm.py (MLflow champion 모델), remote.py (예측 서비스 호출)
@@ -60,6 +60,7 @@ Food/                    # 저장소 루트
     storage/             # db.py, schema.sql
     ui/                  # 화면 전부 (Streamlit): app.py, components.py. 엔진은 ui를 import하지 않는다
     preferences.py       # 오늘의 취향 질문과 답변 → 태그·제약 변환 규칙
+    note.py              # 오늘의 한마디(자유 입력) → 취향 답변 (LLM 해석, 계산은 코드)
     daily.py             # 하루 한 번 협상 (run-today, 화면 버튼 공용)
     simulate.py          # 가상 팀원 시뮬레이터 (lunch simulate, data/sim.db)
     service.py           # 예측 서비스 FastAPI (lunch serve)

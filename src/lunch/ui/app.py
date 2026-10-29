@@ -8,7 +8,8 @@ import streamlit as st
 from lunch.daily import RUN_AT, participants, run_today, today
 from lunch.negotiation.engine import run_negotiation
 from lunch.negotiation.agents import STYLES
-from lunch.preferences import CHARACTERS, NOTE_LABEL, POLARIZING, QUESTIONS
+from lunch.note import merge, parse_note
+from lunch.preferences import CHARACTERS, NOTE_LABEL, POLARIZING, QUESTIONS, describe
 from lunch.storage.db import (add_menu_item, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
                               load_profile, menus_by_restaurant, negotiation_on, past_inputs, pending_feedback,
                               save_daily_input, save_feedback, save_profile, seed)
@@ -99,7 +100,8 @@ with tab_today:
                 quick_save({}, "좋아요! 평소 프로필로 협상해요.")
             if c2.button("🔁 어제처럼", use_container_width=True, disabled=not history,
                          help="지난번에 입력한 취향을 그대로 써요" if history else "지난 입력이 없어요"):
-                quick_save({k: v for k, v in history[0].items() if k != "note"}, "지난번 취향을 그대로 넣었어요.")
+                quick_save({k: v for k, v in history[0].items() if k not in ("note", "note_parsed", "note_usage")},
+                           "지난번 취향을 그대로 넣었어요.")
             if c3.button("🙅 오늘 빠져요", use_container_width=True):
                 quick_save({"skip": True}, "오늘은 빠질게요. 협상에 참여하지 않아요.")
 
@@ -115,8 +117,24 @@ with tab_today:
                                                 default=prev.get(q["id"]) or ([] if q["multi"] else None))
                 answers["note"] = st.text_input(NOTE_LABEL, value=prev.get("note", ""))
                 if st.form_submit_button("저장", type="primary", use_container_width=True):
-                    save_daily_input(conn, day, me, {k: v for k, v in answers.items() if v})
+                    saved, note = {k: v for k, v in answers.items() if v}, answers["note"].strip()
+                    if note and note == prev.get("note"):  # 같은 한마디면 다시 해석하지 않는다 (고친 선택을 지킨다)
+                        saved |= {k: prev[k] for k in ("note_parsed", "note_usage") if k in prev}
+                    elif note:
+                        try:
+                            with st.spinner("한마디를 읽는 중..."):
+                                parsed, usage = parse_note(note)
+                        except Exception as e:  # 해석 실패해도 글은 에이전트에게 그대로 전달된다
+                            st.session_state["today_warn"] = f"한마디를 해석하지 못했어요 ({e}). 글은 에이전트에게 그대로 전달돼요."
+                        else:
+                            saved = merge(saved, parsed) | {"note_parsed": parsed, "note_usage": usage}
+                            quick_save(saved, f"한마디를 이렇게 이해했어요: {describe(parsed)}. 위 선택에 반영했으니 "
+                                              "다르면 고쳐서 다시 저장해 주세요." if parsed else
+                                       "한마디에서 고를 만한 취향은 못 찾았어요. 글은 에이전트에게 그대로 전달돼요.")
+                    save_daily_input(conn, day, me, saved)
                     st.success("저장했어요. 점심 전까지 언제든 고칠 수 있어요.")
+            if warn := st.session_state.pop("today_warn", None):
+                st.warning(warn)
 
 def live_negotiation(run) -> None:
     """협상을 돌리면서 발언을 하나씩 보여 주고, 끝나면 화면을 다시 그린다."""

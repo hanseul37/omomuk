@@ -39,7 +39,10 @@ def test_save_today_answers(conn):
     at.text_input[0].input("국물 땡겨요")
     next(b for b in at.button if b.label == "저장").click().run()
     assert not at.exception
-    assert daily_inputs(conn, today())["u_sua"] == {"note": "국물 땡겨요"}
+    saved = daily_inputs(conn, today())["u_sua"]
+    # mock은 선택지 단어만 골라낸다: 한마디가 '국물' 선택으로 반영되고, 이해한 내용을 보여 준다
+    assert saved["note"] == "국물 땡겨요" and saved["kinds"] == ["국물"] and saved["note_parsed"] == {"kinds": ["국물"]}
+    assert any("이렇게 이해했어요" in s.value for s in at.success)
 
 
 def test_run_now_then_history_and_feedback(conn):
