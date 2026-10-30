@@ -1,7 +1,6 @@
 """화면 조각. 데이터는 받기만 하고 DB·LLM은 건드리지 않는다."""
 import json
 import math
-import re
 from html import escape
 
 import streamlit as st
@@ -86,37 +85,44 @@ CHAT_CSS = """
 .nego-bar {grid-column:1 / -1; height:4px; border-radius:2px; background:#F3EAE2; overflow:hidden;}
 .nego-bar i {display:block; height:100%; background:var(--mine); transition:width .4s;}
 @media (prefers-reduced-motion: reduce) {.nego-bar i {transition:none;}}
-.scene {position:relative; width:100%; max-width:34rem; margin:4.5rem auto 2.5rem; aspect-ratio:1 / .86;
-        container-type:inline-size;}
-.scene .tbl {position:absolute; left:50%; top:52%; width:30%; aspect-ratio:1; transform:translate(-50%,-50%); box-sizing:border-box;
-             border-radius:50%; background:radial-gradient(circle at 38% 32%, #EBC08F, #C98B55 68%, #A86E3F);
-             box-shadow:0 2.2cqw 0 #8A5530; display:grid; place-content:center; text-align:center; color:#FFF;
-             padding:9%; line-height:1.3;}
-.tbl .r {font-size:2.6cqw; opacity:.9;}
-.tbl .lead {font-size:3.6cqw; font-weight:800; word-break:keep-all; margin-top:.6cqw;}
-.tbl .lead small {display:block; font-size:2.5cqw; font-weight:600; opacity:.9;}
-.seat {position:absolute; width:16cqw; transform:translate(-50%,-50%); text-align:center;}
-.seat .face {font-size:9cqw; line-height:1.05; filter:drop-shadow(0 .6cqw 0 rgba(0,0,0,.12));}
-.seat .nm {font-size:max(11px, 2.8cqw); font-weight:700; color:var(--ink);}
+.scene {display:grid; grid-template-columns:1fr minmax(13rem, 15rem) 1fr; gap:12px 14px; align-items:center;
+        grid-template-areas:"nw n ne" "w c e" "sw s se"; margin:22px 0 10px; padding:22px 18px;
+        border:2.5px solid var(--ink); border-radius:6px; background:#FFFDFA; box-shadow:5px 5px 0 rgba(43,43,43,.1);}
+.scene .c {grid-area:c; position:relative; aspect-ratio:1; container-type:inline-size;}
+.scene .tbl {position:absolute; left:50%; top:50%; width:48%; aspect-ratio:1; transform:translate(-50%,-50%);
+             box-sizing:border-box; border-radius:50%; padding:8%; display:grid; place-content:center; text-align:center;
+             background:radial-gradient(circle at 38% 32%, #EBC08F, #C98B55 68%, #A86E3F); box-shadow:0 3cqw 0 #8A5530;
+             color:#FFF; line-height:1.3;}
+.tbl .r {font-size:6cqw; opacity:.9;}
+.tbl .lead {font-size:7cqw; font-weight:800; word-break:keep-all; margin-top:1cqw;}
+.tbl .lead small {display:block; font-size:5.4cqw; font-weight:600; opacity:.9;}
+.seat {position:absolute; width:26cqw; transform:translate(-50%,-50%); text-align:center;}
+.seat .face {font-size:15cqw; line-height:1.05; filter:drop-shadow(0 1cqw 0 rgba(0,0,0,.12));}
+.seat .nm {font-size:6cqw; font-weight:700; color:var(--ink);}
 .seat.me .nm {color:var(--mine);}
-.seat .bulb {position:absolute; top:-1cqw; right:0; font-size:4cqw;}
-.say {position:absolute; left:50%; transform:translateX(-50%); width:36cqw; background:#FFF; border:2px solid var(--ink);
-      border-radius:3cqw; padding:1.6cqw 5.6cqw 1.6cqw 2.2cqw; font-size:max(11px, 3cqw); line-height:1.45; text-align:left; word-break:keep-all;
-      box-shadow:.8cqw .8cqw 0 rgba(43,43,43,.12);}
+.say {position:relative; background:#FFF; border:2px solid var(--ink); border-radius:14px; padding:9px 46px 10px 12px;
+      font-size:.88rem; line-height:1.55; word-break:keep-all; box-shadow:3px 3px 0 rgba(43,43,43,.12);}
+.say .hd {font-size:.78rem; font-weight:700; margin-bottom:2px;}
+.say.me .hd {color:var(--mine);}
 .say b {color:var(--mine);}
-.say.up {bottom:calc(100% + 2.4cqw);} .say.down {top:calc(100% + 2.4cqw);}
-.say::after {content:""; position:absolute; left:calc(50% - 1.4cqw); width:2.8cqw; height:2.8cqw; background:#FFF;
-             border:2px solid var(--ink); transform:rotate(45deg);}
-.say.up::after {bottom:-1.6cqw; border-top:none; border-left:none;}
-.say.down::after {top:-1.6cqw; border-bottom:none; border-right:none;}
-.say.wait {color:var(--muted); text-align:center; border-style:dashed;}
-.say .seal {top:-3cqw; right:-2.6cqw; width:7cqw; height:7cqw; font-size:2.4cqw; border-width:.5cqw;}
+.say.wait {color:var(--muted); border-style:dashed; text-align:center; padding-right:12px;}
+.say .seal {top:-12px; right:-8px; width:34px; height:34px; font-size:.7rem;}
+.say::after {content:""; position:absolute; width:12px; height:12px; background:#FFF; border:2px solid var(--ink);
+             transform:rotate(45deg);}
+.say.to-down::after {bottom:-8px; left:calc(50% - 6px); border-top:none; border-left:none;}
+.say.to-up::after {top:-8px; left:calc(50% - 6px); border-bottom:none; border-right:none;}
+.say.to-left::after {left:-8px; top:calc(50% - 6px); border-top:none; border-right:none;}
+.say.to-right::after {right:-8px; top:calc(50% - 6px); border-bottom:none; border-left:none;}
+@media (max-width:640px) {
+  .scene {display:flex; flex-direction:column; align-items:stretch; padding:16px 12px;}
+  .scene .c {width:min(15rem, 70%); align-self:center;}
+  .say::after {display:none;}
+}
 </style>
 """
 SEALS = {"propose": ("제안", "idea"), "counter_propose": ("절충", "idea"), "support": ("찬성", "yes"),
          "concede": ("양보", "yes"), "object": ("반대", "no"), "veto": ("거부", "no"), "decide": ("판정", "rule")}
 BACKS = ("propose", "support", "counter_propose", "concede")
-SENTENCE = re.compile(r"(?<=[.!?])\s+")
 
 
 def inject_css() -> None:
@@ -207,63 +213,75 @@ def standings(msgs: list, shortlist: list[str]) -> tuple[list[str], dict, dict]:
     return sorted(pool, key=lambda r: (-len(backers[r]), against[r])), backers, against
 
 
+def leader_of(pool: list[str], backers: dict) -> str | None:
+    """지지가 가장 많은 곳. 1위가 동점이면 아직 선두가 없다."""
+    if not pool or not backers[pool[0]] or (len(pool) > 1 and len(backers[pool[1]]) == len(backers[pool[0]])):
+        return None
+    return pool[0]
+
+
 def short_name(name: str) -> str:
     """'싸움의고수 문정법조타운점' → '싸움의고수' (지점 이름을 뺀다)."""
     words = name.split()
     return " ".join(words[:-1]) if len(words) > 1 and words[-1].endswith("점") else name
 
 
-def gist(text: str, n: int = 34) -> str:
-    first = SENTENCE.split(text.strip())[0]
-    return first if len(first) <= n else first[:n - 1] + "…"
+COMPASS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"]
+POINT = {"n": "to-down", "ne": "to-down", "nw": "to-down", "s": "to-up", "se": "to-up", "sw": "to-up",
+         "e": "to-left", "w": "to-right"}  # 말풍선 꼬리가 탁자 쪽을 향하게
 
 
 def scene_html(rnd: int, msgs: list, order: list[str], names: dict[str, str], candidates: dict[str, dict],
                shortlist: list[str], me: str | None = None, fresh: str | None = None) -> str:
-    """한 라운드를 원형 탁자 그림으로: 둘러앉은 동물마다 이번 라운드 한마디(말풍선)와 도장, 가운데는 지금 선두.
+    """한 라운드를 원형 탁자 그림으로: 가운데 탁자에 둘러앉은 동물, 각자 앉은 방향 칸에 이번 라운드 발언 전문과 도장.
     msgs는 이 라운드까지의 발언 전부. 아직 말하지 않은 사람은 '…'."""
     said = {m.agent: m for m in msgs if m.round == rnd and m.agent != "mediator"}
     pool, backers, _ = standings(msgs, shortlist)
-    lead = pool[0] if pool and backers[pool[0]] else None
+    lead = leader_of(pool, backers)
     center = (f'<div class="r">{rnd}라운드</div>'
               + (f'<div class="lead"><small>지금 선두</small>{escape(short_name(candidates[lead]["name"]))}</div>'
                  if lead else ""))
-    seats = []
+    seats, says, used = [], [], set()
     for i, u in enumerate(order):
-        a = math.radians(-90 + 360 * i / len(order))
-        x, y = 50 + 31 * math.cos(a), 52 + 27 * math.sin(a)
+        deg = 360 * i / len(order)
+        a = math.radians(deg - 90)
+        seats.append(f'<div class="seat{" me" if u == me else ""}" style="left:{50 + 38 * math.cos(a):.1f}%;'
+                     f'top:{50 + 38 * math.sin(a):.1f}%"><div class="face" aria-hidden="true">{avatar(u, order)}</div>'
+                     f'<div class="nm">{escape(names.get(u, u))}</div></div>')
+        k = round(deg / 45) % 8
+        while COMPASS[k] in used:  # 8명이 넘거나 반올림이 겹치면 다음 칸
+            k = (k + 1) % 8
+        used.add(cell := COMPASS[k])
         m = said.get(u)
+        hd = (f'<div class="hd">{avatar(u, order)} {escape(names.get(u, u))}'
+              + (' <span title="설득됨">💡</span>' if m and m.persuaded_by else "") + "</div>")
+        cls = f'say {POINT[cell]}{" me" if u == me else ""}{" fresh" if u == fresh else ""}'
         if m:
             seal, tone = SEALS[m.action]
             where = short_name(candidates[m.target_restaurant_id]["name"])
             head = "" if where in m.reason else f"<b>{escape(where)}</b> "  # 발언에 이름이 있으면 두 번 쓰지 않는다
-            bubble = (f'<div class="say {"up" if math.sin(a) < 0.3 else "down"}{" fresh" if u == fresh else ""}">'
-                      f'{head}{escape(gist(m.reason))}'
-                      f'<span class="seal {tone}" role="img" aria-label="{seal}">{seal}</span></div>')
+            says.append(f'<div class="{cls}" style="grid-area:{cell};order:{i + 1}">{hd}{head}{escape(m.reason)}'
+                        f'<span class="seal {tone}" role="img" aria-label="{seal}">{seal}</span></div>')
         else:
-            bubble = f'<div class="say {"up" if math.sin(a) < 0.3 else "down"} wait">…</div>'
-        seats.append(
-            f'<div class="seat{" me" if u == me else ""}" style="left:{x:.1f}%;top:{y:.1f}%">'
-            + (f'<span class="bulb" title="설득됨">💡</span>' if m and m.persuaded_by else "")
-            + f'<div class="face" aria-hidden="true">{avatar(u, order)}</div>'
-            f'<div class="nm">{escape(names.get(u, u))}</div>{bubble}</div>')
-    return f'<div class="scene" role="img" aria-label="{rnd}라운드 탁자"><div class="tbl">{center}</div>{"".join(seats)}</div>'
+            says.append(f'<div class="{cls} wait" style="grid-area:{cell};order:{i + 1}">{hd}…</div>')
+    return (f'<div class="scene"><div class="c" role="img" aria-label="{rnd}라운드 탁자">'
+            f'<div class="tbl">{center}</div>{"".join(seats)}</div>{"".join(says)}</div>')
 
 
 def board_html(msgs: list, candidates: dict[str, dict], shortlist: list[str], names: dict[str, str],
                order: list[str], done: bool = False) -> str:
     """테이블 현황: 대리인마다 가장 최근 입장으로, 식당별 지지하는 사람과 반대 수."""
     pool, backers, against = standings(msgs, shortlist)
-    pool = pool[:4]
+    pool, lead = pool[:4], leader_of(pool, backers)
     rnd = max((m.round for m in msgs), default=0)
     lanes = "".join(
-        f'<div class="nego-lane{" lead" if i == 0 and backers[r] else ""}">'
+        f'<div class="nego-lane{" lead" if r == lead else ""}">'
         f'<div class="n">{escape(candidates[r]["name"])}</div>'
         f'<div class="who" title="{escape(", ".join(names.get(a, a) for a in backers[r]))}">'
         f'{"".join(avatar(a, order) for a in backers[r]) or "·"}'
         + (f'<span class="x">반대 {against[r]}</span>' if against[r] else "")
         + f'</div><div class="nego-bar"><i style="width:{100 * len(backers[r]) / max(1, len(order)):.0f}%"></i></div></div>'
-        for i, r in enumerate(pool))
+        for r in pool)
     title = "최종" if done else f"{rnd}라운드"
     return f'<div class="nego-board"><h4>테이블 현황 · {title}</h4>{lanes}</div>'
 
