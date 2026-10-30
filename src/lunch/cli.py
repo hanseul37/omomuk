@@ -47,6 +47,10 @@ def main(argv=None) -> None:
     mo.add_argument("--source", choices=["sim", "real"], default="sim")
     mo.add_argument("--days", type=int, default=400, help="experiment: 시뮬레이션할 평일 수")
     mo.add_argument("--drift-at", type=int, default=220, help="experiment: 숨은 취향을 바꾸는 날(순번)")
+    ap = sub.add_parser("api", help="앱 API(FastAPI): 협상 등록·진행 상황. 실행은 lunch worker가 한다")
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--port", type=int, default=8700)
+    sub.add_parser("worker", help="협상 워커: Redis 큐(REDIS_URL)에서 협상을 꺼내 실행한다")
     sv = sub.add_parser("serve", help="예측 서비스(FastAPI)를 띄운다. 협상 쪽은 LUNCH_PREDICTOR=remote")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8600)
@@ -92,6 +96,13 @@ def main(argv=None) -> None:
         print(f"취향 변화 주입: {r['drift_day']}")
         print("그래프: data/reports/drift_experiment/drift_experiment.png")
         return
+    if args.cmd == "api":
+        import uvicorn
+        from lunch.api import create_app
+        return uvicorn.run(create_app(), host=args.host, port=args.port)
+    if args.cmd == "worker":
+        from lunch.worker import run_worker
+        return run_worker()
     if args.cmd == "serve":
         import os
         import uvicorn

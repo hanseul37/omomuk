@@ -1,5 +1,6 @@
 """점심 협상 화면. 실행: uv run --env-file .env streamlit run src/lunch/ui/app.py"""
 import json
+import os
 import secrets
 from collections import Counter
 
@@ -28,6 +29,7 @@ day = today()
 
 # 로그인 대신 이름을 고른다. ?user=<id> 로 즐겨찾기 가능.
 NEW = "__new__"
+API_URL = os.environ.get("LUNCH_API_URL", "").rstrip("/")  # 있으면 협상을 API·워커에 맡긴다 (docker compose)
 STYLE_WORD = {"peacemaker": "잘 양보함", "negotiator": "적당히 맞춤", "stubborn": "잘 안 물러섬"}
 with st.sidebar:
     st.markdown("### 나는")
@@ -176,6 +178,41 @@ def live_negotiation(run) -> None:
         st.rerun()
 
 
+def queued_negotiation(payload: dict) -> None:
+    """API에 협상을 맡기고(워커가 실행), 진행 상황을 1초마다 받아 탁자 장면을 다시 그린다.
+    화면을 닫거나 새로고침해도 협상은 워커에서 끝까지 간다."""
+    import time
+
+    import httpx
+    try:
+        job = httpx.post(f"{API_URL}/negotiations", json=payload, timeout=10).raise_for_status().json()["job_id"]
+    except httpx.HTTPError as e:
+        st.error(f"협상을 맡기지 못했어요: {e}")
+        return
+    view, typing = st.empty(), st.empty()
+    typing.markdown(f'<div class="nego">{ui.typing_html()}</div>', unsafe_allow_html=True)
+    shown = -1
+    while True:
+        s = httpx.get(f"{API_URL}/jobs/{job}", timeout=10).json()
+        if (nid := s.get("negotiation_id")) is not None:
+            data = load_negotiation(conn, nid)
+            if data["messages"] and len(data["messages"]) != shown:  # 새 발언이 왔을 때만 다시 그린다
+                shown = len(data["messages"])
+                with view.container():
+                    ui.transcript(data, names, me=me)
+        if s["status"] in ("finished", "failed", "stopped", "canceled"):
+            typing.empty()
+            if s["status"] != "finished":
+                st.error(f"협상 실패: {s.get('message') or s['status']}")
+            elif s.get("message"):
+                st.info(s["message"])
+            else:
+                st.session_state["celebrate"] = True
+                st.rerun()
+            return
+        time.sleep(1)
+
+
 with tab_result:
     neg = negotiation_on(conn, day)
     if st.session_state.pop("celebrate", False):
@@ -186,16 +223,22 @@ with tab_result:
         n = len(participants(conn, day)[0])
         st.info(f"아직 오늘 협상 전이에요. {RUN_AT}에 자동으로 돌아요. (지금 참여 {n}명)")
         if st.button("지금 협상 돌리기", disabled=n < 2, help="2명 이상 참여해야 돌릴 수 있어요" if n < 2 else None):
-            live_negotiation(lambda cb: run_today(conn, day, on_message=cb)[0])
+            if API_URL:
+                queued_negotiation({"date": day})
+            else:
+                live_negotiation(lambda cb: run_today(conn, day, on_message=cb)[0])
 
     # 테스트용: 오늘 이미 돌았거나 입력이 2명 미만이어도, 고른 사람들로 바로 협상한다 (입력한 사람은 그 취향을 쓴다).
     with st.expander("🧪 테스트 협상", expanded=not neg):
         picked = st.multiselect("참여자", user_ids, default=user_ids, format_func=names.get, key="test_users")
         if st.button("테스트 협상 돌리기", type="primary", disabled=len(picked) < 2):
             inputs = daily_inputs(conn, day)
-            live_negotiation(lambda cb: run_negotiation(
-                conn, picked, answers={u: inputs[u] for u in picked if u in inputs}, context={"date": day},
-                on_message=cb))
+            if API_URL:
+                queued_negotiation({"users": picked, "date": day, "force": True})
+            else:
+                live_negotiation(lambda cb: run_negotiation(
+                    conn, picked, answers={u: inputs[u] for u in picked if u in inputs}, context={"date": day},
+                    on_message=cb))
 
 with tab_history:
     negs = list_negotiations(conn)

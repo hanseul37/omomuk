@@ -121,7 +121,8 @@ def log_predictions(conn, nid: int, predictor, source: str, user_ids, rids, pred
 
 def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[str, str] | None = None,
                     context: dict | None = None, source: str = "real", predictor: Predictor | None = None,
-                    on_message=None, answers: dict[str, dict] | None = None) -> dict:
+                    on_message=None, answers: dict[str, dict] | None = None, on_start=None) -> dict:
+    """on_start(협상 id): 협상 행이 생기는 즉시 부른다 (워커가 진행 상황을 API에 알릴 때)."""
     answers = answers or {}
     notes = notes or {u: a["note"] for u, a in answers.items() if a.get("note")}
     context = {"weekday": date.today().strftime("%a")} | (context or {})
@@ -140,6 +141,8 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
              predictor.version, json.dumps(llm_models), source)).fetchone()[0]
         conn.executemany("INSERT INTO daily_notes (negotiation_id, user_id, note) VALUES (?, ?, ?)",
                          [(nid, u, n) for u, n in notes.items() if n])
+    if on_start:
+        on_start(nid)
 
     rnd, total_tokens = 0, 0
 
