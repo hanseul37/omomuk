@@ -20,7 +20,7 @@ import pandas as pd
 from lunch.ml.features import FEATURE_VERSION, FEATURES, FeatureBuilder, load_row
 from lunch.ml.train import day_inputs
 from lunch.preferences import wanted_tags
-from lunch.storage.db import ROOT, connect, init_db
+from lunch.storage.db import ROOT, connect, init_db, recreate_database
 
 MAE_RATIO = 1.25   # 최근 오차가 기준 구간의 이 배수를 넘으면 재학습
 TRIGGER_COLUMNS = {"residual", "satisfaction"}  # 이 열의 분포가 바뀌면 재학습 (나머지 입력 드리프트는 기록만)
@@ -150,12 +150,14 @@ def experiment(out_dir=None, days: int = 400, warmup: int = 120, drift_at: int =
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    os.environ["MLFLOW_TRACKING_URI"] = f"sqlite:///{(out / 'mlflow.db').as_posix()}"  # 실제 레지스트리와 섞지 않는다
+    # 실제 레지스트리와 섞지 않게 MLflow도 실험 전용 데이터베이스를 쓴다
+    os.environ["MLFLOW_TRACKING_URI"] = recreate_database("mlflow_drift_exp", template="template0").replace(
+        "postgresql://", "postgresql+psycopg://", 1)
     from lunch.pipeline import retrain
     from lunch.predictor.shadow import with_shadow
     from lunch.simulate import simulate
 
-    db, log = out / "sim.db", []
+    db, log = "lunch_drift_exp", []
 
     def hook(conn, i, day):
         if i < warmup:

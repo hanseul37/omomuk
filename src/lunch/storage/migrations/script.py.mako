@@ -1,6 +1,6 @@
 """${message}
 
-스키마를 바꿨다면 schema.sql(SQLite·테스트용)도 같이 고친다. tests/test_postgres.py가 둘이 같은지 확인한다.
+테이블·칸을 바꿨다면 docs/data_schema.md도 같이 고친다.
 
 Revision ID: ${up_revision}
 Revises: ${down_revision | comma,n}

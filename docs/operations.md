@@ -51,10 +51,11 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 
 ## 3. 스키마 변경 (Alembic)
 - Postgres 스키마는 Alembic이 관리한다. `migrate` 컨테이너가 뜰 때마다 `lunch db upgrade`를 한 번 실행하고 끝나며, 다른 앱 컨테이너는 그 뒤에 뜬다
+- 스키마의 원본은 `src/lunch/storage/migrations/versions/` 뿐이다 (기준선 0001은 고치지 않는다)
 - 스키마를 바꿀 때:
-  1. `src/lunch/storage/schema.sql` 수정 (SQLite: 테스트·로컬·시뮬레이션용)
-  2. `DATABASE_URL=postgresql://... uv run lunch db revision -m "설명"` → `storage/migrations/versions/`에 생긴 파일의 `upgrade()`·`downgrade()`에 SQL 작성 (`op.execute`, `op.add_column` 등)
-  3. `tests/test_postgres.py`의 `test_alembic_schema_matches_schema_sql`이 둘이 같은지 확인한다 (CI에서도 돈다)
+  1. `uv run lunch db revision -m "설명"` → 새로 생긴 파일의 `upgrade()`·`downgrade()`에 SQL 작성 (`op.execute`, `op.add_column` 등)
+  2. `docs/data_schema.md` 갱신
+  3. 테스트: 템플릿 DB가 모든 마이그레이션으로 만들어지고, `tests/test_storage.py`가 내렸다 올리기를 확인한다
   4. `docker compose up -d --build` → migrate가 새 버전을 적용
 - 지금 버전: `docker compose run --rm migrate lunch db current`
 
@@ -71,7 +72,8 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 
 ## 6. 모델
 - 실제 협상 모델은 `lunch-real`. 별점이 쌓이기 전에는 규칙 기반으로 돈다
-- 파이프라인 시험(가상 팀): `docker compose run --rm api sh -c "lunch simulate --days 400 --db data/sim.db && lunch pipeline run --db data/sim.db --source sim"`
+- 파이프라인 시험(가상 팀): `docker compose run --rm api sh -c "lunch simulate --days 400 && lunch pipeline run"`
+  (가상 팀은 `lunch_sim` 데이터베이스, 관문용 임시 데이터베이스는 쓰고 지운다)
 - champion·shadow 별칭은 MLflow 화면 → Models → `lunch-real` / `lunch-sim`. 관문·shadow 판정 결과는 버전 태그 `gate`, `shadow_review`
 - 예측 서비스는 별칭을 30초마다 확인해 재시작 없이 바꾼다
 
@@ -82,9 +84,12 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - 프롬프트에 팀원 취향·비공개 메모가 들어가므로, 로컬(직접 띄운) Langfuse에만 보낸다
 
 ## 8. 로컬 개발 (Docker 없이)
-- 테스트: `uv run python -m pytest -q` (SQLite·mock LLM). Postgres·Redis 통합 테스트는 `TEST_DATABASE_URL`, `TEST_REDIS_URL`이 있을 때만
+- DB는 Postgres 하나다. `DATABASE_URL`이 없으면 compose의 postgres(`127.0.0.1:5432`, `lunch` DB)에 붙는다
+  - `lunch simulate`·`lunch train`·`lunch pipeline`의 `--db`는 데이터베이스 이름(기본 `lunch_sim`)이나 주소. 시뮬레이션은 그 데이터베이스를 지우고 새로 만든다 (운영 `lunch`는 지우지 못하게 막혀 있다)
+- 테스트: `uv run python -m pytest -q` (mock LLM). Docker로 임시 Postgres를 띄우고 테스트마다 새 데이터베이스를 쓴다.
+  CI처럼 서버가 있으면 `TEST_DATABASE_URL`, 실제 Redis 큐 테스트는 `TEST_REDIS_URL`
 - 화면만: `uv run --env-file .env streamlit run src/lunch/ui/app.py` (`LUNCH_API_URL`이 없으면 협상을 화면 프로세스에서 직접 돌린다)
-- DB는 `DATABASE_URL`(postgresql://)이 있으면 Postgres, 없으면 `LUNCH_DB_PATH` 또는 `data/lunch.db`(SQLite)
+- MLflow는 `MLFLOW_TRACKING_URI`가 없으면 compose의 http://localhost:5050
 
 ## 9. AWS로 옮길 때
 - EC2(메모리 8GB 이상, Langfuse까지면 16GB)에 Docker Engine을 설치하고 저장소와 `.env`를 올려 `docker compose up -d --build`

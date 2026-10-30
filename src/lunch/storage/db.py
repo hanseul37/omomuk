@@ -1,11 +1,12 @@
 import json
 import os
-import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
+
+from lunch.storage.pg import PgConnection as Connection, Row
 
 ROOT = Path(__file__).resolve().parents[3]
-SCHEMA = Path(__file__).with_name("schema.sql")
 DATA_DIR = ROOT / "data"
 TABLES = ["users", "profiles", "restaurants", "negotiations", "daily_notes",
           "messages", "predictions", "feedback", "concessions", "daily_inputs", "menu_items"]
@@ -13,59 +14,66 @@ MAX_MENU_NAME = 40
 MAX_PRICE = 1_000_000
 
 
-def is_postgres(target) -> bool:
-    return str(target).startswith(("postgresql://", "postgres://"))
+DEFAULT_URL = "postgresql://lunch:lunch@localhost:5432/lunch"  # docker compose의 postgres (이 PC에서만 열림)
 
 
-def connect(path=None) -> sqlite3.Connection:
-    """path(파일 경로 또는 postgresql:// 주소) > DATABASE_URL(Postgres일 때만) > LUNCH_DB_PATH > data/lunch.db."""
-    url = os.environ.get("DATABASE_URL", "")
-    if is_postgres(path or "") or (not path and is_postgres(url)):
-        from lunch.storage.pg import PgConnection
-        return PgConnection(str(path or url))
-    path = Path(path or os.environ.get("LUNCH_DB_PATH") or DATA_DIR / "lunch.db")
-    if not path.is_absolute():
-        path = ROOT / path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+def db_url(target=None) -> str:
+    """연결할 데이터베이스 주소. postgresql:// 주소면 그대로, 'lunch_sim' 같은 이름이면 DATABASE_URL과 같은 서버의
+    그 데이터베이스, 없으면 DATABASE_URL."""
+    url = os.environ.get("DATABASE_URL") or DEFAULT_URL
+    if not target:
+        return url
+    if "://" in str(target):
+        return str(target)
+    return urlunsplit(urlsplit(url)._replace(path=f"/{target}"))
+
+
+def db_name(target=None) -> str:
+    return urlsplit(db_url(target)).path.lstrip("/")
+
+
+def recreate_database(target, template: str | None = None) -> str:
+    """데이터베이스를 지우고 새로 만든다 (시뮬레이션·테스트용, 운영 DB에 쓰지 않는다). 주소를 돌려준다.
+    template이 없으면 Alembic으로 최신 스키마까지 올린다."""
+    import psycopg
+    name = db_name(target)
+    if name == db_name():
+        raise ValueError(f"지금 쓰는 DB({name})는 지울 수 없어요")
+    with psycopg.connect(db_url("postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        admin.execute(f'CREATE DATABASE "{name}"' + (f' TEMPLATE "{template}"' if template else ""))
+        # 수만 번 커밋하는 시뮬레이션용: 꺼져도 다시 돌리면 되는 데이터라 디스크 동기화를 기다리지 않는다
+        admin.execute(f'ALTER DATABASE "{name}" SET synchronous_commit = off')
+    if not template:
+        from lunch.storage.migrate import upgrade
+        upgrade(db_url(name))
+    return db_url(name)
+
+
+def drop_database(target) -> None:
+    import psycopg
+    with psycopg.connect(db_url("postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{db_name(target)}" WITH (FORCE)')
+
+
+def connect(target=None) -> Connection:
+    """Postgres 연결. target은 주소나 데이터베이스 이름 (없으면 DATABASE_URL)."""
+    return Connection(db_url(target))
 
 
 def ts(as_of: str | None = None, days: int = 0) -> str:
-    """created_at과 같은 꼴('YYYY-MM-DD HH:MM:SS', UTC). as_of가 날짜면 그날 0시. SQLite datetime() 대신 쓴다."""
+    """created_at과 같은 꼴('YYYY-MM-DD HH:MM:SS', UTC). as_of가 날짜면 그날 0시. 날짜 계산은 SQL 대신 여기서 한다."""
     base = datetime.fromisoformat(as_of) if as_of else datetime.now(timezone.utc).replace(tzinfo=None)
     return (base + timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def init_db(conn: sqlite3.Connection) -> None:
-    """SQLite는 schema.sql로 만들고 옛 DB를 맞춘다. Postgres는 Alembic(lunch db upgrade)이 관리해서 확인만 한다
+def init_db(conn: Connection) -> None:
+    """스키마는 Alembic(lunch db upgrade)이 관리해서 확인만 한다
     (컨테이너 여러 개가 동시에 스키마를 고치지 않게 compose의 migrate 컨테이너가 한 번만 올린다)."""
-    if getattr(conn, "dialect", "sqlite") == "postgres":
-        migrated = (conn.execute("SELECT to_regclass('alembic_version')").fetchone()[0] is not None
-                    and conn.execute("SELECT version_num FROM alembic_version").fetchone() is not None)
-        if not migrated:
-            raise RuntimeError("Postgres 스키마가 없어요. 먼저 `lunch db upgrade` (docker compose는 migrate 컨테이너)")
-        return
-    conn.executescript(SCHEMA.read_text(encoding="utf-8"))
-    # 예전 DB 마이그레이션: 예산·최대 도보·가격은 더 쓰지 않고, 식당에 주소·지도 링크를 둔다.
-    cols = lambda table: {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
-    for table, col in [("profiles", "budget"), ("profiles", "max_walk_min"), ("restaurants", "price")]:
-        if col in cols(table):
-            conn.execute(f"ALTER TABLE {table} DROP COLUMN {col}")
-    for col in ("address", "place_url"):
-        if col not in cols("restaurants"):
-            conn.execute(f"ALTER TABLE restaurants ADD COLUMN {col} TEXT")
-    if "dishes" not in cols("restaurants"):
-        conn.execute("ALTER TABLE restaurants ADD COLUMN dishes TEXT NOT NULL DEFAULT '[]'")
-    for col, ddl in [("features", "TEXT"), ("feature_version", "TEXT"),
-                     ("role", "TEXT NOT NULL DEFAULT 'serve' CHECK (role IN ('serve', 'shadow'))")]:
-        if col not in cols("predictions"):
-            conn.execute(f"ALTER TABLE predictions ADD COLUMN {col} {ddl}")
-    if "menu_item_id" not in cols("feedback"):
-        conn.execute("ALTER TABLE feedback ADD COLUMN menu_item_id INTEGER REFERENCES menu_items(id)")
-    conn.commit()
+    migrated = (conn.execute("SELECT to_regclass('alembic_version')").fetchone()[0] is not None
+                and conn.execute("SELECT version_num FROM alembic_version").fetchone() is not None)
+    if not migrated:
+        raise RuntimeError("Postgres 스키마가 없어요. 먼저 `lunch db upgrade` (docker compose는 migrate 컨테이너)")
 
 
 def data_dir() -> Path:
@@ -73,7 +81,7 @@ def data_dir() -> Path:
     return Path(os.environ.get("LUNCH_DATA_DIR") or DATA_DIR)
 
 
-def seed(conn: sqlite3.Connection, data_dir_=None) -> None:
+def seed(conn: Connection, data_dir_=None) -> None:
     """data/restaurants.json(가져오기 결과)과 personas.json(있을 때만)을 DB에 넣는다."""
     base = Path(data_dir_ or data_dir())
     load = lambda name: json.loads((base / name).read_text(encoding="utf-8")) if (base / name).exists() else None
@@ -106,7 +114,7 @@ def seed(conn: sqlite3.Connection, data_dir_=None) -> None:
         conn.execute(f"UPDATE restaurants SET is_active = 0 WHERE id NOT IN ({','.join('?' * len(ids))})", ids)
 
 
-def save_feedback(conn: sqlite3.Connection, negotiation_id: int, user_id: str, satisfaction: int,
+def save_feedback(conn: Connection, negotiation_id: int, user_id: str, satisfaction: int,
                   source: str = "real", menu_item_id: int | None = None) -> None:
     """만족도(1~5)와 먹은 메뉴를 저장한다. 같은 사람·협상에 다시 저장하면 덮어쓴다."""
     with conn:
@@ -115,7 +123,7 @@ def save_feedback(conn: sqlite3.Connection, negotiation_id: int, user_id: str, s
                      "VALUES (?, ?, ?, ?, ?)", (negotiation_id, user_id, satisfaction, source, menu_item_id))
 
 
-def add_menu_item(conn: sqlite3.Connection, restaurant_id: str, name: str, price: int | None = None,
+def add_menu_item(conn: Connection, restaurant_id: str, name: str, price: int | None = None,
                   user_id: str | None = None) -> int:
     """메뉴를 식당 메뉴판에 넣고 id를 돌려준다. 이미 있으면 가격만 새 값으로 갱신한다 (가격을 넣었을 때)."""
     from lunch.kakao import menu_tags
@@ -134,14 +142,14 @@ def add_menu_item(conn: sqlite3.Connection, restaurant_id: str, name: str, price
                         (restaurant_id, name)).fetchone()[0]
 
 
-def menus_by_restaurant(conn: sqlite3.Connection) -> dict[str, list[dict]]:
+def menus_by_restaurant(conn: Connection) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {}
     for r in conn.execute("SELECT * FROM menu_items ORDER BY restaurant_id, name"):
         out.setdefault(r["restaurant_id"], []).append(dict(r, tags=json.loads(r["tags"])))
     return out
 
 
-def attach_menus(conn: sqlite3.Connection, restaurants: dict[str, dict]) -> dict[str, dict]:
+def attach_menus(conn: Connection, restaurants: dict[str, dict]) -> dict[str, dict]:
     """식당 dict에 menus(이름·가격·태그 목록)와 price(메뉴 가격 중간값, 모르면 None)를 붙이고 dishes를 푼다."""
     menus = menus_by_restaurant(conn)
     for rid, r in restaurants.items():
@@ -152,7 +160,7 @@ def attach_menus(conn: sqlite3.Connection, restaurants: dict[str, dict]) -> dict
     return restaurants
 
 
-def pending_feedback(conn: sqlite3.Connection, days: int = 2) -> list[dict]:
+def pending_feedback(conn: Connection, days: int = 2) -> list[dict]:
     """최근 결과가 난 협상 중 아직 만족도를 안 낸 참여자 목록."""
     rows = conn.execute(
         "SELECT n.id, n.created_at, n.participants, r.id AS rid, r.name AS restaurant FROM negotiations n "
@@ -169,7 +177,7 @@ def pending_feedback(conn: sqlite3.Connection, days: int = 2) -> list[dict]:
     return out
 
 
-def save_profile(conn: sqlite3.Connection, user_id: str, name: str, negotiation_style: str,
+def save_profile(conn: Connection, user_id: str, name: str, negotiation_style: str,
                  hard_constraints: dict, preferences: dict, private: dict) -> None:
     dump = lambda v: json.dumps(v, ensure_ascii=False)
     with conn:
@@ -183,7 +191,7 @@ def save_profile(conn: sqlite3.Connection, user_id: str, name: str, negotiation_
             (user_id, dump(hard_constraints), dump(preferences), dump(private)))
 
 
-def load_profile(conn: sqlite3.Connection, user_id: str) -> dict | None:
+def load_profile(conn: Connection, user_id: str) -> dict | None:
     row = conn.execute("SELECT * FROM users JOIN profiles ON profiles.user_id = users.id WHERE users.id = ?",
                        (user_id,)).fetchone()
     if row is None:
@@ -194,7 +202,7 @@ def load_profile(conn: sqlite3.Connection, user_id: str) -> dict | None:
     return p
 
 
-def save_daily_input(conn: sqlite3.Connection, day: str, user_id: str, answers: dict) -> None:
+def save_daily_input(conn: Connection, day: str, user_id: str, answers: dict) -> None:
     """오늘의 취향 답변 저장. day는 로컬 날짜 YYYY-MM-DD, 다시 저장하면 덮어쓴다."""
     with conn:
         conn.execute("INSERT INTO daily_inputs (date, user_id, answers) VALUES (?, ?, ?) ON CONFLICT(date, user_id) "
@@ -202,12 +210,12 @@ def save_daily_input(conn: sqlite3.Connection, day: str, user_id: str, answers: 
                      (day, user_id, json.dumps(answers, ensure_ascii=False)))
 
 
-def daily_inputs(conn: sqlite3.Connection, day: str) -> dict[str, dict]:
+def daily_inputs(conn: Connection, day: str) -> dict[str, dict]:
     rows = conn.execute("SELECT user_id, answers FROM daily_inputs WHERE date = ? ORDER BY updated_at", (day,))
     return {r["user_id"]: json.loads(r["answers"]) for r in rows}
 
 
-def past_ratings(conn: sqlite3.Connection, as_of: str | None = None) -> dict[tuple[str, str], tuple[float, int]]:
+def past_ratings(conn: Connection, as_of: str | None = None) -> dict[tuple[str, str], tuple[float, int]]:
     """(사람, 식당) → (그 사람이 준 별점 평균, 횟수). as_of(협상 날짜) 이전 기록만."""
     rows = conn.execute(
         "SELECT f.user_id, n.result_restaurant_id, AVG(f.satisfaction), COUNT(*) FROM feedback f "
@@ -216,7 +224,7 @@ def past_ratings(conn: sqlite3.Connection, as_of: str | None = None) -> dict[tup
     return {(r[0], r[1]): (r[2], r[3]) for r in rows}
 
 
-def rating_details(conn: sqlite3.Connection, as_of: str | None = None) -> dict[tuple[str, str], dict]:
+def rating_details(conn: Connection, as_of: str | None = None) -> dict[tuple[str, str], dict]:
     """(사람, 식당) → {avg, n, menus}: 에이전트가 판단에 쓰는 내 지난 평가 (발언으로는 말하지 않는다)."""
     out = {k: {"avg": avg, "n": n, "menus": []} for k, (avg, n) in past_ratings(conn, as_of).items()}
     rows = conn.execute(
@@ -228,27 +236,27 @@ def rating_details(conn: sqlite3.Connection, as_of: str | None = None) -> dict[t
     return out
 
 
-def past_inputs(conn: sqlite3.Connection, user_id: str, before: str) -> list[dict]:
+def past_inputs(conn: Connection, user_id: str, before: str) -> list[dict]:
     """그날 이전에 입력한 오늘의 취향들, 최근 것부터 ('오늘 빠져요'는 뺀다)."""
     rows = conn.execute("SELECT answers FROM daily_inputs WHERE user_id = ? AND date < ? ORDER BY date DESC",
                         (user_id, before))
     return [a for r in rows if not (a := json.loads(r["answers"])).get("skip")]
 
 
-def negotiation_on(conn: sqlite3.Connection, day: str) -> sqlite3.Row | None:
+def negotiation_on(conn: Connection, day: str) -> Row | None:
     """그날 결과가 난 마지막 협상."""
     # JSON 함수는 DB마다 달라서 최근 것만 읽어 파이썬에서 고른다
     rows = conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') ORDER BY id DESC LIMIT 200")
     return next((r for r in rows if json.loads(r["context"]).get("date") == day), None)
 
 
-def list_negotiations(conn: sqlite3.Connection, limit: int = 50) -> list[sqlite3.Row]:
+def list_negotiations(conn: Connection, limit: int = 50) -> list[Row]:
     return conn.execute("SELECT n.*, r.name AS restaurant FROM negotiations n "
                         "LEFT JOIN restaurants r ON r.id = n.result_restaurant_id ORDER BY n.id DESC LIMIT ?",
                         (limit,)).fetchall()
 
 
-def load_negotiation(conn: sqlite3.Connection, nid: int) -> dict:
+def load_negotiation(conn: Connection, nid: int) -> dict:
     """협상 기록 화면용: 협상, 발언, 후보 식당, 예측 점수, 양보를 한 번에 읽는다."""
     neg = dict(conn.execute("SELECT * FROM negotiations WHERE id = ?", (nid,)).fetchone())
     preds = {(r["user_id"], r["restaurant_id"]): r["predicted_score"] for r in conn.execute(

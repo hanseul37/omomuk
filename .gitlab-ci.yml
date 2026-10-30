@@ -14,7 +14,7 @@ cache:
 
 test:
   stage: test
-  services:  # tests/test_postgres.py가 같은 코드를 Postgres에서도 돌린다
+  services:  # 모든 테스트가 Postgres에서 돈다 (tests/conftest.py)
     - name: postgres:17-alpine
       alias: postgres
     - name: redis:7-alpine

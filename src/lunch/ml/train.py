@@ -6,7 +6,6 @@ champion 승격은 여기서 하지 않는다. 재학습 파이프라인(pipelin
 import json
 import math
 import os
-import sqlite3
 from itertools import groupby
 from pathlib import Path
 
@@ -17,7 +16,8 @@ from mlflow import MlflowClient
 
 from lunch.ml.features import FEATURE_VERSION, FEATURES, History, eaten_tags, frame, labeled, load_restaurants, load_row
 from lunch.predictor.rule_based import RuleBasedPredictor
-from lunch.storage.db import ROOT, connect, init_db
+from lunch.storage.db import ROOT, connect, db_name, init_db
+from lunch.storage.pg import PgConnection as Connection
 
 EXPERIMENT = "lunch-satisfaction"
 CHAMPION = "champion"
@@ -30,14 +30,14 @@ def model_name(source: str) -> str:
 
 
 def tracking_uri() -> str:
-    return os.environ.get("MLFLOW_TRACKING_URI") or f"sqlite:///{(ROOT / 'data' / 'mlflow.db').as_posix()}"
+    return os.environ.get("MLFLOW_TRACKING_URI") or "http://localhost:5050"  # docker compose의 mlflow
 
 
-def day_inputs(conn: sqlite3.Connection, day: str) -> dict[str, dict]:
+def day_inputs(conn: Connection, day: str) -> dict[str, dict]:
     return {r[0]: json.loads(r[1]) for r in conn.execute("SELECT user_id, answers FROM daily_inputs WHERE date = ?", (day,))}
 
 
-def logged_features(conn: sqlite3.Connection) -> dict[tuple[int, str, str], dict]:
+def logged_features(conn: Connection) -> dict[tuple[int, str, str], dict]:
     """(협상, 사람, 결과 식당) → 예측할 때 기록한 피처. 피처 목록이 지금과 같은 것만."""
     return {(r[0], r[1], r[2]): load_row(r[3]) for r in conn.execute(
         "SELECT p.negotiation_id, p.user_id, p.restaurant_id, p.features FROM predictions p "
@@ -45,7 +45,7 @@ def logged_features(conn: sqlite3.Connection) -> dict[tuple[int, str, str], dict
         "WHERE p.role = 'serve' AND p.features IS NOT NULL AND p.feature_version = ?", (FEATURE_VERSION,))}
 
 
-def build_dataset(conn: sqlite3.Connection, source: str):
+def build_dataset(conn: Connection, source: str):
     """(X, y, days, 기록된 피처를 쓴 비율). 예측할 때 기록한 피처가 있으면 그대로 쓰고 (training-serving skew 방지),
     없는 예전 기록만 그 전날까지의 기록으로 다시 계산한다. 그날 만족도는 다음 날부터 반영한다."""
     restaurants = load_restaurants(conn)
@@ -86,8 +86,8 @@ def rmse(a, b) -> float:
     return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)) / len(a))
 
 
-def train(db_path, source: str = "sim", artifact_dir=None, min_rows: int = 50) -> dict:
-    conn = connect(db_path)
+def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int = 50) -> dict:
+    conn = connect(db)
     init_db(conn)  # 예전 DB에도 메뉴 테이블·컬럼을 만든다
     X, y, days, logged_share = build_dataset(conn, source)
     conn.close()
@@ -114,12 +114,12 @@ def train(db_path, source: str = "sim", artifact_dir=None, min_rows: int = 50) -
     if champion:
         metrics |= {"champion_mae": mae(champion[1], yte), "champion_version": int(champion[0])}
     exp = mlflow.get_experiment_by_name(EXPERIMENT)
-    # MLflow 서버(http)를 쓰면 모델 파일은 서버가 정한 저장소(MinIO/S3)로 간다. 로컬 DB일 때만 폴더를 정한다.
+    # MLflow 서버(http)를 쓰면 모델 파일은 서버가 정한 저장소(MinIO/S3)로 간다. DB에 바로 붙을 때만 폴더를 정한다.
     local = not tracking_uri().startswith("http")
     exp_id = exp.experiment_id if exp else mlflow.create_experiment(
         EXPERIMENT, artifact_location=Path(artifact_dir or ROOT / "mlruns").resolve().as_uri() if local else None)
     with mlflow.start_run(experiment_id=exp_id) as run:
-        mlflow.set_tags({"source": source, "db": str(db_path), "test_from": cut})
+        mlflow.set_tags({"source": source, "db": db_name(db), "test_from": cut})
         mlflow.log_params(PARAMS)
         mlflow.log_metrics(metrics)
         importance = dict(sorted(zip(FEATURES, map(int, model.feature_importances_)), key=lambda kv: -kv[1]))

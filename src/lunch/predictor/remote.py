@@ -1,15 +1,15 @@
-import sqlite3
 import sys
 
 import httpx
 
 from lunch.predictor.rule_based import RuleBasedPredictor
+from lunch.storage.pg import PgConnection as Connection
 
 
 class RemotePredictor:
     """예측 서비스(lunch serve)에 HTTP로 묻는다. 서버가 응답하지 않으면 규칙 기반으로 대신한다 (점심 협상은 돌아야 한다)."""
 
-    def __init__(self, conn: sqlite3.Connection, url: str, client: httpx.Client | None = None):
+    def __init__(self, conn: Connection, url: str, client: httpx.Client | None = None):
         self.client = client or httpx.Client(base_url=url, timeout=10)
         self.rule = RuleBasedPredictor(conn)
         resp = self.client.get("/health")

@@ -1,7 +1,7 @@
 """기준선: 2026-10-30 시점 스키마 (Postgres). compose로 이미 만든 DB도 IF NOT EXISTS라 데이터를 건드리지 않는다.
 
-이 파일은 고정이다. 스키마를 바꿀 때는 schema.sql(SQLite·테스트용)과 함께 새 마이그레이션을 추가한다
-(uv run lunch db revision -m "설명"). tests/test_postgres.py가 둘이 같은지 확인한다.
+이 파일은 고정이다. 스키마를 바꿀 때는 새 마이그레이션을 추가한다 (uv run lunch db revision -m "설명").
+테이블·칸 설명은 docs/data_schema.md.
 
 Revision ID: 0001
 Revises:

@@ -1,7 +1,7 @@
 import os
-import sqlite3
 import sys
 from typing import Protocol
+from lunch.storage.pg import PgConnection as Connection
 
 
 class Predictor(Protocol):
@@ -11,7 +11,7 @@ class Predictor(Protocol):
                 context: dict) -> dict[tuple[str, str], float]: ...
 
 
-def get_predictor(conn: sqlite3.Connection) -> Predictor:
+def get_predictor(conn: Connection) -> Predictor:
     # 협상 코드는 이 함수와 Predictor만 안다. 실제 협상은 실제 데이터로 학습한 모델(lunch-real)만 쓴다.
     kind = os.environ.get("LUNCH_PREDICTOR", "rule")
     if kind == "remote":  # 5단계: 예측 서비스(lunch serve)에 묻는다

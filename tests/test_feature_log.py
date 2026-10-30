@@ -6,14 +6,16 @@ from lunch.ml.features import FEATURE_VERSION, FEATURES, load_row
 from lunch.ml.train import build_dataset
 from lunch.monitor import feature_skew
 from lunch.simulate import simulate
-from lunch.storage.db import connect
+from conftest import sim_name
+from lunch.storage.db import connect, drop_database, recreate_database
 
 
 @pytest.fixture(scope="module")
-def sim_db(tmp_path_factory):
-    db = tmp_path_factory.mktemp("featlog") / "sim.db"
+def sim_db():
+    db = sim_name()
     simulate(db, days=40, team_size=4, seed_=7)
-    return db
+    yield db
+    drop_database(db)
 
 
 def test_every_prediction_keeps_its_features(sim_db):
@@ -29,10 +31,9 @@ def test_training_uses_logged_features(sim_db):
     assert len(y) > 0 and logged_share == 1.0  # 다시 계산하지 않고 예측할 때 본 값으로 학습한다
 
 
-def test_skew_found_when_restaurant_changes(sim_db, tmp_path):
-    db = tmp_path / "copy.db"
-    db.write_bytes(sim_db.read_bytes())
-    conn = connect(db)
+def test_skew_found_when_restaurant_changes(sim_db):
+    copy = sim_name()  # 원본을 복사해서 고친다 (다른 테스트가 원본을 같이 쓴다)
+    conn = connect(recreate_database(copy, template=sim_db))
     assert feature_skew(conn, "sim")["skew_rate"] == 0.0  # 그대로면 다시 계산해도 같다
     rid = conn.execute("SELECT result_restaurant_id FROM negotiations ORDER BY id DESC").fetchone()[0]
     with conn:  # 예측 뒤에 누가 식당 태그를 고쳤다

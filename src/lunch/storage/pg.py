@@ -1,15 +1,12 @@
-"""Postgres 연결을 sqlite3.Connection처럼 쓰게 하는 얇은 어댑터 (docker compose·AWS용).
-
-코드 전체가 `conn.execute(sql, params)`, `with conn:`, `row["col"]`/`row[0]` 방식이라 이 모양만 맞춘다.
-SQL은 SQLite와 Postgres 양쪽에서 도는 문법만 쓴다 (날짜 계산은 파이썬에서 해서 파라미터로 넘긴다).
-스키마는 Alembic(storage/migrations)이 만든다.
+"""Postgres 연결 (psycopg 3). 코드 전체가 `conn.execute(sql, params)`, `with conn:`, `row["col"]`/`row[0]` 방식이라
+이 모양으로 감싼다: ? 자리표시, 번호·이름 둘 다로 읽는 행, with 블록 = 트랜잭션. 스키마는 Alembic(storage/migrations).
 """
 import psycopg
 from psycopg.types.numeric import FloatLoader
 
 
 class Row(tuple):
-    """sqlite3.Row처럼 번호(row[0])와 이름(row["id"]) 둘 다로 읽힌다. dict(row)도 된다."""
+    """번호(row[0])와 이름(row["id"]) 둘 다로 읽힌다. dict(row)도 된다."""
 
     def __new__(cls, values, index: dict[str, int]):
         row = super().__new__(cls, values)
@@ -29,13 +26,11 @@ def row_factory(cursor):
 
 
 def placeholders(sql: str) -> str:
-    """SQLite의 ? 자리표시를 psycopg의 %s로. SQL 안의 %는 %%로 막는다."""
+    """? 자리표시를 psycopg의 %s로. SQL 안의 %는 %%로 막는다."""
     return sql.replace("%", "%%").replace("?", "%s")
 
 
 class PgConnection:
-    dialect = "postgres"
-
     def __init__(self, url: str):
         self.raw = psycopg.connect(url, autocommit=True, row_factory=row_factory)
         self.raw.adapters.register_loader("numeric", FloatLoader)  # AVG 결과가 Decimal로 오지 않게

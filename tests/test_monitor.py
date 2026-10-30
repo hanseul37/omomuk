@@ -2,14 +2,16 @@ import pytest
 
 from lunch.monitor import check
 from lunch.simulate import simulate
-from lunch.storage.db import connect
+from conftest import sim_name
+from lunch.storage.db import connect, drop_database
 
 
 @pytest.fixture(scope="module")
-def sim_db(tmp_path_factory):
-    db = tmp_path_factory.mktemp("monitor") / "sim.db"
+def sim_db():
+    db = sim_name()
     simulate(db, days=80, team_size=4, seed_=5)
-    return db
+    yield db
+    drop_database(db)
 
 
 def test_no_drift_on_steady_data(sim_db, tmp_path):
@@ -30,6 +32,6 @@ def test_detects_satisfaction_drop(sim_db, tmp_path):
 
 
 def test_too_little_history(tmp_path):
-    db = tmp_path / "s.db"
+    db = sim_name()
     simulate(db, days=12, team_size=3, seed_=1)
     assert check(db, report_dir=tmp_path, log=False)["status"] == "insufficient"

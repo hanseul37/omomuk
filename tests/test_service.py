@@ -8,19 +8,19 @@ from lunch.predictor.interface import get_predictor
 from lunch.predictor.remote import RemotePredictor
 from lunch.service import create_app
 from lunch.simulate import simulate
-from lunch.storage.db import connect
+from conftest import sim_name
+from lunch.storage.db import connect, db_url
 
 
 @pytest.fixture
-def two_models(tmp_path, monkeypatch):
+def two_models(tmp_path, monkeypatch, mlflow_db):
     """서로 다른 가상 데이터로 lunch-sim v1, v2를 등록한다. 서비스 DB는 첫 번째 시뮬레이션."""
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}")
-    dbs = [tmp_path / "a.db", tmp_path / "b.db"]
+    dbs = [sim_name(), sim_name()]
     versions = []
     for db, seed in zip(dbs, (2, 5)):
         simulate(db, days=80, team_size=4, seed_=seed)
         versions.append(ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns")["version"])
-    monkeypatch.setenv("LUNCH_DB_PATH", str(dbs[0]))
+    monkeypatch.setenv("DATABASE_URL", db_url(dbs[0]))
     return dbs[0], versions
 
 
@@ -48,21 +48,19 @@ def test_switching_champion_changes_predictions_without_restart(two_models):
     assert [p["score"] for p in first["predictions"]] != [p["score"] for p in second["predictions"]]
 
 
-def test_rule_when_no_champion(tmp_path, monkeypatch):
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}")
-    db = tmp_path / "a.db"
+def test_rule_when_no_champion(tmp_path, monkeypatch, mlflow_db):
+    db = sim_name()
     simulate(db, days=5, team_size=3, seed_=1)
-    monkeypatch.setenv("LUNCH_DB_PATH", str(db))
+    monkeypatch.setenv("DATABASE_URL", db_url(db))
     client = TestClient(create_app("real", check_every=0))
     assert client.get("/health").json()["model_version"].startswith("rule")
     assert all(1 <= p["score"] <= 5 for p in ask(client, db)["predictions"])
 
 
-def test_remote_predictor_uses_service_and_falls_back(tmp_path, monkeypatch):
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}")
-    db = tmp_path / "a.db"
+def test_remote_predictor_uses_service_and_falls_back(tmp_path, monkeypatch, mlflow_db):
+    db = sim_name()
     simulate(db, days=5, team_size=3, seed_=1)
-    monkeypatch.setenv("LUNCH_DB_PATH", str(db))
+    monkeypatch.setenv("DATABASE_URL", db_url(db))
     conn = connect(db)
     users = [r[0] for r in conn.execute("SELECT id FROM users")]
     rids = [r[0] for r in conn.execute("SELECT id FROM restaurants WHERE is_active = 1 LIMIT 3")]

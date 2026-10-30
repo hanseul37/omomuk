@@ -18,7 +18,7 @@ from lunch.ui import components as ui
 st.set_page_config(page_title="점심 협상", page_icon="🍱", layout="wide")
 ui.inject_css()
 
-# 화면을 다시 그릴 때마다 새로 연다 (sqlite 연결은 스레드 간 공유 불가).
+# 화면을 다시 그릴 때마다 새로 연다 (연결 하나를 여러 스레드가 같이 쓰지 않게).
 conn = connect()
 init_db(conn)
 seed(conn)

@@ -4,21 +4,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lunch import worker
-from lunch.storage.db import connect, init_db, save_daily_input, seed
+from lunch.storage.db import connect, save_daily_input, seed
 
 ALL = ["u_jihoon", "u_sua", "u_minho"]
 
 
 @pytest.fixture
-def db(tmp_path, monkeypatch):
+def db(database, monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    path = tmp_path / "api.db"
-    monkeypatch.setenv("LUNCH_DB_PATH", str(path))
-    conn = connect(path)
-    init_db(conn)
+    conn = connect()
     seed(conn)
     conn.close()
-    return path
+    return database
 
 
 @pytest.fixture

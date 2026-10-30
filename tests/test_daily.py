@@ -10,9 +10,7 @@ DAY = "2026-10-27"
 @pytest.fixture
 def conn(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    monkeypatch.setenv("LUNCH_DB_PATH", str(tmp_path / "test.db"))
     conn = connect()
-    init_db(conn)
     seed(conn)
     yield conn
     conn.close()

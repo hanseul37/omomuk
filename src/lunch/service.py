@@ -77,7 +77,7 @@ def create_app(source: str | None = None, check_every: float | None = None) -> F
     def predictor(conn):
         from lunch.predictor.lgbm import LGBMPredictor
         loaded = holder.get()
-        # 요청마다 DB를 새로 연다 (sqlite 연결은 스레드 간 공유 불가). 프로필·메뉴판·만족도도 최신으로 읽힌다.
+        # 요청마다 DB를 새로 연다 (연결 하나를 여러 스레드가 같이 쓰지 않게). 프로필·메뉴판·만족도도 최신으로 읽힌다.
         return LGBMPredictor(conn, source, loaded=loaded) if loaded else RuleBasedPredictor(conn)
 
     @app.get("/health")

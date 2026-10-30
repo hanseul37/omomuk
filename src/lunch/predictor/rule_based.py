@@ -1,11 +1,11 @@
 import hashlib
 import json
 import math
-import sqlite3
 
 from lunch.preferences import (avoided, best_match, options, polarizing_unwanted, wanted_score, wanted_tags,
                                wrong_amount)
 from lunch.storage.db import attach_menus, past_ratings, ts
+from lunch.storage.pg import PgConnection as Connection
 
 
 def with_rating(pred: float, rating: tuple[float, int] | None) -> float:
@@ -42,7 +42,7 @@ class RuleBasedPredictor:
     RECENT_DAYS = 5         # 이 기간 안에 같이 간 곳은 감점
     RECENT_PENALTY = 1.0
 
-    def __init__(self, conn: sqlite3.Connection):
+    def __init__(self, conn: Connection):
         self.conn = conn
         self.prefs = {r["user_id"]: json.loads(r["preferences"])
                       for r in conn.execute("SELECT user_id, preferences FROM profiles")}

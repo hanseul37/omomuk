@@ -19,7 +19,7 @@ flowchart TB
     TRAIN["학습 · LightGBM<br/>ml/train.py, ml/features.py"]
     SVC["예측 서비스 · FastAPI<br/>service.py"]
   end
-  DB[("SQLite<br/>storage/")]
+  DB[("Postgres<br/>storage/")]
   REG[("MLflow<br/>실험·레지스트리")]
 
   UI --> NOTE --> LLM
@@ -187,9 +187,8 @@ flowchart LR
 
 ## 저장소
 
-docker compose에서는 Postgres(`lunch` DB), 테스트·로컬 개발은 SQLite(`data/lunch.db`). 같은 SQL이 양쪽에서 돈다:
-`storage/pg.py`가 Postgres 연결을 sqlite3처럼 보이게 하고(`?` 자리표시, `row["col"]`, `with conn:`), 날짜 계산은 파이썬(`ts()`)에서 한다.
-스키마는 SQLite는 `schema.sql`, Postgres는 Alembic 마이그레이션(`storage/migrations`, compose의 `migrate` 컨테이너가 적용)이 만든다.
-둘이 같은지는 `tests/test_postgres.py`가 확인한다.
-시뮬레이션은 항상 별도 SQLite 파일(`data/sim.db`)이라 운영 DB와 섞이지 않는다.
+Postgres 하나. 서버 안에 데이터베이스를 용도별로 나눈다: `lunch`(운영), `lunch_sim`(가상 팀), `lunch_gate_*`(재학습 관문, 쓰고 지움),
+`mlflow`, `prefect`, `langfuse`. 테스트도 Postgres에서 돌고, 테스트마다 템플릿을 복사한 새 데이터베이스를 쓴다.
+`storage/pg.py`가 `?` 자리표시, `row["col"]`·`row[0]`, `with conn:`(트랜잭션)을 맞춰 주고, 날짜 계산은 파이썬(`ts()`)에서 한다.
+스키마의 원본은 Alembic 마이그레이션(`storage/migrations`) 뿐이고, compose의 `migrate` 컨테이너가 적용한다.
 테이블 설계는 [data_schema.md](data_schema.md). 모든 행에 source(real | sim)가 있고, 모든 예측은 model_version·피처·역할(serve | shadow)과 함께 predictions에 남는다.

@@ -6,8 +6,7 @@ from lunch.storage.db import connect, init_db, seed
 
 @pytest.fixture
 def conn(tmp_path):
-    conn = connect(tmp_path / "test.db")
-    init_db(conn)
+    conn = connect()
     seed(conn)
     yield conn
     conn.close()

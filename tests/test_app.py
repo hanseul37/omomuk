@@ -11,10 +11,8 @@ APP = str(Path(__file__).resolve().parents[1] / "src" / "lunch" / "ui" / "app.py
 
 @pytest.fixture
 def conn(tmp_path, monkeypatch):
-    monkeypatch.setenv("LUNCH_DB_PATH", str(tmp_path / "app.db"))
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     conn = connect()
-    init_db(conn)
     seed(conn)
     yield conn
     conn.close()

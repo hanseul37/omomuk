@@ -1,10 +1,10 @@
-import sqlite3
 
 import mlflow
 import mlflow.lightgbm
 
 from lunch.ml.features import FEATURES, FeatureBuilder, frame
 from lunch.ml.train import CHAMPION, model_name, tracking_uri
+from lunch.storage.pg import PgConnection as Connection
 
 MIN_LABELS = 10  # 만족도 기록이 이보다 적은 사람은 규칙 기반 점수를 쓴다
 
@@ -37,7 +37,7 @@ class LGBMPredictor:
     """MLflow 레지스트리의 champion 모델로 예상 만족도(1~5)를 계산한다. source별 모델(lunch-sim, lunch-real).
     loaded=(모델, 버전)을 넘기면 레지스트리에서 다시 읽지 않는다 (예측 서버가 모델을 한 번만 읽고 요청마다 쓴다)."""
 
-    def __init__(self, conn: sqlite3.Connection, source: str = "real", loaded=None):
+    def __init__(self, conn: Connection, source: str = "real", loaded=None):
         self.model, self.version = loaded or load_champion(source)
         self.conn, self.source = conn, source
         self.features = FeatureBuilder(conn, source)  # 협상 엔진도 이걸로 예측 당시 피처를 기록한다

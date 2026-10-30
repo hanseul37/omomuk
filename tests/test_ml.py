@@ -7,13 +7,13 @@ from lunch.ml import train as ml_train
 from lunch.ml.features import History
 from lunch.predictor.interface import get_predictor
 from lunch.simulate import simulate
+from conftest import sim_name
 from lunch.storage.db import connect
 
 
 @pytest.fixture
-def trained(tmp_path, monkeypatch):
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}")
-    db = tmp_path / "sim.db"
+def trained(tmp_path, monkeypatch, mlflow_db):
+    db = sim_name()
     simulate(db, days=80, team_size=4, seed_=2)
     m = ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns")
     MlflowClient().set_registered_model_alias("lunch-sim", ml_train.CHAMPION, m["version"])  # 승격은 파이프라인 몫

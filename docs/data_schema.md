@@ -1,4 +1,4 @@
-# 데이터 스키마 (SQLite로 시작 → Postgres)
+# 데이터 스키마 (Postgres, 원본은 src/lunch/storage/migrations)
 
 ## users
 - id, name, negotiation_style (peacemaker | negotiator | stubborn), created_at

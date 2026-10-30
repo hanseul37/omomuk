@@ -11,8 +11,7 @@ ALL = ["u_jihoon", "u_sua", "u_minho"]
 @pytest.fixture
 def conn(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    conn = connect(tmp_path / "test.db")
-    init_db(conn)
+    conn = connect()
     seed(conn)
     yield conn
     conn.close()

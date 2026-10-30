@@ -28,22 +28,22 @@ def main(argv=None) -> None:
     sim.add_argument("--days", type=int, default=2000, help="시뮬레이션할 평일 수 (6개월치는 약 130)")
     sim.add_argument("--team", type=int, default=6, help="가상 팀원 수")
     sim.add_argument("--seed", type=int, default=0)
-    sim.add_argument("--db", default="data/sim.db", help="결과 DB. 있으면 지우고 새로 만든다")
+    sim.add_argument("--db", default="lunch_sim", help="결과 데이터베이스 이름. 있으면 지우고 새로 만든다")
     sim.add_argument("--predictor", choices=["rule", "ml"], default="rule",
                      help="ml이면 lunch train으로 등록한 lunch-sim champion 모델로 협상한다")
     tr = sub.add_parser("train", help="만족도 모델(LightGBM)을 학습하고 MLflow에 기록·등록한다")
-    tr.add_argument("--db", default="data/sim.db")
+    tr.add_argument("--db", default="lunch_sim", help="데이터베이스 이름 또는 주소")
     tr.add_argument("--source", choices=["sim", "real"], default="sim")
     pl = sub.add_parser("pipeline", help="재학습 파이프라인 (Prefect): 학습 → 관문 → champion 승격")
     pl.add_argument("action", choices=["run", "serve"], help="run: 한 번 실행, serve: 예약 실행 대기")
-    pl.add_argument("--db", default="data/sim.db")
+    pl.add_argument("--db", default="lunch_sim", help="데이터베이스 이름 또는 주소")
     pl.add_argument("--source", choices=["sim", "real"], default="sim")
     pl.add_argument("--min-new", type=int, default=50, help="champion 이후 새 만족도가 이만큼 쌓여야 재학습")
     pl.add_argument("--cron", default="0 2 * * *", help="serve 일정, 한국 시간 (기본 매일 02:00)")
     mo = sub.add_parser("monitor", help="예측 오차·입력 분포 드리프트 감시 (Evidently)")
     mo.add_argument("action", choices=["check", "experiment"],
                     help="check: 지금 DB 점검, experiment: 드리프트 주입 → 감지 → 재학습 → 복구 실험")
-    mo.add_argument("--db", default="data/sim.db")
+    mo.add_argument("--db", default="lunch_sim", help="데이터베이스 이름 또는 주소")
     mo.add_argument("--source", choices=["sim", "real"], default="sim")
     mo.add_argument("--days", type=int, default=400, help="experiment: 시뮬레이션할 평일 수")
     mo.add_argument("--drift-at", type=int, default=220, help="experiment: 숨은 취향을 바꾸는 날(순번)")
@@ -162,7 +162,9 @@ def main(argv=None) -> None:
 def simulate_cmd(args) -> None:
     from lunch.simulate import simulate
     try:
-        s = simulate(args.db, days=args.days, team_size=args.team, seed_=args.seed, predictor=args.predictor)
+        from lunch.storage.db import ROOT, db_name
+        s = simulate(args.db, days=args.days, team_size=args.team, seed_=args.seed, predictor=args.predictor,
+                     truth_path=ROOT / "data" / f"{db_name(args.db)}.truth.json")
     except (ValueError, OSError) as e:
         sys.exit(f"시뮬레이션 실패: {e}")
     if not s["labels"]:
@@ -176,12 +178,8 @@ def train_cmd(args) -> None:
     import os
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     from lunch.ml.train import train
-    from lunch.storage.db import ROOT
-    db = args.db if os.path.isabs(args.db) else ROOT / args.db
-    if not os.path.exists(db):
-        sys.exit(f"{db} 가 없어요. sim이면 먼저 lunch simulate 를 실행하세요.")
     try:
-        m = train(db, args.source)
+        m = train(args.db, args.source)
     except ValueError as e:
         sys.exit(f"학습 실패: {e}")
     print(f"학습 {m['train_rows']}건, 평가 {m['test_rows']}건 → lunch-{args.source} v{m['version']}")

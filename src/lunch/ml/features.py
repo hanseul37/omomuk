@@ -5,7 +5,6 @@
 import hashlib
 import json
 import math
-import sqlite3
 from collections import defaultdict
 from datetime import date
 
@@ -13,6 +12,7 @@ import pandas as pd
 
 from lunch.preferences import avoided, best_match, options, walk_limit, wanted_tags
 from lunch.storage.db import attach_menus
+from lunch.storage.pg import PgConnection as Connection
 
 TAGS = ["국물", "해장", "면", "밥", "빵", "고기", "해산물", "매운맛", "샐러드", "가벼움", "저칼로리", "담백", "기름진",
         "든든", "가성비"]
@@ -76,7 +76,7 @@ class FeatureBuilder:
     """예측 시점의 피처. 예측기(LGBMPredictor)와 협상 엔진(기록)이 같이 써서, 기록된 값 = 모델이 실제로 본 입력이 된다.
     History는 날짜가 앞으로만 가면 새 만족도만 더한다 (시뮬레이션처럼 한 인스턴스로 오래 돌 때 빠르게)."""
 
-    def __init__(self, conn: sqlite3.Connection, source: str):
+    def __init__(self, conn: Connection, source: str):
         from lunch.predictor.rule_based import RuleBasedPredictor
         self.conn, self.source = conn, source
         self.rule = RuleBasedPredictor(conn)
@@ -120,12 +120,12 @@ def frame(rows: list[dict]) -> pd.DataFrame:
     return df
 
 
-def load_restaurants(conn: sqlite3.Connection) -> dict[str, dict]:
+def load_restaurants(conn: Connection) -> dict[str, dict]:
     # shortcut: 메뉴판·가격은 지금 시점 것을 쓴다 (과거 학습 행에도). 메뉴가 많이 쌓여 차이가 커지면 등록일로 거른다.
     return attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in conn.execute("SELECT * FROM restaurants")})
 
 
-def labeled(conn: sqlite3.Connection, source: str, before: str | None = None, since: str = "") -> list[sqlite3.Row]:
+def labeled(conn: Connection, source: str, before: str | None = None, since: str = "") -> list:
     """결과 식당에 대한 만족도 기록, 날짜순. day는 협상 날짜(YYYY-MM-DD)."""
     return conn.execute(
         "SELECT substr(n.created_at, 1, 10) AS day, n.id AS nid, n.context, f.user_id, f.satisfaction, "

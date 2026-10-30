@@ -38,8 +38,8 @@
   - 개인 에이전트 `AGENT_MODEL`, 중재자 `MEDIATOR_MODEL` 환경 변수로 지정 (모델 ID는 build.nvidia.com/models에서 확인)
   - 무료 등급은 프로토타이핑 용도이며 제한·정책이 바뀔 수 있음. 호출 수를 아끼는 설계를 우선한다
   - 대량 시뮬레이션은 LLM 대신 규칙 기반 협상으로 돌리는 것을 기본으로 한다 (3단계)
-- 저장소: Postgres (docker compose: 앱·MLflow·Prefect·Langfuse), MinIO(모델 파일). 테스트·로컬 개발은 SQLite.
-  SQL은 두 DB 모두에서 도는 문법만 쓴다 (날짜 계산은 파이썬 storage.db.ts()로)
+- 저장소: Postgres 하나 (운영 lunch, 가상 팀 lunch_sim, MLflow, Prefect, Langfuse, 테스트까지). 스키마는 Alembic. MinIO(모델 파일).
+  SQL은 ? 자리표시로 쓰고(storage/pg.py가 바꿔 준다), 날짜 계산은 파이썬 storage.db.ts()로
 - 화면: Streamlit (2단계~)
 - ML: LightGBM (4단계~), MLflow 실험·레지스트리 (4단계~)
 - 예측 서비스: 함수 (1~4단계) → FastAPI 별도 서버 (5단계~)
@@ -53,14 +53,14 @@
 Food/                    # 저장소 루트
   CLAUDE.md
   docs/
-  data/                  # personas.json, restaurants.json (샘플 데이터)
+  data/                  # restaurants.json (회사 근처 음식점)
   prompts/               # agent.md, mediator.md, note.md
   src/lunch/
     negotiation/         # engine.py, agents.py, mediator.py, protocol.py
     predictor/           # interface.py, rule_based.py, lgbm.py (MLflow champion 모델), remote.py (예측 서비스 호출)
     ml/                  # features.py (학습·예측 공용 피처), train.py (lunch train)
     llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py, tracing.py (Langfuse)
-    storage/             # db.py, schema.sql(SQLite), pg.py (Postgres 어댑터), migrate.py + migrations/ (Alembic, Postgres)
+    storage/             # db.py, pg.py (Postgres 연결), migrate.py + migrations/ (Alembic, 스키마의 원본)
     ui/                  # 화면 전부 (Streamlit): app.py, components.py. 엔진은 ui를 import하지 않는다
     preferences.py       # 오늘의 취향 질문과 답변 → 태그·제약 변환 규칙
     note.py              # 오늘의 한마디(자유 입력) → 취향 답변 (LLM 해석, 계산은 코드)
@@ -97,7 +97,8 @@ Food/                    # 저장소 루트
   - REMOVE: 파일을 삭제만 한 경우
 - 커밋 메시지에 Co-Authored-By 등 attribution 줄을 넣지 않는다.
 - API 키 등 비밀값은 .env에만 둔다. .env는 절대 커밋하지 않는다.
-- 스키마를 바꾸면 schema.sql(SQLite)과 Alembic 마이그레이션(lunch db revision)을 함께 고친다. 기준선 0001은 고치지 않는다.
+- 스키마를 바꾸면 Alembic 마이그레이션(lunch db revision)을 추가하고 docs/data_schema.md를 고친다. 기준선 0001은 고치지 않는다.
+- 테스트는 Postgres에서 돈다 (tests/conftest.py가 Docker로 임시 서버를 띄우고 테스트마다 새 데이터베이스를 준다).
 - 테스트는 기본적으로 mock LLM으로 돌린다. 실제 API를 쓰는 테스트는 별도 표시(marker)로 분리한다.
 - 실제 LLM 호출 횟수·토큰·지연 시간을 messages 테이블에 기록해서 무료 한도 사용량을 파악할 수 있게 한다.
 - 코드는 최소한으로 작성하되, LLM 응답 형식 오류·API 실패에 대한 에러 처리는 반드시 넣는다.

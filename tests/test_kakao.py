@@ -73,8 +73,7 @@ def test_import_keeps_manual_edits_and_seeds(tmp_path, monkeypatch):
     assert again[0]["tags"] == ["직접 고침"] and again[0]["is_active"] is False
 
     monkeypatch.setenv("LUNCH_DATA_DIR", str(tmp_path))
-    conn = connect(tmp_path / "x.db")
-    init_db(conn)
+    conn = connect()
     seed(conn)
     assert conn.execute("SELECT place_url FROM restaurants WHERE id = 'k_1'").fetchone()[0].startswith("http")
 

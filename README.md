@@ -99,7 +99,7 @@ flowchart LR
 | 예측 서비스 | FastAPI, uvicorn |
 | 파이프라인 | Prefect (Docker 없이 Windows 호스트에서 실행) |
 | 드리프트 감시 | Evidently |
-| 저장소 | Postgres (앱·MLflow·Prefect·Langfuse), MinIO(S3 호환, 모델 파일), 로컬 개발·테스트는 SQLite |
+| 저장소 | Postgres (앱·가상 팀·MLflow·Prefect·Langfuse, 테스트도), Alembic 마이그레이션, MinIO(S3 호환, 모델 파일) |
 | 큐 | Redis + RQ (협상 워커) |
 | LLM 추적 | Langfuse (self-hosted) |
 | 배포 | Docker, docker compose |
@@ -121,15 +121,15 @@ Docker 없이 개발할 때:
 ```bash
 uv sync
 cp .env.example .env            # LLM_PROVIDER=mock 이면 키 없이 돈다
-uv run python -m pytest -q      # mock LLM으로 전체 테스트
+uv run python -m pytest -q      # mock LLM, Docker로 임시 Postgres를 띄워 전체 테스트
 
 # 화면 (http://localhost:8501)
 uv run --env-file .env streamlit run src/lunch/ui/app.py
 
 # CLI
 uv run --env-file .env lunch negotiate --users u_jihoon,u_sua,u_minho   # 협상 한 번
-uv run lunch simulate --days 400                                       # 가상 팀 데이터 (data/sim.db)
-uv run lunch train --db data/sim.db --source sim                       # 모델 학습·등록
+uv run lunch simulate --days 400                                       # 가상 팀 데이터 (lunch_sim 데이터베이스)
+uv run lunch train --source sim                                        # 모델 학습·등록
 uv run lunch pipeline run                                              # 감시 → 재학습 → 관문 → 승격
 uv run lunch monitor experiment                                        # 드리프트 주입 실험
 uv run lunch serve --source sim                                        # 예측 서비스 (http://127.0.0.1:8600/docs)
@@ -146,7 +146,7 @@ src/lunch/
   predictor/     예측: 규칙 기반, LightGBM(MLflow champion), shadow 비교, 원격 예측 서비스 호출
   ml/            학습·예측 공용 피처, 학습
   llm/           OpenAI 호환 클라이언트 하나, 속도 제한, mock, Langfuse 추적
-  storage/       스키마와 조회 (SQLite·Postgres 같은 SQL)
+  storage/       Postgres 연결·조회, Alembic 마이그레이션
   ui/            Streamlit 화면 (원형 탁자 장면, 대화, 입력)
   note.py        한마디 → 오늘의 취향 (LLM 해석)
   simulate.py    가상 팀 시뮬레이터

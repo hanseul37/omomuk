@@ -9,8 +9,7 @@ ALL = ["u_jihoon", "u_sua", "u_minho"]
 @pytest.fixture
 def conn(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "mock")
-    conn = connect(tmp_path / "test.db")
-    init_db(conn)
+    conn = connect()
     seed(conn)
     yield conn
     conn.close()
@@ -40,7 +39,7 @@ def test_personal_ratings_change_scores_and_reach_agents(conn):
     from lunch.predictor.rule_based import RuleBasedPredictor
     from lunch.storage.db import past_ratings
     nid = conn.execute("INSERT INTO negotiations (participants, status, result_restaurant_id, source, created_at) "
-                       "VALUES ('[\"u_jihoon\", \"u_sua\"]', 'agreed', 'r_003', 'real', '2026-10-20 11:00:00')").lastrowid
+                       "VALUES ('[\"u_jihoon\", \"u_sua\"]', 'agreed', 'r_003', 'real', '2026-10-20 11:00:00') RETURNING id").fetchone()[0]
     conn.commit()
     before = RuleBasedPredictor(conn).predict(["u_jihoon", "u_sua"], ["r_003"], {"date": "2026-10-28"})
     save_feedback(conn, nid, "u_jihoon", 5)
@@ -72,7 +71,7 @@ def test_agent_sees_own_rating_and_menu(conn):
     from lunch.negotiation.protocol import State
     from lunch.storage.db import add_menu_item, rating_details
     nid = conn.execute("INSERT INTO negotiations (participants, status, result_restaurant_id, source, created_at) "
-                       "VALUES ('[\"u_sua\"]', 'agreed', 'r_003', 'real', '2026-10-20 11:00:00')").lastrowid
+                       "VALUES ('[\"u_sua\"]', 'agreed', 'r_003', 'real', '2026-10-20 11:00:00') RETURNING id").fetchone()[0]
     conn.commit()
     save_feedback(conn, nid, "u_sua", 2, menu_item_id=add_menu_item(conn, "r_003", "쌀국수"))
     s = State({"u_sua": {"name": "수아"}}, {"r_003": {"name": "포메인", "category": "베트남", "walk_min": 6,

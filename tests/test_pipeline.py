@@ -7,6 +7,7 @@ from prefect.testing.utilities import prefect_test_harness
 from lunch.ml.train import CHAMPION
 from lunch.pipeline import retrain
 from lunch.simulate import simulate
+from conftest import sim_name
 from lunch.storage.db import connect
 
 
@@ -17,9 +18,8 @@ def prefect_server():
 
 
 @pytest.fixture
-def sim_db(tmp_path, monkeypatch):
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}")
-    db = tmp_path / "sim.db"
+def sim_db(tmp_path, monkeypatch, mlflow_db):
+    db = sim_name()
     simulate(db, days=150, team_size=4, seed_=2)
     return db, tmp_path
 

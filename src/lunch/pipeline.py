@@ -4,8 +4,7 @@
 실행 기록은 Prefect 화면(uv run prefect server start → http://localhost:4200)과 MLflow 모델 버전 태그에 남는다.
 """
 import json
-import tempfile
-from pathlib import Path
+import uuid
 
 import mlflow
 from mlflow import MlflowClient
@@ -13,7 +12,7 @@ from prefect import flow, task
 
 from lunch.ml.features import labeled
 from lunch.ml.train import CHAMPION, model_name, tracking_uri, train
-from lunch.storage.db import ROOT, connect, init_db
+from lunch.storage.db import connect, drop_database, init_db
 
 SHADOW_MIN = 30   # shadow를 판정하려면 실제 별점이 이만큼 쌓여야 한다
 TOLERANCE = 0.02  # 시스템 관문: champion보다 이만큼까지 낮아도 같은 것으로 본다 (시뮬레이션 노이즈)
@@ -21,14 +20,8 @@ TOLERANCE = 0.02  # 시스템 관문: champion보다 이만큼까지 낮아도 �
 MIN_PERSON_TOLERANCE = 0.3
 
 
-def resolve(db):
-    if "://" in str(db):  # postgresql:// 주소는 그대로
-        return str(db)
-    return Path(db) if Path(db).is_absolute() else ROOT / db
-
-
 @task
-def new_labels(db: Path, source: str) -> tuple[int, int | None]:
+def new_labels(db: str, source: str) -> tuple[int, int | None]:
     """(지금 만족도 기록 수, champion을 학습할 때의 기록 수). champion이 없으면 None."""
     conn = connect(db)
     init_db(conn)
@@ -43,13 +36,13 @@ def new_labels(db: Path, source: str) -> tuple[int, int | None]:
 
 
 @task
-def monitor(db: Path, source: str, report_dir=None) -> dict:
+def monitor(db: str, source: str, report_dir=None) -> dict:
     from lunch.monitor import check
     return check(db, source, report_dir=report_dir)
 
 
 @task
-def train_challenger(db: Path, source: str, artifact_dir=None) -> dict:
+def train_challenger(db: str, source: str, artifact_dir=None) -> dict:
     return train(db, source, artifact_dir=artifact_dir)
 
 
@@ -69,10 +62,14 @@ def system_gate(source: str, challenger_version: str, days: int, seed: int, team
         champion = load_champion(source)
     except Exception:
         champion = None  # 없거나 지금 피처와 맞지 않으면 규칙 기반과 비교
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        run = lambda name, loaded: simulate(Path(tmp) / f"{name}.db", days=days, team_size=team_size, seed_=seed,
-                                            loaded=loaded)
+    tag = uuid.uuid4().hex[:8]  # 임시 데이터베이스 두 개에서 같은 가상 팀으로 돌리고 지운다
+    names = {"challenger": f"lunch_gate_{tag}_new", "champion": f"lunch_gate_{tag}_old"}
+    try:
+        run = lambda name, loaded: simulate(names[name], days=days, team_size=team_size, seed_=seed, loaded=loaded)
         new, old = run("challenger", challenger), run("champion", champion)
+    finally:
+        for n in names.values():
+            drop_database(n)
     score = lambda s: {"mean": s["mean"], "min_person": min(s["per_user"].values())}
     new, old = score(new), score(old)
     passed = bool(new["mean"] >= old["mean"] - tolerance
@@ -82,7 +79,7 @@ def system_gate(source: str, challenger_version: str, days: int, seed: int, team
 
 
 @task
-def shadow_review(db: Path, source: str, min_labels: int = SHADOW_MIN, margin: float = 0.0) -> dict:
+def shadow_review(db: str, source: str, min_labels: int = SHADOW_MIN, margin: float = 0.0) -> dict:
     """shadow 모델이 실제 협상에서 champion보다 별점을 더 잘 맞혔나. 같은 협상·사람·결과 식당의 두 점수를 비교한다.
     이기면 champion으로 승격, 지면 shadow를 내린다. 별점이 덜 쌓였으면 기다린다."""
     mlflow.set_tracking_uri(tracking_uri())
@@ -134,14 +131,13 @@ def record(source: str, version: str, result: dict, promote: bool, alias: str = 
 
 
 @flow(name="lunch-retrain", log_prints=True)
-def retrain(db: str = "data/sim.db", source: str = "sim", min_new: int = 50, margin: float = 0.0,
+def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margin: float = 0.0,
             gate_days: int = 120, gate_seed: int = 11, gate_team: int = 6, tolerance: float = TOLERANCE,
             artifact_dir: str | None = None, report_dir: str | None = None, shadow: bool = True,
             shadow_min: int = SHADOW_MIN) -> dict:
     """status: skipped(새 데이터 부족, 드리프트 없음) | rejected(관문 탈락) | shadow(관문 통과, 실제 별점으로 판정 대기)
     | promoted(첫 모델이거나 shadow=False). margin: challenger가 이만큼 더 좋아야 통과.
     드리프트가 감지되면 새 데이터 양과 상관없이 재학습한다. 먼저 대기 중인 shadow를 판정한다."""
-    db = resolve(db)
     review = shadow_review(db, source, shadow_min)
     now, before = new_labels(db, source)
     drift = monitor(db, source, report_dir)

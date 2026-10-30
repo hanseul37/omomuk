@@ -47,7 +47,7 @@ def create_app() -> FastAPI:
     conn.close()
 
     def db():
-        return connect()  # 요청마다 연다 (SQLite 연결은 스레드끼리 공유 못 한다)
+        return connect()  # 요청마다 연다 (연결 하나를 여러 요청 스레드가 같이 쓰지 않게)
 
     @app.get("/health")
     def health():

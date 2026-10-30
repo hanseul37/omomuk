@@ -1,5 +1,4 @@
 import json
-import sqlite3
 from datetime import date
 
 from lunch.llm import tracing
@@ -11,6 +10,7 @@ from lunch.predictor.interface import Predictor, get_predictor
 from lunch.preferences import CHARACTER_STYLE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
 from lunch.ml.features import FEATURE_VERSION, FeatureBuilder, dump_row
 from lunch.storage.db import attach_menus, rating_details, ts
+from lunch.storage.pg import PgConnection as Connection
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
 MAX_CANDIDATES = 9
@@ -19,7 +19,7 @@ SHORTLIST = 3
 AGREE_ACTIONS = {"propose", "support", "concede", "counter_propose"}  # 모두 같은 곳을 가리키면 합의
 
 
-def load_users(conn: sqlite3.Connection, user_ids: list[str]) -> dict[str, dict]:
+def load_users(conn: Connection, user_ids: list[str]) -> dict[str, dict]:
     rows = conn.execute(
         f"SELECT * FROM users JOIN profiles ON profiles.user_id = users.id "
         f"WHERE users.id IN ({','.join('?' * len(user_ids))})", user_ids).fetchall()
@@ -43,7 +43,7 @@ def violates(user: dict, restaurant: dict) -> bool:
     return bool(hit)
 
 
-def filter_candidates(conn: sqlite3.Connection, users: dict[str, dict],
+def filter_candidates(conn: Connection, users: dict[str, dict],
                       answers: dict[str, dict] | None = None) -> list[dict]:
     # 거리는 오늘 입력한 사람 중 가장 짧은 값. 아무도 입력하지 않으면 제한 없음.
     limits = [w for uid in users if (w := walk_limit((answers or {}).get(uid, {}))) is not None]
@@ -90,7 +90,7 @@ def shortlist_after_proposals(s: State, proposals: list[Message]) -> list[str]:
     return list(dict.fromkeys(picked + by_group))[:SHORTLIST]
 
 
-def recent_points(conn: sqlite3.Connection, user_ids: list[str], as_of: str | None = None) -> dict[str, float]:
+def recent_points(conn: Connection, user_ids: list[str], as_of: str | None = None) -> dict[str, float]:
     # as_of(협상 날짜) 기준 최근 14일. 시뮬레이터는 과거 날짜로 돌아서 현재 시각을 쓰면 안 된다.
     rows = conn.execute(
         f"SELECT user_id, SUM(points) FROM concessions WHERE created_at >= ? "
@@ -120,7 +120,7 @@ def log_predictions(conn, nid: int, predictor, source: str, user_ids, rids, pred
                  for u in user_ids for r in rids])
 
 
-def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[str, str] | None = None,
+def run_negotiation(conn: Connection, user_ids: list[str], notes: dict[str, str] | None = None,
                     context: dict | None = None, source: str = "real", predictor: Predictor | None = None,
                     on_message=None, answers: dict[str, dict] | None = None, on_start=None) -> dict:
     """on_start(협상 id): 협상 행이 생기는 즉시 부른다 (워커가 진행 상황을 API에 알릴 때).

@@ -11,9 +11,9 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from lunch.negotiation.engine import run_negotiation
-from lunch.predictor.interface import get_predictor
+from lunch.predictor.rule_based import RuleBasedPredictor
 from lunch.preferences import AVOID_CATEGORIES, QUESTIONS, avoided, wanted_tags
-from lunch.storage.db import ROOT, connect, init_db, seed
+from lunch.storage.db import connect, db_name, recreate_database, seed
 
 TAGS = ["국물", "해장", "면", "밥", "빵", "고기", "해산물", "매운맛", "샐러드", "가벼움", "저칼로리", "담백", "기름진",
         "든든", "가성비"]
@@ -86,19 +86,15 @@ def weekdays_until_yesterday(n: int) -> list[date]:
     return out[::-1]
 
 
-def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0, predictor: str = "rule",
-             loaded=None, drift_at: int | None = None, hook=None, every: int = 20) -> dict:
+def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 0, predictor: str = "rule",
+             loaded=None, drift_at: int | None = None, hook=None, every: int = 20, truth_path=None) -> dict:
     """loaded=(모델, 버전)을 주면 그 모델로 협상한다 (재학습 파이프라인의 시스템 관문이 challenger를 시험할 때).
     drift_at: 이 날(순번)부터 가상 팀원의 숨은 취향을 새로 뽑는다 (드리프트 주입, 프로필은 그대로).
     hook(conn, i, day): every일마다 부른다. 예측기를 돌려주면 그걸로 바꿔 협상한다 (모니터링·shadow 실험)."""
     os.environ["LLM_PROVIDER"] = "mock"  # 대량 실행은 규칙 기반 협상만 쓴다 (LLM 호출 0회)
     rng = random.Random(seed_)
-    path = Path(db_path) if Path(db_path).is_absolute() else ROOT / db_path
-    if path.exists():
-        path.unlink()  # seed로 언제든 다시 만들 수 있어서 매번 새로 만든다
-    conn = connect(path)  # 시뮬레이션은 항상 별도 SQLite 파일 (Postgres 운영 DB와 섞지 않는다)
-    conn.execute("PRAGMA synchronous = OFF")  # 수만 번 커밋하므로. 중간에 꺼지면 다시 돌리면 된다
-    init_db(conn)
+    # 운영 DB와 섞이지 않게 별도 데이터베이스를 매번 새로 만든다 (seed로 언제든 다시 만들 수 있다)
+    conn = connect(recreate_database(db))
     seed(conn)
     restaurants = [dict(r, tags=json.loads(r["tags"]))
                    for r in conn.execute("SELECT * FROM restaurants WHERE is_active = 1 ORDER BY id")]
@@ -114,14 +110,15 @@ def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0, pred
             conn.execute("INSERT INTO profiles (user_id, hard_constraints, preferences) VALUES (?, ?, ?)",
                          (p["id"], json.dumps(p["hard_constraints"], ensure_ascii=False),
                           json.dumps(p["preferences"], ensure_ascii=False)))
-    path.with_suffix(".truth.json").write_text(
-        json.dumps({"seed": seed_, "team": team, "quality": quality}, ensure_ascii=False, indent=1), encoding="utf-8")
+    if truth_path:  # 숨은 정답 취향 (분석용, lunch simulate가 data/에 남긴다)
+        Path(truth_path).write_text(json.dumps({"seed": seed_, "team": team, "quality": quality}, ensure_ascii=False,
+                                               indent=1), encoding="utf-8")
 
     if predictor == "ml" or loaded:  # 기본은 레지스트리의 lunch-sim champion
         from lunch.predictor.lgbm import LGBMPredictor
         predictor = LGBMPredictor(conn, "sim", loaded=loaded)
     else:
-        predictor = get_predictor(conn)
+        predictor = RuleBasedPredictor(conn)  # 환경 변수(LUNCH_PREDICTOR)와 상관없이 이 시뮬레이션 DB를 본다
     last_visit: dict[tuple[str, str], int] = {}
     skipped = 0
     for i, d in enumerate(weekdays_until_yesterday(days)):
@@ -160,7 +157,7 @@ def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0, pred
                 conn.execute(f"UPDATE {table} SET created_at = ? WHERE negotiation_id = ?", (stamp, res["id"]))
     summary = report(conn)
     conn.close()
-    return summary | {"skipped": skipped, "db": str(path), "predictor": predictor.version}
+    return summary | {"skipped": skipped, "db": db_name(db), "predictor": predictor.version}
 
 
 def report(conn) -> dict:
