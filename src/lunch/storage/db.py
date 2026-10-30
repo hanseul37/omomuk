@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -14,13 +15,20 @@ MAX_MENU_NAME = 40
 MAX_PRICE = 1_000_000
 
 
-DEFAULT_URL = "postgresql://lunch:lunch@localhost:5432/lunch"  # docker compose의 postgres (이 PC에서만 열림)
+_WARNED: set[str] = set()
+DEFAULT_URL = "postgresql://lunch:lunch@127.0.0.1:5432/lunch"  # compose의 postgres. localhost는 IPv6(::1)로 먼저 붙다 멈출 수 있다
 
 
 def db_url(target=None) -> str:
     """연결할 데이터베이스 주소. postgresql:// 주소면 그대로, 'lunch_sim' 같은 이름이면 DATABASE_URL과 같은 서버의
     그 데이터베이스, 없으면 DATABASE_URL."""
     url = os.environ.get("DATABASE_URL") or DEFAULT_URL
+    if not url.startswith(("postgresql://", "postgres://")):  # 예전 .env의 sqlite:/// 등
+        if url not in _WARNED:
+            _WARNED.add(url)
+            print(f"DATABASE_URL이 Postgres 주소가 아니라서({url.split(':')[0]}) 기본 {DEFAULT_URL.split('@')[1]}를 써요",
+                  file=sys.stderr)
+        url = DEFAULT_URL
     if not target:
         return url
     if "://" in str(target):

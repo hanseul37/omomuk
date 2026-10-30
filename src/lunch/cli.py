@@ -52,6 +52,12 @@ def main(argv=None) -> None:
     ap.add_argument("--port", type=int, default=8700)
     sub.add_parser("worker", help="협상 워커: Redis 큐(REDIS_URL)에서 협상을 꺼내 실행한다")
     sub.add_parser("schedule", help="예약 실행 (Prefect): 평일 11:00 오늘 협상, 매일 02:00 재학습")
+    ev = sub.add_parser("eval", help="LLM 평가: 고정 케이스로 실제 LLM 협상을 돌려 버전끼리 비교 (evals/)")
+    ev.add_argument("--runs", type=int, default=1, help="케이스마다 몇 번 돌릴지 (LLM 응답이 매번 달라 평균을 낸다)")
+    ev.add_argument("--cases", help="쉼표로 구분한 케이스 id (기본: 전부)")
+    ev.add_argument("--no-judge", action="store_true", help="LLM 심사위원 점수를 빼고 돈다")
+    ev.add_argument("--gate", action="store_true", help="evals/baseline.json보다 나빠지면 종료 코드 1")
+    ev.add_argument("--save-baseline", action="store_true", help="이번 결과를 기준값으로 저장")
     dbp = sub.add_parser("db", help="Postgres 스키마 마이그레이션 (Alembic, DATABASE_URL)")
     dbp.add_argument("action", choices=["upgrade", "current", "revision"])
     dbp.add_argument("-m", "--message", help="revision: 마이그레이션 설명")
@@ -107,6 +113,8 @@ def main(argv=None) -> None:
     if args.cmd == "worker":
         from lunch.worker import run_worker
         return run_worker()
+    if args.cmd == "eval":
+        return eval_cmd(args)
     if args.cmd == "db":
         from lunch.storage import migrate
         if args.action == "revision":
@@ -172,6 +180,35 @@ def simulate_cmd(args) -> None:
     print(f"협상 {s['negotiations']}건 (조건 맞는 식당이 없어 건너뜀 {s['skipped']}일), 만족도 라벨 {s['labels']}건 → {s['db']}")
     print(f"평균 만족도 {s['mean']:.2f} | 오차(MAE): {s['predictor']} {s['rule_mae']:.3f}, 평균값 예측 {s['mean_mae']:.3f}")
     print("사람별 평균: " + ", ".join(f"{n} {v:.2f}" for n, v in s["per_user"].items()))
+
+
+def eval_cmd(args) -> None:
+    import os
+    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+    from lunch import evaluate
+    report = evaluate.run(args.cases.split(",") if args.cases else None, args.runs, not args.no_judge)
+    s = report["summary"]
+    print(f"\n프롬프트 {report['prompt_version']} · {report['model']} · 케이스 {len(report['cases'])}개 × {args.runs}회")
+    for r in report["results"]:
+        m = r["metrics"]
+        print(f"  {r['case']:20} → {r['restaurant'][:14]:14} 규칙대체 {m['fallback_rate']:.0%} 그룹 {m['group_satisfaction']:.2f}"
+              f" 최저 {m['min_satisfaction']:.2f} {m['rounds']}R" + (f" 심사 {m['judge_mean']:.1f}" if "judge_mean" in m else "")
+              + (f" 안전위반 {m['safety_violations']}" if m["safety_violations"] else ""))
+    print(f"평균: 규칙대체 {s['fallback_rate']:.1%}, 첫 시도 통과 {s['first_pass_rate']:.1%}, 그룹 만족도 "
+          f"{s['group_satisfaction']:.2f}, 최저 {s['min_satisfaction']:.2f}, 안전 위반 {s['safety_violations']}"
+          + (f", 심사 {s['judge_mean']:.2f}" if "judge_mean" in s else ""))
+    print(f"검사에 걸린 이유: {s['violations'] or '없음'}")
+    print(f"결과: evals/results/{report['prompt_version']}.json")
+    if args.save_baseline:
+        print(f"기준값 저장: {evaluate.save_baseline(report)}")
+    if args.gate:
+        base = evaluate.baseline()
+        if base is None:
+            sys.exit("evals/baseline.json이 없어요. 먼저 --save-baseline")
+        failed = evaluate.gate(s, base)
+        if failed:
+            sys.exit("관문 탈락: " + "; ".join(failed))
+        print(f"관문 통과 (기준 {base['prompt_version']})")
 
 
 def train_cmd(args) -> None:

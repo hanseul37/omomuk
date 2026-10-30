@@ -54,7 +54,8 @@ Food/                    # 저장소 루트
   CLAUDE.md
   docs/
   data/                  # restaurants.json (회사 근처 음식점)
-  prompts/               # agent.md, mediator.md, note.md
+  prompts/               # agent.md, mediator.md, note.md, judge.md
+  evals/                 # cases.json (LLM 평가 케이스), baseline.json (관문 기준값)
   src/lunch/
     negotiation/         # engine.py, agents.py, mediator.py, protocol.py
     predictor/           # interface.py, rule_based.py, lgbm.py (MLflow champion 모델), remote.py (예측 서비스 호출)
@@ -72,6 +73,7 @@ Food/                    # 저장소 루트
     schedule.py          # Prefect 예약 (lunch schedule): 11:00 협상, 02:00 재학습
     pipeline.py          # 재학습 파이프라인 Prefect flow (lunch pipeline run|serve)
     monitor.py           # 드리프트 감시·주입 실험 (lunch monitor check|experiment)
+    evaluate.py          # LLM 평가 (lunch eval): evals/cases.json, 지표·심사위원(prompts/judge.md)·관문
     cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train / serve / pipeline / monitor / api / worker / schedule
   tests/
     scenarios/           # 시나리오 회귀 테스트
@@ -100,5 +102,6 @@ Food/                    # 저장소 루트
 - 스키마를 바꾸면 Alembic 마이그레이션(lunch db revision)을 추가하고 docs/data_schema.md를 고친다. 기준선 0001은 고치지 않는다.
 - 테스트는 Postgres에서 돈다 (tests/conftest.py가 Docker로 임시 서버를 띄우고 테스트마다 새 데이터베이스를 준다).
 - 테스트는 기본적으로 mock LLM으로 돌린다. 실제 API를 쓰는 테스트는 별도 표시(marker)로 분리한다.
+- 프롬프트·에이전트·LLM 코드를 바꾸면 `lunch eval --runs 2 --gate`로 기준값(evals/baseline.json)과 비교한다. 나아졌으면 --save-baseline으로 갱신해 함께 커밋한다.
 - 실제 LLM 호출 횟수·토큰·지연 시간을 messages 테이블에 기록해서 무료 한도 사용량을 파악할 수 있게 한다.
 - 코드는 최소한으로 작성하되, LLM 응답 형식 오류·API 실패에 대한 에러 처리는 반드시 넣는다.

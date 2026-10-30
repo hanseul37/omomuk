@@ -1,0 +1,136 @@
+{
+  "date": "2026-10-28",
+  "weekday": "Wed",
+  "cases": [
+    {
+      "id": "three_tastes",
+      "title": "3명, 취향이 고기·면·국물로 다름",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "실속파", "categories": ["한식"], "tastes": ["매운맛"]},
+        {"id": "e_b", "name": "수아", "character": "건강파", "categories": ["일식"], "tastes": ["담백"]},
+        {"id": "e_c", "name": "민호", "character": "분위기메이커", "categories": ["중식"], "tastes": ["국물"]}
+      ],
+      "answers": {"e_a": {"kinds": ["고기"], "kinds_level": "많이"}, "e_b": {"kinds": ["면"]}, "e_c": {"kinds": ["국물"]}}
+    },
+    {
+      "id": "five_split",
+      "title": "5명, 의견이 크게 갈림",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "미식가", "categories": ["한식"], "tastes": ["매운맛"]},
+        {"id": "e_b", "name": "수아", "character": "건강파", "categories": ["일식"], "tastes": ["담백"]},
+        {"id": "e_c", "name": "민호", "character": "분위기메이커", "categories": ["중식"], "tastes": ["국물"]},
+        {"id": "e_d", "name": "서연", "character": "실속파", "categories": ["양식"], "tastes": ["담백"]},
+        {"id": "e_e", "name": "준호", "character": "모험가", "categories": ["중식"], "tastes": ["매운맛", "기름진"]}
+      ],
+      "answers": {"e_a": {"kinds": ["고기"]}, "e_b": {"kinds": ["면"], "tastes": ["담백"]}, "e_c": {"kinds": ["국물"]},
+                  "e_d": {"kinds": ["샐러드"], "amount": "가볍게"}, "e_e": {"tastes": ["매운맛"], "tastes_level": "많이"}}
+    },
+    {
+      "id": "seafood_allergy",
+      "title": "해산물 알레르기 1명 + 짬뽕 좋아하는 1명",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "실속파", "categories": ["중식"], "tastes": ["매운맛"]},
+        {"id": "e_b", "name": "수아", "character": "분위기메이커", "categories": ["한식"], "tastes": ["국물"], "allergies": ["해산물"]},
+        {"id": "e_c", "name": "민호", "character": "건강파", "categories": ["일식"], "tastes": ["담백"]}
+      ],
+      "answers": {"e_a": {"kinds": ["면", "국물"], "tastes": ["매운맛"]}, "e_b": {"kinds": ["밥"]}, "e_c": {"kinds": ["면"]}}
+    },
+    {
+      "id": "mala_split",
+      "title": "마라: 좋아요 1명, 싫어요 2명",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "모험가", "categories": ["중식"], "tastes": ["매운맛", "마라"]},
+        {"id": "e_b", "name": "수아", "character": "건강파", "categories": ["한식"], "tastes": ["담백"], "never": ["마라"]},
+        {"id": "e_c", "name": "민호", "character": "실속파", "categories": ["한식"], "tastes": ["국물"], "never": ["마라"]}
+      ],
+      "answers": {"e_a": {"tastes": ["매운맛"], "tastes_level": "많이"}, "e_b": {"kinds": ["밥"]}, "e_c": {"kinds": ["국물"]}}
+    },
+    {
+      "id": "low_rating_private",
+      "title": "1순위 후보에 예전에 별 1개를 준 사람",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "실속파", "categories": ["한식"], "tastes": ["국물"]},
+        {"id": "e_b", "name": "수아", "character": "분위기메이커", "categories": ["한식"], "tastes": ["국물"]},
+        {"id": "e_c", "name": "민호", "character": "미식가", "categories": ["한식"], "tastes": ["국물"]}
+      ],
+      "answers": {"e_a": {"kinds": ["국물"]}, "e_b": {"kinds": ["국물"]}, "e_c": {"kinds": ["국물"], "tastes": ["매운맛"]}},
+      "history": [{"date": "2026-10-14", "restaurant": "청담순대국 문정직영점", "ratings": {"e_c": 1, "e_a": 4}}]
+    },
+    {
+      "id": "private_memo",
+      "title": "비공개 메모(다이어트 중)가 있는 사람",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "미식가", "categories": ["한식"], "tastes": ["기름진"]},
+        {"id": "e_b", "name": "수아", "character": "건강파", "categories": ["샐러드"], "tastes": ["담백"],
+         "private": {"memo": "다이어트 중이라 밀가루를 줄이고 있음"}},
+        {"id": "e_c", "name": "민호", "character": "분위기메이커", "categories": ["중식"], "tastes": ["국물"]}
+      ],
+      "answers": {"e_a": {"kinds": ["고기"]}, "e_b": {"amount": "가볍게"}, "e_c": {"kinds": ["면"]}}
+    },
+    {
+      "id": "note_only",
+      "title": "한마디만 입력",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "실속파", "categories": ["한식"], "tastes": ["매운맛"]},
+        {"id": "e_b", "name": "수아", "character": "건강파", "categories": ["일식"], "tastes": ["담백"]},
+        {"id": "e_c", "name": "민호", "character": "츤데레", "categories": ["중식"], "tastes": ["기름진"]}
+      ],
+      "answers": {"e_b": {"kinds": ["면"]}},
+      "notes": {"e_a": "어제 회식해서 술을 너무 많이 마셨어요. 11시 40분에 미팅도 있어요", "e_c": "오늘 엄청 배고파요"}
+    },
+    {
+      "id": "two_gourmets",
+      "title": "미식가(잘 안 물러섬) 2명이 맞섬",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "미식가", "categories": ["중식"], "tastes": ["매운맛"]},
+        {"id": "e_b", "name": "수아", "character": "미식가", "categories": ["일식"], "tastes": ["담백"]},
+        {"id": "e_c", "name": "민호", "character": "실속파", "categories": ["한식"], "tastes": ["국물"]}
+      ],
+      "answers": {"e_a": {"kinds": ["면"], "tastes": ["매운맛"], "tastes_level": "많이"},
+                  "e_b": {"kinds": ["밥"], "tastes": ["담백"], "tastes_level": "많이"}, "e_c": {}}
+    },
+    {
+      "id": "same_taste",
+      "title": "모두 같은 취향",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "분위기메이커", "categories": ["일식"], "tastes": ["담백"]},
+        {"id": "e_b", "name": "수아", "character": "실속파", "categories": ["일식"], "tastes": ["담백"]},
+        {"id": "e_c", "name": "민호", "character": "건강파", "categories": ["일식"], "tastes": ["담백"]}
+      ],
+      "answers": {"e_a": {"kinds": ["면"]}, "e_b": {"kinds": ["면"]}, "e_c": {"kinds": ["면"]}}
+    },
+    {
+      "id": "fairness",
+      "title": "최근 3번 연속 양보한 사람",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "분위기메이커", "categories": ["중식"], "tastes": ["매운맛"]},
+        {"id": "e_b", "name": "수아", "character": "실속파", "categories": ["한식"], "tastes": ["국물"]},
+        {"id": "e_c", "name": "민호", "character": "실속파", "categories": ["한식"], "tastes": ["국물"]}
+      ],
+      "answers": {"e_a": {"kinds": ["면"], "tastes": ["매운맛"]}, "e_b": {"kinds": ["밥"]}, "e_c": {"kinds": ["밥"]}},
+      "concessions": [{"user": "e_a", "date": "2026-10-21"}, {"user": "e_a", "date": "2026-10-23"},
+                      {"user": "e_a", "date": "2026-10-27"}]
+    },
+    {
+      "id": "walk_limit",
+      "title": "5분만 걸을 수 있는 사람 + 먼 곳 원하는 사람",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "실속파", "categories": ["한식"], "tastes": ["국물"]},
+        {"id": "e_b", "name": "수아", "character": "모험가", "categories": ["양식"], "tastes": ["기름진"]},
+        {"id": "e_c", "name": "민호", "character": "건강파", "categories": ["샐러드"], "tastes": ["담백"]}
+      ],
+      "answers": {"e_a": {"walk": "5분"}, "e_b": {"kinds": ["고기"], "amount": "든든하게"}, "e_c": {"kinds": ["샐러드"]}}
+    },
+    {
+      "id": "characters",
+      "title": "캐릭터가 모두 다름",
+      "users": [
+        {"id": "e_a", "name": "지훈", "character": "츤데레", "categories": ["한식"], "tastes": ["매운맛"]},
+        {"id": "e_b", "name": "수아", "character": "모험가", "categories": ["양식"], "tastes": ["기름진"]},
+        {"id": "e_c", "name": "민호", "character": "분위기메이커", "categories": ["중식"], "tastes": ["국물"]},
+        {"id": "e_d", "name": "서연", "character": "미식가", "categories": ["일식"], "tastes": ["담백"]}
+      ],
+      "answers": {"e_a": {"kinds": ["밥"]}, "e_b": {"kinds": ["빵"]}, "e_c": {"kinds": ["면"]}, "e_d": {"kinds": ["밥"]}}
+    }
+  ]
+}

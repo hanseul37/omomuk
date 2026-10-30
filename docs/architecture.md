@@ -177,6 +177,19 @@ flowchart LR
 
 드리프트 주입 실험(`lunch monitor experiment`)은 가상 팀으로 400일을 돌리며 220일째에 숨은 취향을 바꾸고, 20일마다 이 파이프라인을 돌려 감지 → 재학습 → shadow → 승격을 그래프로 남긴다.
 
+## LLM 평가 (LLMOps, `lunch eval`)
+
+| | 만족도 모델 (MLOps) | LLM 에이전트 (LLMOps) |
+|---|---|---|
+| 바꾸는 것 | 학습 데이터·피처·알고리즘 | 프롬프트(`prompts/`)·모델 ID·검사 코드 |
+| 평가 데이터 | 날짜순 뒤 20% 별점 + 가상 팀 협상 시뮬레이션 | 고정 케이스 12개 (`evals/cases.json`) |
+| 지표 | MAE, 그룹·최저 만족도 | 규칙 대체율, 검사 위반, 안전 위반, 결과 만족도, LLM 심사 점수 |
+| 관문 | 오프라인 → 시스템 → shadow | `evals/baseline.json` 대비 (`--gate`), CI에서 프롬프트가 바뀐 커밋마다 |
+| 기록 | MLflow `lunch-satisfaction`·레지스트리 | MLflow `lunch-llm-eval`, Langfuse 데이터셋 `lunch-eval`·trace |
+
+LLM 클라이언트가 호출마다 시도 횟수와 걸린 검사를 모으고(`llm.client.CALLS`), 평가가 검사 오류 문구를 위반 종류로 나눈다.
+심사위원은 중재자 모델이 `prompts/judge.md` 기준으로 협상 대화를 1~5점으로 매긴다.
+
 ## 시뮬레이터
 
 가상 팀원에게 숨은 취향(분류·태그 선호, 걷기 싫은 정도, 질림)을 주고 식당마다 숨은 맛 점수를 붙인다.

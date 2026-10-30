@@ -83,7 +83,26 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - mock 협상(가상 팀 시뮬레이션)은 남기지 않는다
 - 프롬프트에 팀원 취향·비공개 메모가 들어가므로, 로컬(직접 띄운) Langfuse에만 보낸다
 
-## 8. 로컬 개발 (Docker 없이)
+## 8. LLM 평가 (`lunch eval`)
+프롬프트·모델·에이전트 코드를 바꿀 때 나아졌는지 숫자로 비교하고, 나빠지면 막는다.
+- 케이스: `evals/cases.json` 12개 (취향이 갈리는 3·5명, 해산물 알레르기, 마라 호불호, 별점 낮은 곳, 비공개 메모,
+  한마디만 입력, 미식가끼리, 같은 취향, 연속 양보, 도보 제한, 캐릭터 섞임)
+- 케이스마다 `lunch_eval` 데이터베이스를 새로 만들고 날짜·예측기(규칙 기반)를 고정한다. LLM 말고는 매번 같은 조건
+- 실행 (compose가 떠 있을 때, 실제 LLM):
+  ```
+  uv run --env-file .env lunch eval                    # 한 번씩, 약 10분
+  uv run --env-file .env lunch eval --runs 2 --gate    # 두 번씩 평균, 기준값보다 나빠지면 실패
+  uv run --env-file .env lunch eval --cases five_split,seafood_allergy   # 일부만
+  ```
+  Langfuse에도 남기려면 `LANGFUSE_ENABLED=true LANGFUSE_HOST=http://127.0.0.1:3000 LANGFUSE_PUBLIC_KEY=pk-lf-lunch-local LANGFUSE_SECRET_KEY=sk-lf-lunch-local`
+- 지표: 규칙 대체율, 첫 시도 통과율, 검사 종류별 위반 수, 안전(하드 제약·비공개·별점 노출, 0이어야 함), 결과의 그룹·최저 예상 만족도,
+  라운드, 설득 근거 비율, LLM 호출·토큰·시간, LLM 심사위원 점수(존댓말·논리·캐릭터·다양성, 1~5)
+- 결과: `evals/results/<프롬프트 버전>.json`, MLflow `lunch-llm-eval`, Langfuse 데이터셋 `lunch-eval`(Datasets → 실행끼리 비교)
+- 관문(`--gate`): `evals/baseline.json`과 비교해 안전 위반이 있거나, 규칙 대체율 +5%p, 그룹 만족도 -0.1, 심사 점수 -0.3을 넘으면 실패
+- 프롬프트를 고쳐 나아졌으면 `--save-baseline`으로 기준값을 갱신해 함께 커밋한다
+- CI: `prompts/`, `src/lunch/negotiation/`, `src/lunch/llm/`, `evals/`가 바뀐 커밋에서 `--runs 2 --gate` (GitLab CI 변수 `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL` 필요)
+
+## 9. 로컬 개발 (Docker 없이)
 - DB는 Postgres 하나다. `DATABASE_URL`이 없으면 compose의 postgres(`127.0.0.1:5432`, `lunch` DB)에 붙는다
   - `lunch simulate`·`lunch train`·`lunch pipeline`의 `--db`는 데이터베이스 이름(기본 `lunch_sim`)이나 주소. 시뮬레이션은 그 데이터베이스를 지우고 새로 만든다 (운영 `lunch`는 지우지 못하게 막혀 있다)
 - 테스트: `uv run python -m pytest -q` (mock LLM). Docker로 임시 Postgres를 띄우고 테스트마다 새 데이터베이스를 쓴다.
@@ -91,7 +110,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - 화면만: `uv run --env-file .env streamlit run src/lunch/ui/app.py` (`LUNCH_API_URL`이 없으면 협상을 화면 프로세스에서 직접 돌린다)
 - MLflow는 `MLFLOW_TRACKING_URI`가 없으면 compose의 http://localhost:5050
 
-## 9. AWS로 옮길 때
+## 10. AWS로 옮길 때
 - EC2(메모리 8GB 이상, Langfuse까지면 16GB)에 Docker Engine을 설치하고 저장소와 `.env`를 올려 `docker compose up -d --build`
 - 열 포트는 8501(화면)만. 나머지 화면은 SSH 터널로 본다
 - 나중에 떼어낼 때: Postgres → RDS(`DATABASE_URL`), MinIO → S3(`--artifacts-destination`, Langfuse S3 설정), Redis → ElastiCache(`REDIS_URL`)

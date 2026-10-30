@@ -29,3 +29,30 @@ test:
     - uv run python -m pytest -q
   after_script:
     - uv cache prune --ci
+
+# 실제 LLM 평가 (evals/): 프롬프트·에이전트·LLM 코드가 바뀐 커밋에서만, 아니면 수동으로.
+# CI 변수 NVIDIA_API_KEY, AGENT_MODEL, MEDIATOR_MODEL이 있어야 돈다 (없으면 건너뜀).
+# 회사 근처 음식점(data/restaurants.json)이 저장소에 없으면 CI 변수 RESTAURANTS_JSON(파일 타입)으로 넣는다.
+llm-eval:
+  stage: test
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+  variables:
+    POSTGRES_DB: lunch
+    POSTGRES_PASSWORD: test
+    DATABASE_URL: postgresql://postgres:test@postgres:5432/lunch
+    LLM_PROVIDER: nvidia
+  rules:
+    - if: '$NVIDIA_API_KEY == null || $NVIDIA_API_KEY == ""'
+      when: never
+    - changes: [prompts/**/*, evals/**/*, src/lunch/llm/**/*, src/lunch/negotiation/**/*, src/lunch/note.py]
+    - when: manual
+      allow_failure: true
+  script:
+    - uv sync --locked
+    - '[ -f data/restaurants.json ] || cp "$RESTAURANTS_JSON" data/restaurants.json'
+    - uv run lunch eval --runs 2 --gate
+  artifacts:
+    when: always
+    paths: [evals/results/]
