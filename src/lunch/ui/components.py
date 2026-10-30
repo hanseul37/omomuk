@@ -1,6 +1,7 @@
 """화면 조각. 데이터는 받기만 하고 DB·LLM은 건드리지 않는다."""
 import json
 import math
+import re
 from html import escape
 
 import streamlit as st
@@ -113,6 +114,8 @@ CHAT_CSS = """
       box-shadow:3px 3px 0 rgba(43,43,43,.12);}
 .seat.me .say {border-color:var(--mine); box-shadow:3px 3px 0 rgba(184,70,27,.25);}
 .say b {color:var(--mine);}
+b.pl {color:#8A3A14;} b.pp {color:var(--ink);}
+.me .nego-bubble b.pl, .me .nego-bubble b.pp {color:#FFF;}
 .say.wait {color:var(--muted); border-style:dashed; padding-right:14px;}
 .say .seal {top:-12px; right:-8px; width:36px; height:36px; font-size:.72rem;}
 .say::after {content:""; position:absolute; top:calc(50% - 7px); width:14px; height:14px; background:#FFF;
@@ -185,7 +188,7 @@ def bubble_html(m, names: dict[str, str], order: list[str], candidates: dict[str
     """대리인 발언 하나. 내 대리인은 오른쪽, 예상 만족도는 내 것만 (show_score면 모두)."""
     r = candidates[m.target_restaurant_id]
     if m.agent == "mediator":
-        return f'<div class="nego-judge"><b>⚖️ 중재자: {escape(r["name"])}</b>{escape(m.reason)}</div>'
+        return f'<div class="nego-judge"><b>⚖️ 중재자: {escape(r["name"])}</b>{bold_names(m.reason, names, candidates)}</div>'
     mine = m.agent == me
     seal, tone = SEALS[m.action]
     score = f" · 예상 만족도 {m.score:.1f}" if m.score and (mine or show_score) else ""
@@ -195,7 +198,7 @@ def bubble_html(m, names: dict[str, str], order: list[str], candidates: dict[str
         f'<div class="nego-row{" me" if mine else ""}{" fresh" if fresh else ""}">'
         f'<div class="nego-face" aria-hidden="true">{avatar(m.agent, order)}</div><div class="nego-col">'
         f'<div class="nego-who">{who}</div>'
-        f'<div class="nego-bubble">{escape(m.reason)}'
+        f'<div class="nego-bubble">{bold_names(m.reason, names, candidates)}'
         f'<div><span class="nego-place">📍 {escape(r["name"])} · 도보 {r["walk_min"]}분{score}{map_link(r)}</span></div>'
         + (f'<div class="nego-args">{args}</div>' if args else "")
         + (f'<div class="nego-cond">조건: {escape(m.concession)}</div>' if m.concession else "")
@@ -221,6 +224,19 @@ def leader_of(pool: list[str], backers: dict) -> str | None:
     if not pool or not backers[pool[0]] or (len(pool) > 1 and len(backers[pool[1]]) == len(backers[pool[0]])):
         return None
     return pool[0]
+
+
+def bold_names(text: str, names: dict[str, str], candidates: dict[str, dict]) -> str:
+    """발언을 HTML로: 가게 이름(전체·지점 뺀 이름)과 사람 이름(님 포함)을 굵게. 긴 이름부터 한 번에 바꿔 겹치지 않게."""
+    places = {n for r in candidates.values() for n in (r["name"], short_name(r["name"])) if len(n) >= 2}
+    people = {n for u, n in names.items() if u != "mediator" and len(n) >= 2}
+    kinds = {escape(n): "pl" for n in places} | {escape(n): "pp" for n in people - places}
+    if not kinds:
+        return escape(text)
+    pattern = re.compile("|".join(re.escape(k) + ("(?:님)?" if v == "pp" else "")
+                                  for k, v in sorted(kinds.items(), key=lambda kv: -len(kv[0]))))
+    return pattern.sub(lambda m: f'<b class="{kinds.get(m.group(0), kinds.get(m.group(0)[:-1], "pp"))}">{m.group(0)}</b>',
+                       escape(text))
 
 
 def short_name(name: str) -> str:
@@ -249,7 +265,7 @@ def scene_html(rnd: int, msgs: list, order: list[str], names: dict[str, str], ca
             seal, tone = SEALS[m.action]
             where = short_name(candidates[m.target_restaurant_id]["name"])
             head = "" if where in m.reason else f"<b>{escape(where)}</b> "  # 발언에 이름이 있으면 두 번 쓰지 않는다
-            say = (f'<div class="{cls}">{head}{escape(m.reason)}'
+            say = (f'<div class="{cls}">{head}{bold_names(m.reason, names, candidates)}'
                    f'<span class="seal {tone}" role="img" aria-label="{seal}">{seal}</span></div>')
         else:
             say = f'<div class="{cls} wait">…</div>'

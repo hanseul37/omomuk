@@ -98,3 +98,10 @@ def test_quick_buttons(conn):
     next(b for b in at.button if b.label == "다시 참여할게요").click().run()
     assert daily_inputs(conn, today())["u_sua"] == {}
     assert not at.exception
+
+
+def test_bold_names_in_speech():
+    from lunch.ui.components import bold_names
+    c, n = {"x": {"name": "싸움의고수 문정법조타운점"}, "y": {"name": "담옥"}}, {"a": "수아", "mediator": "중재자"}
+    out = bold_names("수아님, 싸움의고수보다 담옥이 <좋아요>", n, c)
+    assert out == ('<b class="pp">수아님</b>, <b class="pl">싸움의고수</b>보다 <b class="pl">담옥</b>이 &lt;좋아요&gt;')
