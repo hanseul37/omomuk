@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" width="1600" height="960" font-family="Pretendard, 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"><defs><marker id="a-2563EB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2563EB"/></marker><marker id="a-16A34A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#16A34A"/></marker><marker id="a-9333EA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#9333EA"/></marker><marker id="a-64748B" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#64748B"/></marker></defs>
+<rect width="1600" height="960" fill="#fff"/>
+<text x="40" y="44" font-size="24" font-weight="800" fill="#0F172A">점심 협상 에이전트 · 시스템 구조</text>
+<text x="40" y="70" font-size="13" fill="#475569">docker compose 한 번으로 뜨는 컨테이너들. 계산은 코드, 말은 LLM.</text>
+<rect x="236" y="96" width="1084" height="200" rx="16" fill="#F1F6FF" stroke="#2563EB33"/><text x="256" y="126" font-size="14" font-weight="800" fill="#2563EB">실시간 · 점심 협상</text><text x="256" y="144" font-size="11.5" fill="#475569">요청은 큐로, 협상은 워커가 끝까지</text>
+<rect x="236" y="316" width="1084" height="200" rx="16" fill="#F0F9F3" stroke="#16A34A33"/><text x="256" y="346" font-size="14" font-weight="800" fill="#16A34A">MLOps · 예측 모델</text><text x="256" y="364" font-size="11.5" fill="#475569">매일 02:00 감시 → 재학습 → 관문 → shadow</text>
+<rect x="236" y="536" width="1084" height="170" rx="16" fill="#F7F1FE" stroke="#9333EA33"/><text x="256" y="566" font-size="14" font-weight="800" fill="#9333EA">LLMOps · 추적과 평가</text><text x="256" y="584" font-size="11.5" fill="#475569">발언 품질을 숫자로, 나빠지면 CI가 막음</text>
+<rect x="236" y="726" width="1084" height="190" rx="16" fill="#F4F6F9" stroke="#64748B33"/><text x="256" y="756" font-size="14" font-weight="800" fill="#64748B">저장소</text><text x="256" y="774" font-size="11.5" fill="#475569">Alembic이 스키마를 관리</text>
+<rect x="1356" y="96" width="230" height="200" rx="16" fill="#F4F6F9" stroke="#64748B33"/><text x="1376" y="126" font-size="14" font-weight="800" fill="#64748B">외부</text>
+<rect x="40" y="179" width="178" height="92" rx="12" fill="#fff" stroke="#334155" stroke-width="1.6"/>
+<rect x="40" y="179" width="5" height="92" rx="2" fill="#334155"/>
+<text x="56" y="203" font-size="15" font-weight="700" fill="#0F172A">팀원 브라우저</text>
+<text x="56" y="223" font-size="12" fill="#475569">오늘의 취향·한마디</text>
+<text x="56" y="239" font-size="12" fill="#475569">결과 보기·별점</text>
+<rect x="276" y="179" width="178" height="92" rx="12" fill="#fff" stroke="#2563EB" stroke-width="1.6"/>
+<rect x="276" y="179" width="5" height="92" rx="2" fill="#2563EB"/>
+<text x="292" y="203" font-size="15" font-weight="700" fill="#0F172A">ui</text>
+<text x="292" y="223" font-size="12" fill="#475569">원형 탁자 장면으로</text>
+<text x="292" y="239" font-size="12" fill="#475569">라운드마다 보여 줌</text>
+<rect x="292" y="249" width="73" height="16" rx="8" fill="#FF4B4B1A"/><circle cx="300" cy="257" r="3" fill="#FF4B4B"/><text x="306" y="261" font-size="10.5" font-weight="600" fill="#FF4B4B">Streamlit</text>
+<rect x="490" y="179" width="178" height="92" rx="12" fill="#fff" stroke="#2563EB" stroke-width="1.6"/>
+<rect x="490" y="179" width="5" height="92" rx="2" fill="#2563EB"/>
+<text x="506" y="203" font-size="15" font-weight="700" fill="#0F172A">api</text>
+<text x="506" y="223" font-size="12" fill="#475569">협상 등록·진행 조회</text>
+<text x="506" y="239" font-size="12" fill="#475569">SSE 실시간 스트림</text>
+<rect x="506" y="249" width="60" height="16" rx="8" fill="#0096881A"/><circle cx="514" cy="257" r="3" fill="#009688"/><text x="520" y="261" font-size="10.5" font-weight="600" fill="#009688">FastAPI</text>
+<rect x="704" y="179" width="178" height="92" rx="12" fill="#fff" stroke="#2563EB" stroke-width="1.6"/>
+<rect x="704" y="179" width="5" height="92" rx="2" fill="#2563EB"/>
+<text x="720" y="203" font-size="15" font-weight="700" fill="#0F172A">redis</text>
+<text x="720" y="223" font-size="12" fill="#475569">협상 작업 큐</text>
+<text x="720" y="239" font-size="12" fill="#475569">(재시도·워커 여러 개)</text>
+<rect x="720" y="249" width="47" height="16" rx="8" fill="#DC382D1A"/><circle cx="728" cy="257" r="3" fill="#DC382D"/><text x="734" y="261" font-size="10.5" font-weight="600" fill="#DC382D">Redis</text>
+<rect x="918" y="179" width="178" height="92" rx="12" fill="#fff" stroke="#2563EB" stroke-width="1.6"/>
+<rect x="918" y="179" width="5" height="92" rx="2" fill="#2563EB"/>
+<text x="934" y="203" font-size="15" font-weight="700" fill="#0F172A">worker</text>
+<text x="934" y="223" font-size="12" fill="#475569">후보 선정·라운드 진행</text>
+<text x="934" y="239" font-size="12" fill="#475569">설득 근거 사실 확인</text>
+<rect x="934" y="249" width="54" height="16" rx="8" fill="#3776AB1A"/><circle cx="942" cy="257" r="3" fill="#3776AB"/><text x="948" y="261" font-size="10.5" font-weight="600" fill="#3776AB">Python</text>
+<rect x="276" y="399" width="392" height="92" rx="12" fill="#fff" stroke="#16A34A" stroke-width="1.6"/>
+<rect x="276" y="399" width="5" height="92" rx="2" fill="#16A34A"/>
+<text x="292" y="423" font-size="15" font-weight="700" fill="#0F172A">scheduler</text>
+<text x="292" y="443" font-size="12" fill="#475569">11:00 오늘 협상</text>
+<text x="292" y="459" font-size="12" fill="#475569">02:00 재학습 파이프라인</text>
+<rect x="292" y="469" width="60" height="16" rx="8" fill="#024DFD1A"/><circle cx="300" cy="477" r="3" fill="#024DFD"/><text x="306" y="481" font-size="10.5" font-weight="600" fill="#024DFD">Prefect</text>
+<rect x="358.2" y="469" width="73" height="16" rx="8" fill="#7B61FF1A"/><circle cx="366.2" cy="477" r="3" fill="#7B61FF"/><text x="372.2" y="481" font-size="10.5" font-weight="600" fill="#7B61FF">Evidently</text>
+<rect x="704" y="399" width="178" height="92" rx="12" fill="#fff" stroke="#16A34A" stroke-width="1.6"/>
+<rect x="704" y="399" width="5" height="92" rx="2" fill="#16A34A"/>
+<text x="720" y="423" font-size="15" font-weight="700" fill="#0F172A">mlflow</text>
+<text x="720" y="443" font-size="12" fill="#475569">실험·레지스트리</text>
+<text x="720" y="459" font-size="12" fill="#475569">champion·shadow 별칭</text>
+<rect x="720" y="469" width="54" height="16" rx="8" fill="#0194E21A"/><circle cx="728" cy="477" r="3" fill="#0194E2"/><text x="734" y="481" font-size="10.5" font-weight="600" fill="#0194E2">MLflow</text>
+<rect x="918" y="399" width="178" height="92" rx="12" fill="#fff" stroke="#16A34A" stroke-width="1.6"/>
+<rect x="918" y="399" width="5" height="92" rx="2" fill="#16A34A"/>
+<text x="934" y="423" font-size="15" font-weight="700" fill="#0F172A">predictor</text>
+<text x="934" y="443" font-size="12" fill="#475569">예상 만족도 1~5</text>
+<text x="934" y="459" font-size="12" fill="#475569">shadow 점수는 기록만</text>
+<rect x="934" y="469" width="60" height="16" rx="8" fill="#0096881A"/><circle cx="942" cy="477" r="3" fill="#009688"/><text x="948" y="481" font-size="10.5" font-weight="600" fill="#009688">FastAPI</text>
+<rect x="1000.2" y="469" width="67" height="16" rx="8" fill="#2E7D321A"/><circle cx="1008.2" cy="477" r="3" fill="#2E7D32"/><text x="1014.2" y="481" font-size="10.5" font-weight="600" fill="#2E7D32">LightGBM</text>
+<rect x="276" y="604" width="392" height="92" rx="12" fill="#fff" stroke="#9333EA" stroke-width="1.6"/>
+<rect x="276" y="604" width="5" height="92" rx="2" fill="#9333EA"/>
+<text x="292" y="628" font-size="15" font-weight="700" fill="#0F172A">lunch eval</text>
+<text x="292" y="648" font-size="12" fill="#475569">고정 케이스 12개 협상</text>
+<text x="292" y="664" font-size="12" fill="#475569">규칙 대체·안전·심사 점수</text>
+<rect x="292" y="674" width="54" height="16" rx="8" fill="#3776AB1A"/><circle cx="300" cy="682" r="3" fill="#3776AB"/><text x="306" y="686" font-size="10.5" font-weight="600" fill="#3776AB">Python</text>
+<rect x="351.6" y="674" width="73" height="16" rx="8" fill="#FC6D261A"/><circle cx="359.6" cy="682" r="3" fill="#FC6D26"/><text x="365.6" y="686" font-size="10.5" font-weight="600" fill="#FC6D26">GitLab CI</text>
+<rect x="918" y="604" width="178" height="92" rx="12" fill="#fff" stroke="#9333EA" stroke-width="1.6"/>
+<rect x="918" y="604" width="5" height="92" rx="2" fill="#9333EA"/>
+<text x="934" y="628" font-size="15" font-weight="700" fill="#0F172A">langfuse</text>
+<text x="934" y="648" font-size="12" fill="#475569">협상 = trace 하나</text>
+<text x="934" y="664" font-size="12" fill="#475569">재시도 이유까지 기록</text>
+<rect x="934" y="674" width="67" height="16" rx="8" fill="#E11D481A"/><circle cx="942" cy="682" r="3" fill="#E11D48"/><text x="948" y="686" font-size="10.5" font-weight="600" fill="#E11D48">Langfuse</text>
+<rect x="276" y="804" width="606" height="92" rx="12" fill="#fff" stroke="#64748B" stroke-width="1.6"/>
+<rect x="276" y="804" width="5" height="92" rx="2" fill="#64748B"/>
+<text x="292" y="828" font-size="15" font-weight="700" fill="#0F172A">postgres</text>
+<text x="292" y="848" font-size="12" fill="#475569">lunch(운영) · lunch_sim(가상 팀) · lunch_eval</text>
+<text x="292" y="864" font-size="12" fill="#475569">mlflow · prefect · langfuse</text>
+<rect x="292" y="874" width="80" height="16" rx="8" fill="#3367911A"/><circle cx="300" cy="882" r="3" fill="#336791"/><text x="306" y="886" font-size="10.5" font-weight="600" fill="#336791">PostgreSQL</text>
+<rect x="918" y="804" width="178" height="92" rx="12" fill="#fff" stroke="#64748B" stroke-width="1.6"/>
+<rect x="918" y="804" width="5" height="92" rx="2" fill="#64748B"/>
+<text x="934" y="828" font-size="15" font-weight="700" fill="#0F172A">minio</text>
+<text x="934" y="848" font-size="12" fill="#475569">모델 파일</text>
+<text x="934" y="864" font-size="12" fill="#475569">Langfuse 원본 이벤트</text>
+<rect x="934" y="874" width="47" height="16" rx="8" fill="#C72E491A"/><circle cx="942" cy="882" r="3" fill="#C72E49"/><text x="948" y="886" font-size="10.5" font-weight="600" fill="#C72E49">MinIO</text>
+<rect x="1132" y="804" width="150" height="92" rx="12" fill="#fff" stroke="#64748B" stroke-width="1.6"/>
+<rect x="1132" y="804" width="5" height="92" rx="2" fill="#64748B"/>
+<text x="1148" y="828" font-size="15" font-weight="700" fill="#0F172A">clickhouse</text>
+<text x="1148" y="848" font-size="12" fill="#475569">Langfuse 조회용</text>
+<text x="1148" y="864" font-size="12" fill="#475569">이벤트 저장</text>
+<rect x="1148" y="874" width="80" height="16" rx="8" fill="#E3B5051A"/><circle cx="1156" cy="882" r="3" fill="#E3B505"/><text x="1162" y="886" font-size="10.5" font-weight="600" fill="#E3B505">ClickHouse</text>
+<rect x="1376" y="179" width="190" height="92" rx="12" fill="#fff" stroke="#334155" stroke-width="1.6"/>
+<rect x="1376" y="179" width="5" height="92" rx="2" fill="#334155"/>
+<text x="1392" y="203" font-size="15" font-weight="700" fill="#0F172A">NVIDIA Build</text>
+<text x="1392" y="223" font-size="12" fill="#475569">에이전트 발언·한마디 해석</text>
+<text x="1392" y="239" font-size="12" fill="#475569">중재자·심사위원</text>
+<rect x="1392" y="249" width="93" height="16" rx="8" fill="#76B9001A"/><circle cx="1400" cy="257" r="3" fill="#76B900"/><text x="1406" y="261" font-size="10.5" font-weight="600" fill="#76B900">NVIDIA Build</text>
+<path d="M 218 225 L 276 225" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#a-2563EB)"/>
+<circle cx="247.0" cy="211.0" r="9" fill="#2563EB"/><text x="247.0" y="215.0" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<path d="M 454 225 L 490 225" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#a-2563EB)"/>
+<circle cx="472.0" cy="211.0" r="9" fill="#2563EB"/><text x="472.0" y="215.0" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<path d="M 668 225 L 704 225" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#a-2563EB)"/>
+<path d="M 882 225 L 918 225" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#a-2563EB)"/>
+<circle cx="900.0" cy="211.0" r="9" fill="#2563EB"/><text x="900.0" y="215.0" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<path d="M 1096 225 L 1376 225" fill="none" stroke="#9333EA" stroke-width="2" marker-end="url(#a-9333EA)"/>
+<circle cx="1177.0" cy="213.0" r="9" fill="#9333EA"/><text x="1177.0" y="217.0" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<text x="1216.0" y="217.0" font-size="12" font-weight="600" fill="#9333EA" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">발언 생성</text>
+<path d="M 1007 271 L 1007 399" fill="none" stroke="#2563EB" stroke-width="2" marker-end="url(#a-2563EB)"/>
+<circle cx="1013.8" cy="335.0" r="9" fill="#2563EB"/><text x="1013.8" y="339.0" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+<text x="1059.0" y="339.0" font-size="12" font-weight="600" fill="#2563EB" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">예상 만족도</text>
+<path d="M 606 399 L 606 306 L 793 306 L 793 271" fill="none" stroke="#2563EB" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#a-2563EB)"/>
+<text x="546.0" y="354.5" font-size="12" font-weight="600" fill="#2563EB" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">11:00 오늘 협상</text>
+<path d="M 668 445 L 704 445" fill="none" stroke="#16A34A" stroke-width="2" marker-end="url(#a-16A34A)"/>
+<path d="M 882 445 L 918 445" fill="none" stroke="#16A34A" stroke-width="2" marker-end="url(#a-16A34A)"/>
+<circle cx="900.0" cy="431.0" r="9" fill="#16A34A"/><text x="900.0" y="435.0" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">7</text>
+<path d="M 1096 253 L 1150 253 L 1150 650 L 1096 650" fill="none" stroke="#9333EA" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#a-9333EA)"/>
+<text x="1172.0" y="443.5" font-size="12" font-weight="600" fill="#9333EA" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">추적</text>
+<path d="M 668 650 L 918 650" fill="none" stroke="#9333EA" stroke-width="2" marker-end="url(#a-9333EA)"/>
+<circle cx="723.0" cy="638.0" r="9" fill="#9333EA"/><text x="723.0" y="642.0" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">8</text>
+<text x="793.0" y="642.0" font-size="12" font-weight="600" fill="#9333EA" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="4">평가 점수·데이터셋</text>
+<circle cx="650" cy="417" r="9" fill="#16A34A"/><text x="650" y="421" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">6</text><text x="476" y="443" font-size="12" fill="#475569">감시 → 학습 → 관문</text><text x="476" y="459" font-size="12" fill="#475569">→ shadow 판정·승격</text>
+<text x="476" y="648" font-size="12" fill="#475569">프롬프트가 바뀐 커밋마다</text><text x="476" y="664" font-size="12" fill="#475569">기준값보다 나빠지면 CI 실패</text>
+<text x="1356" y="330" font-size="13" font-weight="800" fill="#0F172A">흐름</text>
+<circle cx="1365" cy="352" r="9" fill="#2563EB"/><text x="1365" y="356" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text><text x="1382" y="356" font-size="12" fill="#0F172A">팀원이 취향을 남기고 별점을 줌</text>
+<circle cx="1365" cy="378" r="9" fill="#2563EB"/><text x="1365" y="382" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text><text x="1382" y="382" font-size="12" fill="#0F172A">화면이 협상을 요청 (큐에 넣음)</text>
+<circle cx="1365" cy="404" r="9" fill="#2563EB"/><text x="1365" y="408" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text><text x="1382" y="408" font-size="12" fill="#0F172A">워커가 협상을 끝까지 실행</text>
+<circle cx="1365" cy="430" r="9" fill="#9333EA"/><text x="1365" y="434" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text><text x="1382" y="434" font-size="12" fill="#0F172A">대리인 발언은 LLM, 검사는 코드</text>
+<circle cx="1365" cy="456" r="9" fill="#2563EB"/><text x="1365" y="460" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text><text x="1382" y="460" font-size="12" fill="#0F172A">점수는 예측 모델이 계산</text>
+<circle cx="1365" cy="482" r="9" fill="#16A34A"/><text x="1365" y="486" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">6</text><text x="1382" y="486" font-size="12" fill="#0F172A">매일 밤 재학습·관문·shadow</text>
+<circle cx="1365" cy="508" r="9" fill="#16A34A"/><text x="1365" y="512" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">7</text><text x="1382" y="512" font-size="12" fill="#0F172A">이긴 모델이 champion으로 교체</text>
+<circle cx="1365" cy="534" r="9" fill="#9333EA"/><text x="1365" y="538" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">8</text><text x="1382" y="538" font-size="12" fill="#0F172A">프롬프트 품질을 평가로 지킴</text>
+</svg>

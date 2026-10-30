@@ -2,9 +2,9 @@
 
 ## 한눈에 보기
 
-![아키텍처](images/architecture.png)
+![아키텍처](images/architecture.svg)
 
-구조도는 `docs/diagrams/architecture.py`(diagrams)로 그린다. 그리는 방법은 그 파일 맨 위에 있다.
+구조도는 `docs/diagrams/architecture_svg.py`로 그린다 (`uv run python docs/diagrams/architecture_svg.py`).
 아래는 모듈 단위 구성이다.
 
 ```mermaid
