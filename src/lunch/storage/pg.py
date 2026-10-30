@@ -2,16 +2,10 @@
 
 코드 전체가 `conn.execute(sql, params)`, `with conn:`, `row["col"]`/`row[0]` 방식이라 이 모양만 맞춘다.
 SQL은 SQLite와 Postgres 양쪽에서 도는 문법만 쓴다 (날짜 계산은 파이썬에서 해서 파라미터로 넘긴다).
+스키마는 Alembic(storage/migrations)이 만든다.
 """
-import re
-
 import psycopg
 from psycopg.types.numeric import FloatLoader
-
-SCHEMA_REWRITES = [  # schema.sql(SQLite)을 Postgres용으로
-    ("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY"),
-    ("DEFAULT CURRENT_TIMESTAMP", "DEFAULT (to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))"),
-]
 
 
 class Row(tuple):
@@ -58,17 +52,6 @@ class PgConnection:
         if rows:
             cur.executemany(placeholders(sql), rows)
         return cur
-
-    def executescript(self, script: str) -> None:
-        for old, new in SCHEMA_REWRITES:
-            script = script.replace(old, new)
-        script = re.sub(r"--[^\n]*", "", script)  # 주석 안의 ; 로 문장이 쪼개지지 않게
-        for stmt in filter(str.strip, script.split(";")):
-            self.raw.execute(stmt)
-
-    def columns(self, table: str) -> set[str]:
-        return {r[0] for r in self.raw.execute(
-            "SELECT column_name FROM information_schema.columns WHERE table_name = %s", (table,))}
 
     def commit(self) -> None:  # autocommit이라 할 일이 없다. 묶어야 하는 쓰기는 with conn: 안에서 한다
         pass

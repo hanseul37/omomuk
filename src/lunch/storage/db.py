@@ -40,9 +40,15 @@ def ts(as_of: str | None = None, days: int = 0) -> str:
 
 
 def init_db(conn: sqlite3.Connection) -> None:
-    conn.executescript(SCHEMA.read_text(encoding="utf-8"))
-    if getattr(conn, "dialect", "sqlite") == "postgres":  # Postgres는 처음부터 지금 스키마라 옛 마이그레이션이 필요 없다
+    """SQLite는 schema.sql로 만들고 옛 DB를 맞춘다. Postgres는 Alembic(lunch db upgrade)이 관리해서 확인만 한다
+    (컨테이너 여러 개가 동시에 스키마를 고치지 않게 compose의 migrate 컨테이너가 한 번만 올린다)."""
+    if getattr(conn, "dialect", "sqlite") == "postgres":
+        migrated = (conn.execute("SELECT to_regclass('alembic_version')").fetchone()[0] is not None
+                    and conn.execute("SELECT version_num FROM alembic_version").fetchone() is not None)
+        if not migrated:
+            raise RuntimeError("Postgres 스키마가 없어요. 먼저 `lunch db upgrade` (docker compose는 migrate 컨테이너)")
         return
+    conn.executescript(SCHEMA.read_text(encoding="utf-8"))
     # 예전 DB 마이그레이션: 예산·최대 도보·가격은 더 쓰지 않고, 식당에 주소·지도 링크를 둔다.
     cols = lambda table: {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
     for table, col in [("profiles", "budget"), ("profiles", "max_walk_min"), ("restaurants", "price")]:

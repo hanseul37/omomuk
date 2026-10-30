@@ -60,7 +60,7 @@ Food/                    # 저장소 루트
     predictor/           # interface.py, rule_based.py, lgbm.py (MLflow champion 모델), remote.py (예측 서비스 호출)
     ml/                  # features.py (학습·예측 공용 피처), train.py (lunch train)
     llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py, tracing.py (Langfuse)
-    storage/             # db.py, schema.sql, pg.py (Postgres 어댑터)
+    storage/             # db.py, schema.sql(SQLite), pg.py (Postgres 어댑터), migrate.py + migrations/ (Alembic, Postgres)
     ui/                  # 화면 전부 (Streamlit): app.py, components.py. 엔진은 ui를 import하지 않는다
     preferences.py       # 오늘의 취향 질문과 답변 → 태그·제약 변환 규칙
     note.py              # 오늘의 한마디(자유 입력) → 취향 답변 (LLM 해석, 계산은 코드)
@@ -97,6 +97,7 @@ Food/                    # 저장소 루트
   - REMOVE: 파일을 삭제만 한 경우
 - 커밋 메시지에 Co-Authored-By 등 attribution 줄을 넣지 않는다.
 - API 키 등 비밀값은 .env에만 둔다. .env는 절대 커밋하지 않는다.
+- 스키마를 바꾸면 schema.sql(SQLite)과 Alembic 마이그레이션(lunch db revision)을 함께 고친다. 기준선 0001은 고치지 않는다.
 - 테스트는 기본적으로 mock LLM으로 돌린다. 실제 API를 쓰는 테스트는 별도 표시(marker)로 분리한다.
 - 실제 LLM 호출 횟수·토큰·지연 시간을 messages 테이블에 기록해서 무료 한도 사용량을 파악할 수 있게 한다.
 - 코드는 최소한으로 작성하되, LLM 응답 형식 오류·API 실패에 대한 에러 처리는 반드시 넣는다.

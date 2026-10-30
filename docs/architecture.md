@@ -189,5 +189,7 @@ flowchart LR
 
 docker compose에서는 Postgres(`lunch` DB), 테스트·로컬 개발은 SQLite(`data/lunch.db`). 같은 SQL이 양쪽에서 돈다:
 `storage/pg.py`가 Postgres 연결을 sqlite3처럼 보이게 하고(`?` 자리표시, `row["col"]`, `with conn:`), 날짜 계산은 파이썬(`ts()`)에서 한다.
+스키마는 SQLite는 `schema.sql`, Postgres는 Alembic 마이그레이션(`storage/migrations`, compose의 `migrate` 컨테이너가 적용)이 만든다.
+둘이 같은지는 `tests/test_postgres.py`가 확인한다.
 시뮬레이션은 항상 별도 SQLite 파일(`data/sim.db`)이라 운영 DB와 섞이지 않는다.
 테이블 설계는 [data_schema.md](data_schema.md). 모든 행에 source(real | sim)가 있고, 모든 예측은 model_version·피처·역할(serve | shadow)과 함께 predictions에 남는다.

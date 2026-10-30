@@ -26,10 +26,17 @@ x-lunch: &lunch
   volumes:
     - reports:/app/data/reports
   depends_on: &lunch-deps
-    postgres: {condition: service_healthy}
+    migrate: {condition: service_completed_successfully}
     redis: {condition: service_healthy}
 
 services:
+  migrate:  # Postgres 스키마를 Alembic으로 최신화하고 끝난다. 다른 앱 컨테이너는 이게 끝난 뒤 뜬다
+    <<: *lunch
+    command: lunch db upgrade
+    restart: "no"
+    depends_on:
+      postgres: {condition: service_healthy}
+
   # ---------- 앱 ----------
   ui:
     <<: *lunch

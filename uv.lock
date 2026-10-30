@@ -2400,6 +2400,7 @@ name = "lunch"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "alembic" },
     { name = "boto3" },
     { name = "evidently" },
     { name = "fastapi" },
@@ -2424,6 +2425,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "alembic", specifier = ">=1.20.1" },
     { name = "boto3", specifier = ">=1.43.122" },
     { name = "evidently", specifier = ">=0.7.23" },
     { name = "fastapi", specifier = ">=0.139.0" },

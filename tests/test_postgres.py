@@ -8,6 +8,7 @@ import os
 import pytest
 
 from lunch.negotiation.engine import run_negotiation
+from lunch.storage import migrate
 from lunch.storage.db import (TABLES, connect, daily_inputs, init_db, load_negotiation, negotiation_on,
                               past_ratings, pending_feedback, save_daily_input, save_feedback, seed)
 
@@ -16,17 +17,52 @@ pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL 없음")
 ALL = ["u_jihoon", "u_sua", "u_minho"]
 
 
+def reset() -> None:
+    """빈 DB에서 Alembic으로 처음부터 올린다."""
+    conn = connect(URL)
+    for t in [*reversed(TABLES), "alembic_version"]:
+        conn.execute(f"DROP TABLE IF EXISTS {t} CASCADE")
+    conn.close()
+    migrate.upgrade(URL)
+
+
 @pytest.fixture
 def conn(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "mock")
+    reset()
+    migrate.upgrade(URL)  # 두 번 올려도 된다
     conn = connect(URL)
-    for t in reversed(TABLES):
-        conn.execute(f"DROP TABLE IF EXISTS {t} CASCADE")
-    init_db(conn)
-    init_db(conn)  # 두 번 불러도 된다
+    init_db(conn)  # Postgres는 확인만
     seed(conn)
     yield conn
     conn.close()
+
+
+def columns_sqlite(tmp_path) -> dict[str, set[str]]:
+    c = connect(tmp_path / "schema.db")
+    init_db(c)
+    return {t: {r["name"] for r in c.execute(f"PRAGMA table_info({t})")} for t in TABLES}
+
+
+def columns_pg() -> dict[str, set[str]]:
+    c = connect(URL)
+    return {t: {r[0] for r in c.execute("SELECT column_name FROM information_schema.columns WHERE table_name = ?",
+                                        (t,))} for t in TABLES}
+
+
+def test_alembic_schema_matches_schema_sql(conn, tmp_path):
+    # schema.sql만 고치고 마이그레이션을 안 만들면(또는 반대면) 여기서 걸린다
+    assert columns_pg() == columns_sqlite(tmp_path)
+
+
+def test_downgrade_then_upgrade(conn):
+    conn.close()
+    migrate.downgrade(URL)
+    assert all(not cols for cols in columns_pg().values())
+    with pytest.raises(RuntimeError, match="db upgrade"):
+        init_db(connect(URL))  # 스키마가 없으면 분명하게 알려 준다
+    migrate.upgrade(URL)
+    assert all(columns_pg().values())
 
 
 def test_negotiation_round_trip(conn):
