@@ -85,39 +85,36 @@ CHAT_CSS = """
 .nego-bar {grid-column:1 / -1; height:4px; border-radius:2px; background:#F3EAE2; overflow:hidden;}
 .nego-bar i {display:block; height:100%; background:var(--mine); transition:width .4s;}
 @media (prefers-reduced-motion: reduce) {.nego-bar i {transition:none;}}
-.scene {display:grid; grid-template-columns:1fr minmax(13rem, 15rem) 1fr; gap:12px 14px; align-items:center;
-        grid-template-areas:"nw n ne" "w c e" "sw s se"; margin:22px 0 10px; padding:22px 18px;
-        border:2.5px solid var(--ink); border-radius:6px; background:#FFFDFA; box-shadow:5px 5px 0 rgba(43,43,43,.1);}
-.scene .c {grid-area:c; position:relative; aspect-ratio:1; container-type:inline-size;}
-.scene .tbl {position:absolute; left:50%; top:50%; width:48%; aspect-ratio:1; transform:translate(-50%,-50%);
-             box-sizing:border-box; border-radius:50%; padding:8%; display:grid; place-content:center; text-align:center;
-             background:radial-gradient(circle at 38% 32%, #EBC08F, #C98B55 68%, #A86E3F); box-shadow:0 3cqw 0 #8A5530;
-             color:#FFF; line-height:1.3;}
-.tbl .r {font-size:6cqw; opacity:.9;}
-.tbl .lead {font-size:7cqw; font-weight:800; word-break:keep-all; margin-top:1cqw;}
-.tbl .lead small {display:block; font-size:5.4cqw; font-weight:600; opacity:.9;}
-.seat {position:absolute; width:26cqw; transform:translate(-50%,-50%); text-align:center;}
-.seat .face {font-size:15cqw; line-height:1.05; filter:drop-shadow(0 1cqw 0 rgba(0,0,0,.12));}
-.seat .nm {font-size:6cqw; font-weight:700; color:var(--ink);}
+.scene {display:grid; grid-template-columns:minmax(0,1fr) 15rem minmax(0,1fr); gap:18px 22px; align-items:center;
+        margin:22px 0 10px; padding:26px 24px; border:2.5px solid var(--ink); border-radius:6px; background:#FFFDFA;
+        box-shadow:5px 5px 0 rgba(43,43,43,.1);}
+.scene .tbl {grid-column:2; align-self:center; justify-self:center; width:14rem; aspect-ratio:1; border-radius:50%;
+             display:grid; place-content:center; text-align:center; color:#FFF; line-height:1.35; padding:1.4rem;
+             box-sizing:border-box; background:radial-gradient(circle at 38% 32%, #EBC08F, #C98B55 68%, #A86E3F);
+             box-shadow:0 10px 0 #8A5530;}
+.tbl .r {font-size:.9rem; opacity:.9;}
+.tbl .lead {font-size:1.15rem; font-weight:800; word-break:keep-all; margin-top:4px;}
+.tbl .lead small {display:block; font-size:.78rem; font-weight:600; opacity:.9;}
+.seat {display:flex; align-items:center; gap:12px;}
+.seat.l {grid-column:1; flex-direction:row-reverse;}
+.seat.r {grid-column:3;}
+.seat .who {flex:none; width:4.6rem; text-align:center;}
+.seat .face {font-size:3.2rem; line-height:1.05; filter:drop-shadow(0 3px 0 rgba(0,0,0,.12));}
+.seat .nm {font-size:.9rem; font-weight:700;}
 .seat.me .nm {color:var(--mine);}
-.say {position:relative; background:#FFF; border:2px solid var(--ink); border-radius:14px; padding:9px 46px 10px 12px;
-      font-size:.88rem; line-height:1.55; word-break:keep-all; box-shadow:3px 3px 0 rgba(43,43,43,.12);}
-.say .hd {font-size:.78rem; font-weight:700; margin-bottom:2px;}
-.say.me .hd {color:var(--mine);}
+.say {position:relative; flex:1; background:#FFF; border:2px solid var(--ink); border-radius:14px;
+      padding:11px 50px 12px 14px; font-size:.95rem; line-height:1.6; word-break:keep-all;
+      box-shadow:3px 3px 0 rgba(43,43,43,.12);}
+.seat.me .say {border-color:var(--mine); box-shadow:3px 3px 0 rgba(184,70,27,.25);}
 .say b {color:var(--mine);}
-.say.wait {color:var(--muted); border-style:dashed; text-align:center; padding-right:12px;}
-.say .seal {top:-12px; right:-8px; width:34px; height:34px; font-size:.7rem;}
-.say::after {content:""; position:absolute; width:12px; height:12px; background:#FFF; border:2px solid var(--ink);
-             transform:rotate(45deg);}
-.say.to-down::after {bottom:-8px; left:calc(50% - 6px); border-top:none; border-left:none;}
-.say.to-up::after {top:-8px; left:calc(50% - 6px); border-bottom:none; border-right:none;}
-.say.to-left::after {left:-8px; top:calc(50% - 6px); border-top:none; border-right:none;}
-.say.to-right::after {right:-8px; top:calc(50% - 6px); border-bottom:none; border-left:none;}
-@media (max-width:640px) {
-  .scene {display:flex; flex-direction:column; align-items:stretch; padding:16px 12px;}
-  .scene .c {width:min(15rem, 70%); align-self:center;}
-  .say::after {display:none;}
-}
+.say.wait {color:var(--muted); border-style:dashed; padding-right:14px;}
+.say .seal {top:-12px; right:-8px; width:36px; height:36px; font-size:.72rem;}
+.say::after {content:""; position:absolute; top:calc(50% - 7px); width:14px; height:14px; background:#FFF;
+             border:2px solid var(--ink); transform:rotate(45deg);}
+.seat.r .say::after {left:-9px; border-top:none; border-right:none;}
+.seat.l .say::after {right:-9px; border-bottom:none; border-left:none;}
+.seat.me .say::after {border-color:var(--mine);}
+.say.wait::after {border-style:dashed;}
 </style>
 """
 SEALS = {"propose": ("제안", "idea"), "counter_propose": ("절충", "idea"), "support": ("찬성", "yes"),
@@ -226,46 +223,38 @@ def short_name(name: str) -> str:
     return " ".join(words[:-1]) if len(words) > 1 and words[-1].endswith("점") else name
 
 
-COMPASS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"]
-POINT = {"n": "to-down", "ne": "to-down", "nw": "to-down", "s": "to-up", "se": "to-up", "sw": "to-up",
-         "e": "to-left", "w": "to-right"}  # 말풍선 꼬리가 탁자 쪽을 향하게
-
-
 def scene_html(rnd: int, msgs: list, order: list[str], names: dict[str, str], candidates: dict[str, dict],
                shortlist: list[str], me: str | None = None, fresh: str | None = None) -> str:
-    """한 라운드를 원형 탁자 그림으로: 가운데 탁자에 둘러앉은 동물, 각자 앉은 방향 칸에 이번 라운드 발언 전문과 도장.
+    """한 라운드를 만화 한 칸으로: 가운데 원형 탁자, 양쪽에 시계 방향으로 앉은 동물과 그 옆에 붙은 발언 전문·도장.
     msgs는 이 라운드까지의 발언 전부. 아직 말하지 않은 사람은 '…'."""
     said = {m.agent: m for m in msgs if m.round == rnd and m.agent != "mediator"}
     pool, backers, _ = standings(msgs, shortlist)
     lead = leader_of(pool, backers)
+    rows = math.ceil(len(order) / 2)
     center = (f'<div class="r">{rnd}라운드</div>'
               + (f'<div class="lead"><small>지금 선두</small>{escape(short_name(candidates[lead]["name"]))}</div>'
                  if lead else ""))
-    seats, says, used = [], [], set()
+    seats = []
     for i, u in enumerate(order):
-        deg = 360 * i / len(order)
-        a = math.radians(deg - 90)
-        seats.append(f'<div class="seat{" me" if u == me else ""}" style="left:{50 + 38 * math.cos(a):.1f}%;'
-                     f'top:{50 + 38 * math.sin(a):.1f}%"><div class="face" aria-hidden="true">{avatar(u, order)}</div>'
-                     f'<div class="nm">{escape(names.get(u, u))}</div></div>')
-        k = round(deg / 45) % 8
-        while COMPASS[k] in used:  # 8명이 넘거나 반올림이 겹치면 다음 칸
-            k = (k + 1) % 8
-        used.add(cell := COMPASS[k])
+        # 오른쪽 위에서 아래로, 이어서 왼쪽 아래에서 위로 (탁자를 시계 방향으로 둘러앉음)
+        side, row = ("r", i + 1) if i < rows else ("l", rows - (i - rows))
         m = said.get(u)
-        hd = (f'<div class="hd">{avatar(u, order)} {escape(names.get(u, u))}'
-              + (' <span title="설득됨">💡</span>' if m and m.persuaded_by else "") + "</div>")
-        cls = f'say {POINT[cell]}{" me" if u == me else ""}{" fresh" if u == fresh else ""}'
+        cls = f'say{" fresh" if u == fresh else ""}'
         if m:
             seal, tone = SEALS[m.action]
             where = short_name(candidates[m.target_restaurant_id]["name"])
             head = "" if where in m.reason else f"<b>{escape(where)}</b> "  # 발언에 이름이 있으면 두 번 쓰지 않는다
-            says.append(f'<div class="{cls}" style="grid-area:{cell};order:{i + 1}">{hd}{head}{escape(m.reason)}'
-                        f'<span class="seal {tone}" role="img" aria-label="{seal}">{seal}</span></div>')
+            say = (f'<div class="{cls}">{head}{escape(m.reason)}'
+                   f'<span class="seal {tone}" role="img" aria-label="{seal}">{seal}</span></div>')
         else:
-            says.append(f'<div class="{cls} wait" style="grid-area:{cell};order:{i + 1}">{hd}…</div>')
-    return (f'<div class="scene"><div class="c" role="img" aria-label="{rnd}라운드 탁자">'
-            f'<div class="tbl">{center}</div>{"".join(seats)}</div>{"".join(says)}</div>')
+            say = f'<div class="{cls} wait">…</div>'
+        seats.append(f'<div class="seat {side}{" me" if u == me else ""}" style="grid-row:{row}">'
+                     f'<div class="who"><div class="face" aria-hidden="true">{avatar(u, order)}</div>'
+                     f'<div class="nm">{escape(names.get(u, u))}'
+                     + (' <span title="설득됨">💡</span>' if m and m.persuaded_by else "")
+                     + f'</div></div>{say}</div>')
+    return (f'<div class="scene"><div class="tbl" style="grid-row:1 / span {rows}" role="img" '
+            f'aria-label="{rnd}라운드 탁자">{center}</div>{"".join(seats)}</div>')
 
 
 def board_html(msgs: list, candidates: dict[str, dict], shortlist: list[str], names: dict[str, str],
