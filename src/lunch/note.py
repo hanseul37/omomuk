@@ -38,7 +38,8 @@ def keyword_parse(note: str) -> NoteAnswers:
 def parse_note(note: str) -> tuple[dict, dict]:
     """(해석한 답변, LLM 사용량). 해석한 답변은 값이 있는 항목만."""
     prompt = render("note.md", note=note, options=dump({f: O[f] for f in FIELDS}))
-    obj, usage = chat_json("agent", [{"role": "user", "content": prompt}], NoteAnswers, mock_obj=keyword_parse(note))
+    obj, usage = chat_json("agent", [{"role": "user", "content": prompt}], NoteAnswers, mock_obj=keyword_parse(note),
+                           name="한마디 해석")
     # 선택지를 전부 고른 목록은 아무것도 안 고른 것과 같다 (LLM이 근거 없이 채운 경우)
     return {k: v for k, v in obj.model_dump(exclude_defaults=True).items()
             if not (isinstance(v, list) and set(v) == set(O[k]))}, usage

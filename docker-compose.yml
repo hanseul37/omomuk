@@ -1,0 +1,225 @@
+# 점심 협상 전체 스택. 비밀값(NVIDIA·카카오 키)은 .env, 나머지는 아래 기본값 (AWS 등 외부에 올릴 땐 CHANGEME를 바꾼다).
+#
+#   docker compose up -d --build                    앱 스택
+#   docker compose --profile langfuse up -d --build Langfuse(LLM 추적·평가)까지
+#
+# 화면 http://localhost:8501 · API http://localhost:8700/docs · MLflow http://localhost:5050
+# Prefect http://localhost:4200 · Langfuse http://localhost:3000 (admin@lunch.local / lunch-admin)
+
+x-lunch: &lunch
+  build: .
+  image: lunch:latest
+  restart: unless-stopped
+  env_file: .env
+  environment: &lunch-env
+    DATABASE_URL: postgresql://lunch:${POSTGRES_PASSWORD:-lunch}@postgres:5432/lunch
+    REDIS_URL: redis://:${REDIS_AUTH:-lunch-redis}@redis:6379/1
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    PREFECT_API_URL: http://prefect-server:4200/api
+    LUNCH_PREDICTOR: remote
+    LUNCH_PREDICTOR_URL: http://predictor:8600
+    LUNCH_MODEL_SOURCE: real
+    LANGFUSE_ENABLED: ${LANGFUSE_ENABLED:-false}
+    LANGFUSE_HOST: http://langfuse-web:3000
+    LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-lunch-local}
+    LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-lunch-local}  # CHANGEME
+  volumes:
+    - reports:/app/data/reports
+  depends_on: &lunch-deps
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+
+services:
+  # ---------- 앱 ----------
+  ui:
+    <<: *lunch
+    command: streamlit run src/lunch/ui/app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
+    environment:
+      <<: *lunch-env
+      LUNCH_API_URL: http://api:8700
+    ports: ["8501:8501"]
+    depends_on: {<<: *lunch-deps, api: {condition: service_started}}
+
+  api:
+    <<: *lunch
+    command: lunch api --port 8700
+    ports: ["8700:8700"]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8700/health"]
+      interval: 5s
+      retries: 20
+
+  worker:  # 여러 개 띄우려면: docker compose up -d --scale worker=2
+    <<: *lunch
+    command: lunch worker
+    depends_on: {<<: *lunch-deps, predictor: {condition: service_started}}
+
+  predictor:
+    <<: *lunch
+    command: lunch serve --host 0.0.0.0 --port 8600 --source real
+    depends_on: {<<: *lunch-deps, mlflow: {condition: service_healthy}}
+
+  scheduler:  # 평일 11:00 오늘 협상, 매일 02:00 재학습 (한국 시간)
+    <<: *lunch
+    command: lunch schedule
+    depends_on: {<<: *lunch-deps, prefect-server: {condition: service_healthy}, mlflow: {condition: service_healthy}}
+
+  # ---------- MLOps ----------
+  mlflow:
+    <<: *lunch
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql+psycopg://lunch:${POSTGRES_PASSWORD:-lunch}@postgres:5432/mlflow
+      --artifacts-destination s3://mlflow --serve-artifacts --allowed-hosts "*"
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-lunch-minio}
+    ports: ["5050:5000"]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:5000/health"]
+      interval: 5s
+      retries: 30
+    depends_on:
+      postgres: {condition: service_healthy}
+      minio: {condition: service_healthy}
+
+  prefect-server:
+    <<: *lunch
+    command: prefect server start --host 0.0.0.0 --port 4200
+    environment:
+      PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://lunch:${POSTGRES_PASSWORD:-lunch}@postgres:5432/prefect
+      PREFECT_UI_API_URL: http://localhost:4200/api
+      PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+    ports: ["4200:4200"]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:4200/api/health"]
+      interval: 5s
+      retries: 30
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  # ---------- 저장소 ----------
+  postgres:  # 데이터베이스: lunch(앱), mlflow, prefect, langfuse
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lunch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lunch}  # CHANGEME
+      POSTGRES_DB: lunch
+      TZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lunch"]
+      interval: 3s
+      retries: 20
+
+  redis:  # 협상 큐(db 1)와 Langfuse 큐가 같이 쓴다
+    image: redis:7
+    restart: unless-stopped
+    command: --requirepass ${REDIS_AUTH:-lunch-redis} --maxmemory-policy noeviction
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_AUTH:-lunch-redis}", "ping"]
+      interval: 3s
+      retries: 20
+
+  minio:  # S3 호환 저장소: MLflow 모델 파일(mlflow 버킷), Langfuse 이벤트(langfuse 버킷)
+    image: cgr.dev/chainguard/minio
+    restart: unless-stopped
+    entrypoint: sh
+    command: -c 'mkdir -p /data/mlflow /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-lunch-minio}  # CHANGEME
+    ports: ["127.0.0.1:9001:9001"]  # 콘솔은 이 PC에서만
+    volumes: [miniodata:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      retries: 20
+
+  # ---------- Langfuse (profile: langfuse) ----------
+  langfuse-web:
+    profiles: [langfuse]
+    image: docker.langfuse.com/langfuse/langfuse:4
+    restart: unless-stopped
+    environment: &langfuse-env
+      DATABASE_URL: postgresql://lunch:${POSTGRES_PASSWORD:-lunch}@postgres:5432/langfuse
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-lunch-nextauth}  # CHANGEME
+      SALT: ${LANGFUSE_SALT:-lunch-salt}  # CHANGEME
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}  # CHANGEME: openssl rand -hex 32
+      TELEMETRY_ENABLED: "false"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-lunch-clickhouse}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-lunch-minio}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-lunch-minio}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: ${REDIS_AUTH:-lunch-redis}
+      # 처음 뜰 때 조직·프로젝트·API 키·관리자 계정을 만든다 (앱이 이 키로 추적을 보낸다)
+      LANGFUSE_INIT_ORG_ID: lunch
+      LANGFUSE_INIT_ORG_NAME: lunch
+      LANGFUSE_INIT_PROJECT_ID: lunch-agents
+      LANGFUSE_INIT_PROJECT_NAME: lunch-agents
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-lunch-local}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-lunch-local}
+      LANGFUSE_INIT_USER_EMAIL: admin@lunch.local
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:-lunch-admin}  # CHANGEME
+    ports: ["3000:3000"]
+    depends_on: &langfuse-deps
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      minio: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+
+  langfuse-worker:
+    profiles: [langfuse]
+    image: docker.langfuse.com/langfuse/langfuse-worker:4
+    restart: unless-stopped
+    environment: *langfuse-env
+    depends_on: *langfuse-deps
+
+  clickhouse:
+    profiles: [langfuse]
+    image: clickhouse/clickhouse-server:25.12
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-lunch-clickhouse}
+    volumes:
+      - clickhousedata:/var/lib/clickhouse
+      - clickhouselogs:/var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      retries: 20
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  clickhousedata:
+  clickhouselogs:
+  reports:

@@ -51,6 +51,7 @@ def main(argv=None) -> None:
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8700)
     sub.add_parser("worker", help="협상 워커: Redis 큐(REDIS_URL)에서 협상을 꺼내 실행한다")
+    sub.add_parser("schedule", help="예약 실행 (Prefect): 평일 11:00 오늘 협상, 매일 02:00 재학습")
     sv = sub.add_parser("serve", help="예측 서비스(FastAPI)를 띄운다. 협상 쪽은 LUNCH_PREDICTOR=remote")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8600)
@@ -103,6 +104,11 @@ def main(argv=None) -> None:
     if args.cmd == "worker":
         from lunch.worker import run_worker
         return run_worker()
+    if args.cmd == "schedule":
+        import os
+        os.environ.setdefault("PREFECT_SERVER_ANALYTICS_ENABLED", "false")
+        from lunch.schedule import run
+        return run()
     if args.cmd == "serve":
         import os
         import uvicorn

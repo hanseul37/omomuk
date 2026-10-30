@@ -6,7 +6,7 @@ import time
 from openai import OpenAI
 from pydantic import BaseModel
 
-from lunch.llm import mock
+from lunch.llm import mock, tracing
 from lunch.llm.rate_limit import RateLimiter
 
 FORMAT_RETRIES = 4  # 규칙 기반 발언 대체를 줄이려고 늘림 (총 5번 시도)
@@ -66,13 +66,25 @@ def _extract_json(text: str) -> str:
     return text[start:end + 1]
 
 
-def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=None, client=None):
+def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=None, client=None, name=None):
     """messages를 보내고 model_cls로 검증된 객체와 사용량을 돌려준다.
 
     check(obj)가 ValueError를 던지면 형식 오류와 똑같이 재시도한다 (최대 FORMAT_RETRIES회).
+    name: 추적(Langfuse)에 보일 이름 (예: '수아 R2'). 시도마다 generation이 남는다.
     """
     if provider() == "mock":
         return mock.respond(mock_obj)
+    with tracing.observe(name or role, metadata={"role": role}) as turn:
+        try:
+            obj, usage = _chat_json(role, messages, model_cls, check, client)
+        except LLMFormatError as e:  # 끝내 실패: 호출 측이 규칙 발언으로 대신한다
+            tracing.update(turn, level="ERROR", status_message=str(e))
+            raise
+        tracing.update(turn, output=obj.model_dump(mode="json"), metadata={"role": role, **usage})
+        return obj, usage
+
+
+def _chat_json(role, messages, model_cls, check, client):
     client = client or _get_client()
     model = model_name(role)
     # NIM 권장 방식. json_object 모드는 빈 객체도 허용해서 쓰지 않는다.
@@ -82,26 +94,31 @@ def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=N
     messages = list(messages)
     usage = {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": model}
     error = None
-    for _ in range(FORMAT_RETRIES + 1):
+    temperature = 0.9 if role == "agent" else 0.7  # 에이전트 발언은 말투가 다양하도록 조금 더 높게
+    for attempt in range(1, FORMAT_RETRIES + 2):
         _wait_rate_limit()
-        start = time.perf_counter()
-        # 에이전트 발언은 말투가 다양하도록 조금 더 높게, 중재자 판정 이유는 차분하게.
-        resp = client.chat.completions.create(model=model, messages=messages,
-                                              temperature=0.9 if role == "agent" else 0.7, **kwargs)
-        usage["latency_ms"] += int((time.perf_counter() - start) * 1000)
-        if resp.usage:
-            usage["tokens_in"] += resp.usage.prompt_tokens
-            usage["tokens_out"] += resp.usage.completion_tokens
-        msg = resp.choices[0].message
-        # 추론 모델은 guided_json 결과를 본문 대신 reasoning_content에 담기도 한다.
-        text = msg.content or (getattr(msg, "model_extra", None) or {}).get("reasoning_content") or ""
-        try:
-            obj = model_cls.model_validate_json(_extract_json(text))
-            if check:
-                check(obj)
-            return obj, usage
-        except ValueError as e:  # pydantic ValidationError도 ValueError다
-            error = e
-            messages += [{"role": "assistant", "content": text},
-                         {"role": "user", "content": f"형식 오류: {e}\n스키마에 맞는 JSON 객체 하나만 다시 출력해."}]
+        with tracing.observe(f"시도 {attempt}", as_type="generation", model=model, input=list(messages),
+                             model_parameters={"temperature": temperature}) as gen:
+            start = time.perf_counter()
+            resp = client.chat.completions.create(model=model, messages=messages, temperature=temperature, **kwargs)
+            usage["latency_ms"] += int((time.perf_counter() - start) * 1000)
+            if resp.usage:
+                usage["tokens_in"] += resp.usage.prompt_tokens
+                usage["tokens_out"] += resp.usage.completion_tokens
+            msg = resp.choices[0].message
+            # 추론 모델은 guided_json 결과를 본문 대신 reasoning_content에 담기도 한다.
+            text = msg.content or (getattr(msg, "model_extra", None) or {}).get("reasoning_content") or ""
+            tokens = {"input": resp.usage.prompt_tokens, "output": resp.usage.completion_tokens} if resp.usage else None
+            try:
+                obj = model_cls.model_validate_json(_extract_json(text))
+                if check:
+                    check(obj)
+                tracing.update(gen, output=text, usage_details=tokens)
+                return obj, usage
+            except ValueError as e:  # pydantic ValidationError도 ValueError다
+                error = e
+                # 어떤 검사에 걸려 다시 쓰게 했는지 남긴다 (프롬프트를 고칠 때 가장 많이 보는 정보)
+                tracing.update(gen, output=text, usage_details=tokens, level="WARNING", status_message=str(e)[:500])
+                messages += [{"role": "assistant", "content": text},
+                             {"role": "user", "content": f"형식 오류: {e}\n스키마에 맞는 JSON 객체 하나만 다시 출력해."}]
     raise LLMFormatError(f"{FORMAT_RETRIES + 1}회 시도 후에도 형식 오류: {error}", usage)

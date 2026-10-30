@@ -114,8 +114,10 @@ def train(db_path, source: str = "sim", artifact_dir=None, min_rows: int = 50) -
     if champion:
         metrics |= {"champion_mae": mae(champion[1], yte), "champion_version": int(champion[0])}
     exp = mlflow.get_experiment_by_name(EXPERIMENT)
+    # MLflow 서버(http)를 쓰면 모델 파일은 서버가 정한 저장소(MinIO/S3)로 간다. 로컬 DB일 때만 폴더를 정한다.
+    local = not tracking_uri().startswith("http")
     exp_id = exp.experiment_id if exp else mlflow.create_experiment(
-        EXPERIMENT, artifact_location=Path(artifact_dir or ROOT / "mlruns").resolve().as_uri())
+        EXPERIMENT, artifact_location=Path(artifact_dir or ROOT / "mlruns").resolve().as_uri() if local else None)
     with mlflow.start_run(experiment_id=exp_id) as run:
         mlflow.set_tags({"source": source, "db": str(db_path), "test_from": cut})
         mlflow.log_params(PARAMS)

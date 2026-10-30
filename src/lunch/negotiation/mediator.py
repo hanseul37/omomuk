@@ -19,7 +19,8 @@ def decide(s: State, rnd: int) -> tuple[Message, dict]:
     msgs = [{"role": "system", "content": prompt},
             {"role": "user", "content": "판정 메시지를 JSON 하나로 출력해."}]
     try:
-        obj, usage = chat_json("mediator", msgs, Message, mock_obj=rule, check=lambda m: check_text(m.reason))
+        obj, usage = chat_json("mediator", msgs, Message, mock_obj=rule, check=lambda m: check_text(m.reason),
+                               name="중재자 판정")
     except LLMFormatError as e:
         obj, usage = rule, e.usage
     # LLM이 다른 식당을 골라도 코드 판정으로 덮어쓴다.

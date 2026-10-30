@@ -2,7 +2,8 @@ import json
 import sqlite3
 from datetime import date
 
-from lunch.llm.client import model_name
+from lunch.llm import tracing
+from lunch.llm.client import model_name, provider
 from lunch.negotiation.agents import agent_message, prompt_version
 from lunch.negotiation.mediator import decide
 from lunch.negotiation.protocol import Message, State
@@ -122,7 +123,23 @@ def log_predictions(conn, nid: int, predictor, source: str, user_ids, rids, pred
 def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[str, str] | None = None,
                     context: dict | None = None, source: str = "real", predictor: Predictor | None = None,
                     on_message=None, answers: dict[str, dict] | None = None, on_start=None) -> dict:
-    """on_start(협상 id): 협상 행이 생기는 즉시 부른다 (워커가 진행 상황을 API에 알릴 때)."""
+    """on_start(협상 id): 협상 행이 생기는 즉시 부른다 (워커가 진행 상황을 API에 알릴 때).
+    실제 LLM으로 돌 때는 협상 하나가 Langfuse trace 하나가 된다 (가상 팀 시뮬레이션·mock은 추적하지 않는다)."""
+    if provider() == "mock":
+        return _run_negotiation(conn, user_ids, notes, context, source, predictor, on_message, answers, on_start)
+    try:
+        with tracing.observe("negotiation", as_type="agent", input={"users": user_ids, "answers": answers or {}},
+                             metadata={"source": source, "prompt_version": prompt_version()}) as trace:
+            res = _run_negotiation(conn, user_ids, notes, context, source, predictor, on_message, answers, on_start)
+            tracing.update(trace, output={"status": res["status"], "rounds": res["rounds"],
+                                          "restaurant": res["restaurant"]["name"]},
+                           metadata={"negotiation_id": res["id"], "source": source, "prompt_version": prompt_version()})
+        return res
+    finally:  # 협상 span이 닫힌 뒤에 보낸다 (워커는 작업마다 프로세스가 끝나서, 늦게 닫힌 span은 사라진다)
+        tracing.flush()
+
+
+def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_message, answers, on_start) -> dict:
     answers = answers or {}
     notes = notes or {u: a["note"] for u, a in answers.items() if a.get("note")}
     context = {"weekday": date.today().strftime("%a")} | (context or {})

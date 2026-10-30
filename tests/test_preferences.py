@@ -46,7 +46,7 @@ def test_today_walk_filters_candidates(conn):
 def test_answers_reach_prompt_and_note(conn, monkeypatch):
     prompts = []
 
-    def fake_chat(role, msgs, cls, mock_obj=None, check=None):
+    def fake_chat(role, msgs, cls, mock_obj=None, check=None, name=None):
         prompts.append(msgs[0]["content"])
         return mock_obj, {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": "fake"}
 

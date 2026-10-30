@@ -1,0 +1,15 @@
+.git
+.venv
+.env
+.uv-cache
+.pytest_cache
+**/__pycache__
+mlruns
+data/*.db
+data/*.db-journal
+data/*.log
+data/*.truth.json
+data/reports
+data/restaurants.json.bak
+docs
+tests
