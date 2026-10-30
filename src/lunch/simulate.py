@@ -169,7 +169,7 @@ def report(conn) -> dict:
     rows = conn.execute(
         "SELECT u.name, f.satisfaction, p.predicted_score FROM feedback f "
         "JOIN negotiations n ON n.id = f.negotiation_id JOIN users u ON u.id = f.user_id "
-        "JOIN predictions p ON p.negotiation_id = f.negotiation_id AND p.user_id = f.user_id "
+        "JOIN predictions p ON p.negotiation_id = f.negotiation_id AND p.user_id = f.user_id AND p.role = 'serve' "
         "AND p.restaurant_id = n.result_restaurant_id WHERE f.source = 'sim'").fetchall()
     if not rows:
         return {"negotiations": 0, "labels": 0}

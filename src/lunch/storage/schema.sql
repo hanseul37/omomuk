@@ -75,6 +75,9 @@ CREATE TABLE IF NOT EXISTS predictions (
     restaurant_id   TEXT NOT NULL REFERENCES restaurants(id),
     predicted_score REAL NOT NULL,
     model_version   TEXT NOT NULL,
+    features        TEXT,            -- 예측할 때 쓴 피처 값 (JSON). 학습은 다시 계산하지 않고 이 값을 쓴다
+    feature_version TEXT,            -- 피처 목록 해시 (ml.features.FEATURE_VERSION)
+    role            TEXT NOT NULL DEFAULT 'serve' CHECK (role IN ('serve', 'shadow')),  -- shadow: 협상엔 안 쓰고 기록만
     created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

@@ -1,12 +1,10 @@
 import sqlite3
-from datetime import date
 
 import mlflow
 import mlflow.lightgbm
 
-from lunch.ml.features import FEATURES, History, eaten_tags, frame, labeled, load_restaurants
+from lunch.ml.features import FEATURES, FeatureBuilder, frame
 from lunch.ml.train import CHAMPION, model_name, tracking_uri
-from lunch.predictor.rule_based import RuleBasedPredictor
 
 MIN_LABELS = 10  # 만족도 기록이 이보다 적은 사람은 규칙 기반 점수를 쓴다
 
@@ -34,24 +32,13 @@ class LGBMPredictor:
     def __init__(self, conn: sqlite3.Connection, source: str = "real", loaded=None):
         self.model, self.version = loaded or load_champion(source)
         self.conn, self.source = conn, source
-        self.rule = RuleBasedPredictor(conn)
-        self.restaurants = load_restaurants(conn)
-        self.hist, self.upto = History(), ""
-
-    def _sync(self, as_of: str) -> None:
-        """as_of 전날까지의 만족도를 History에 넣는다. 날짜가 앞으로만 가면 새로 생긴 기록만 더한다."""
-        if as_of < self.upto:
-            self.hist, self.upto = History(), ""
-        for r in labeled(self.conn, self.source, before=as_of, since=self.upto):
-            self.hist.add(r["user_id"], self.restaurants[r["rid"]], r["satisfaction"], r["day"], eaten_tags(r))
-        self.upto = as_of
+        self.features = FeatureBuilder(conn, source)  # 협상 엔진도 이걸로 예측 당시 피처를 기록한다
 
     def predict(self, user_ids, restaurant_ids, context):
-        out = self.rule.predict(user_ids, restaurant_ids, context)
-        self._sync(context.get("date") or date.today().isoformat())
-        answers = context.get("answers", {})
-        keys = [(u, r) for u in user_ids if self.hist.user_count(u) >= MIN_LABELS for r in restaurant_ids]
+        out = self.features.rule.predict(user_ids, restaurant_ids, context)
+        keys = [(u, r) for u in user_ids for r in restaurant_ids]
+        rows = self.features.rows(user_ids, restaurant_ids, context, rule_scores=out)
+        keys = [k for k in keys if self.features.hist.user_count(k[0]) >= MIN_LABELS]
         if keys:
-            rows = [self.hist.row(u, self.restaurants[r], answers.get(u, {}), context, out[(u, r)]) for u, r in keys]
-            out |= {k: min(5.0, max(1.0, float(p))) for k, p in zip(keys, self.model.predict(frame(rows)))}
+            out |= {k: min(5.0, max(1.0, float(p))) for k, p in zip(keys, self.model.predict(frame([rows[k] for k in keys])))}
         return out

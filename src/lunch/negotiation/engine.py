@@ -8,6 +8,7 @@ from lunch.negotiation.mediator import decide
 from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
 from lunch.preferences import CHARACTER_STYLE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
+from lunch.ml.features import FEATURE_VERSION, FeatureBuilder, dump_row
 from lunch.storage.db import attach_menus, rating_details
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
@@ -96,6 +97,21 @@ def recent_points(conn: sqlite3.Connection, user_ids: list[str], as_of: str | No
     return {r[0]: r[1] for r in rows}
 
 
+def log_predictions(conn, nid: int, predictor, source: str, user_ids, rids, preds: dict, context: dict) -> None:
+    """예측 점수와 그때 쓴 피처를 함께 남긴다. 예측기가 규칙 기반이어도 피처를 남겨서 나중 학습 데이터가 된다.
+    피처 계산기는 예측기에 붙여 두고 다시 쓴다 (History를 처음부터 다시 읽지 않게)."""
+    fb = getattr(predictor, "features", None)
+    if fb is None:
+        fb = predictor.features = FeatureBuilder(conn, source)
+    rows = fb.rows(user_ids, rids, context)
+    with conn:
+        conn.executemany(
+            "INSERT INTO predictions (negotiation_id, user_id, restaurant_id, predicted_score, model_version, features, "
+            "feature_version, role) VALUES (?, ?, ?, ?, ?, ?, ?, 'serve')",
+            [(nid, u, r, preds[(u, r)], predictor.version, dump_row(rows[(u, r)]), FEATURE_VERSION)
+             for u in user_ids for r in rids])
+
+
 def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[str, str] | None = None,
                     context: dict | None = None, source: str = "real", predictor: Predictor | None = None,
                     on_message=None, answers: dict[str, dict] | None = None) -> dict:
@@ -141,11 +157,8 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
         preds = predictor.predict(user_ids, [r["id"] for r in candidates],
                                   context | {"notes": notes, "answers": answers})
         candidates = pick_candidates(candidates, user_ids, preds)
-        with conn:
-            conn.executemany(
-                "INSERT INTO predictions (negotiation_id, user_id, restaurant_id, predicted_score, model_version) "
-                "VALUES (?, ?, ?, ?, ?)",
-                [(nid, u, r["id"], preds[(u, r["id"])], predictor.version) for u in user_ids for r in candidates])
+        log_predictions(conn, nid, predictor, source, user_ids, [r["id"] for r in candidates], preds,
+                        context | {"notes": notes, "answers": answers})
         s = State(users, {r["id"]: r for r in candidates}, preds, recent_points(conn, user_ids, context.get("date")), notes,
                   answers, ratings=rating_details(conn, context.get("date")))
         # 1라운드 전에는 그룹 점수 상위로 임시 압축. 1라운드가 끝나면 제안을 반영해 다시 정한다.

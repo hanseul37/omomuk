@@ -35,6 +35,10 @@ def init_db(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE restaurants ADD COLUMN {col} TEXT")
     if "dishes" not in cols("restaurants"):
         conn.execute("ALTER TABLE restaurants ADD COLUMN dishes TEXT NOT NULL DEFAULT '[]'")
+    for col, ddl in [("features", "TEXT"), ("feature_version", "TEXT"),
+                     ("role", "TEXT NOT NULL DEFAULT 'serve' CHECK (role IN ('serve', 'shadow'))")]:
+        if col not in cols("predictions"):
+            conn.execute(f"ALTER TABLE predictions ADD COLUMN {col} {ddl}")
     if "menu_item_id" not in cols("feedback"):
         conn.execute("ALTER TABLE feedback ADD COLUMN menu_item_id INTEGER REFERENCES menu_items(id)")
     conn.commit()
@@ -223,7 +227,8 @@ def load_negotiation(conn: sqlite3.Connection, nid: int) -> dict:
     """협상 기록 화면용: 협상, 발언, 후보 식당, 예측 점수, 양보를 한 번에 읽는다."""
     neg = dict(conn.execute("SELECT * FROM negotiations WHERE id = ?", (nid,)).fetchone())
     preds = {(r["user_id"], r["restaurant_id"]): r["predicted_score"] for r in conn.execute(
-        "SELECT user_id, restaurant_id, predicted_score FROM predictions WHERE negotiation_id = ? ORDER BY id", (nid,))}
+        "SELECT user_id, restaurant_id, predicted_score FROM predictions WHERE negotiation_id = ? AND role = 'serve' "
+        "ORDER BY id", (nid,))}
     rids = list(dict.fromkeys(r for _, r in preds))
     restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in conn.execute(
         f"SELECT * FROM restaurants WHERE id IN ({','.join('?' * len(rids))})", rids)})

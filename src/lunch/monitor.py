@@ -7,14 +7,18 @@
   uv run lunch monitor experiment             드리프트 주입 실험 → data/reports/drift_experiment/
 """
 import json
+import math
 import os
 import shutil
 import warnings
+from collections import Counter
 from pathlib import Path
 
 import mlflow
 import pandas as pd
 
+from lunch.ml.features import FEATURE_VERSION, FEATURES, FeatureBuilder, load_row
+from lunch.ml.train import day_inputs
 from lunch.preferences import wanted_tags
 from lunch.storage.db import ROOT, connect, init_db
 
@@ -30,7 +34,7 @@ def window_frame(conn, source: str, since: str = "", before: str = "9999") -> pd
         "n.context, r.category, r.walk_min, d.answers FROM feedback f "
         "JOIN negotiations n ON n.id = f.negotiation_id "
         "JOIN predictions p ON p.negotiation_id = f.negotiation_id AND p.user_id = f.user_id "
-        "AND p.restaurant_id = n.result_restaurant_id "
+        "AND p.restaurant_id = n.result_restaurant_id AND p.role = 'serve' "
         "JOIN restaurants r ON r.id = n.result_restaurant_id "
         "LEFT JOIN daily_inputs d ON d.date = substr(n.created_at, 1, 10) AND d.user_id = f.user_id "
         "WHERE f.source = ? AND substr(n.created_at, 1, 10) >= ? AND substr(n.created_at, 1, 10) < ? "
@@ -44,6 +48,35 @@ def window_frame(conn, source: str, since: str = "", before: str = "9999") -> pd
                     "predicted": r["predicted_score"], "satisfaction": r["satisfaction"],
                     "residual": r["satisfaction"] - r["predicted_score"]})
     return pd.DataFrame(out, columns=["day", "user_id", "model_version"] + COLUMNS)
+
+
+def same(a, b) -> bool:
+    if isinstance(a, float) and isinstance(b, (int, float)) or isinstance(b, float) and isinstance(a, (int, float)):
+        return (math.isnan(a) and math.isnan(b)) or abs(a - b) < 1e-9
+    return a == b
+
+
+def feature_skew(conn, source: str, since: str = "", before: str = "9999", limit: int = 300) -> dict:
+    """training-serving skew: 예측할 때 기록한 피처와 지금 같은 날짜 기준으로 다시 계산한 피처가 다른 비율.
+    메뉴판·태그를 고쳤거나 피처 코드가 바뀌면 생긴다. 학습은 기록값을 쓰므로, 이 값은 '다시 계산하면 틀어졌을' 정도다."""
+    rows = conn.execute(
+        "SELECT substr(n.created_at, 1, 10) AS day, n.id AS nid, n.context, p.user_id, p.restaurant_id, p.features "
+        "FROM predictions p JOIN negotiations n ON n.id = p.negotiation_id AND n.result_restaurant_id = p.restaurant_id "
+        "WHERE p.role = 'serve' AND p.feature_version = ? AND n.source = ? AND substr(n.created_at, 1, 10) >= ? "
+        "AND substr(n.created_at, 1, 10) < ? ORDER BY n.created_at DESC LIMIT ?",
+        (FEATURE_VERSION, source, since, before, limit)).fetchall()[::-1]  # 최근 것부터 고르고, 날짜순으로 다시 계산
+    if not rows:
+        return {"checked": 0, "skew_rate": 0.0, "features": {}}
+    fb, diffs, bad = FeatureBuilder(conn, source), Counter(), 0
+    for r in rows:
+        notes = dict(conn.execute("SELECT user_id, note FROM daily_notes WHERE negotiation_id = ?", (r["nid"],)).fetchall())
+        ctx = json.loads(r["context"]) | {"date": r["day"], "notes": notes, "answers": day_inputs(conn, r["day"])}
+        now = fb.rows([r["user_id"]], [r["restaurant_id"]], ctx)[(r["user_id"], r["restaurant_id"])]
+        then = load_row(r["features"])
+        changed = [k for k in FEATURES if not same(then.get(k), now.get(k))]
+        bad += bool(changed)
+        diffs.update(changed)
+    return {"checked": len(rows), "skew_rate": bad / len(rows), "features": dict(diffs.most_common(5))}
 
 
 def drifted_columns(snapshot) -> list[str]:
@@ -65,16 +98,18 @@ def check(db, source: str = "sim", current_days: int = 20, reference_days: int =
     conn = connect(db)
     init_db(conn)
     df = window_frame(conn, source, before=as_of or "9999")
-    conn.close()
     days = sorted(df["day"].unique())
+    skew = feature_skew(conn, source, since=days[-current_days] if len(days) >= current_days else "",
+                        before=as_of or "9999")
+    conn.close()
     if len(days) < current_days:
-        return {"retrain": False, "status": "insufficient", "days": len(days)}
+        return {"retrain": False, "status": "insufficient", "days": len(days), "skew": skew}
     cur_from = days[-current_days]
     cur = df[df["day"] >= cur_from]
     model = cur["model_version"].iloc[-1]
     ref_days = sorted(df[(df["day"] < cur_from) & (df["model_version"] == model)]["day"].unique())[-reference_days:]
     if len(ref_days) < 10:
-        return {"retrain": False, "status": "insufficient", "days": len(days), "model": model}
+        return {"retrain": False, "status": "insufficient", "days": len(days), "model": model, "skew": skew}
     ref_from = ref_days[0]
     ref = df[df["day"].isin(ref_days) & (df["model_version"] == model)]
     mae_cur, mae_ref = cur["residual"].abs().mean(), ref["residual"].abs().mean()
@@ -90,7 +125,7 @@ def check(db, source: str = "sim", current_days: int = 20, reference_days: int =
     result = {"retrain": mae_up or bool(TRIGGER_COLUMNS & set(drifted) and mae_cur > mae_ref), "status": "checked",
               "as_of": days[-1], "current_from": cur_from, "reference_from": ref_from,
               "mae_current": float(mae_cur), "mae_reference": float(mae_ref), "mae_up": mae_up,
-              "drifted": drifted, "model": model}
+              "drifted": drifted, "model": model, "skew": skew}
     out = Path(report_dir or ROOT / "data" / "reports")
     out.mkdir(parents=True, exist_ok=True)
     snapshot.save_html(str(out / f"drift-{source}-{days[-1]}.html"))
@@ -103,7 +138,7 @@ def check(db, source: str = "sim", current_days: int = 20, reference_days: int =
             mlflow.set_tags({"source": source, "as_of": days[-1], "drifted": ",".join(drifted),
                              "retrain": str(result["retrain"])})
             mlflow.log_metrics({"mae_current": result["mae_current"], "mae_reference": result["mae_reference"],
-                                "drifted_columns": len(drifted)})
+                                "drifted_columns": len(drifted), "feature_skew_rate": skew["skew_rate"]})
     return result
 
 

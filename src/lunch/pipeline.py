@@ -95,6 +95,8 @@ def retrain(db: str = "data/sim.db", source: str = "sim", min_new: int = 50, mar
     if drift["status"] == "checked":
         print(f"감시: 최근 오차 {drift['mae_current']:.3f} vs 기준 {drift['mae_reference']:.3f}, "
               f"분포 변화 {drift['drifted'] or '없음'} → {'재학습 필요' if drift['retrain'] else '정상'}")
+    if drift.get("skew", {}).get("skew_rate"):
+        print(f"피처 어긋남: 기록값과 다시 계산한 값이 다른 예측 {drift['skew']['skew_rate']:.0%} {drift['skew']['features']}")
     if before is not None and now - before < min_new and not drift["retrain"]:
         print(f"새 만족도 {now - before}건 (기준 {min_new}건) → 재학습 안 함")
         return {"status": "skipped", "labels": now, "champion_labels": before, "monitor": drift}

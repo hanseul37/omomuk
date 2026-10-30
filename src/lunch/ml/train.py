@@ -15,7 +15,7 @@ import mlflow
 import mlflow.lightgbm
 from mlflow import MlflowClient
 
-from lunch.ml.features import FEATURES, History, eaten_tags, frame, labeled, load_restaurants
+from lunch.ml.features import FEATURE_VERSION, FEATURES, History, eaten_tags, frame, labeled, load_restaurants, load_row
 from lunch.predictor.rule_based import RuleBasedPredictor
 from lunch.storage.db import ROOT, connect, init_db
 
@@ -37,12 +37,22 @@ def day_inputs(conn: sqlite3.Connection, day: str) -> dict[str, dict]:
     return {r[0]: json.loads(r[1]) for r in conn.execute("SELECT user_id, answers FROM daily_inputs WHERE date = ?", (day,))}
 
 
+def logged_features(conn: sqlite3.Connection) -> dict[tuple[int, str, str], dict]:
+    """(협상, 사람, 결과 식당) → 예측할 때 기록한 피처. 피처 목록이 지금과 같은 것만."""
+    return {(r[0], r[1], r[2]): load_row(r[3]) for r in conn.execute(
+        "SELECT p.negotiation_id, p.user_id, p.restaurant_id, p.features FROM predictions p "
+        "JOIN negotiations n ON n.id = p.negotiation_id AND n.result_restaurant_id = p.restaurant_id "
+        "WHERE p.role = 'serve' AND p.features IS NOT NULL AND p.feature_version = ?", (FEATURE_VERSION,))}
+
+
 def build_dataset(conn: sqlite3.Connection, source: str):
-    """(X, y, days). 각 날짜의 피처는 그 전날까지의 기록만으로 계산하고, 그날 만족도는 다음 날부터 반영한다."""
+    """(X, y, days, 기록된 피처를 쓴 비율). 예측할 때 기록한 피처가 있으면 그대로 쓰고 (training-serving skew 방지),
+    없는 예전 기록만 그 전날까지의 기록으로 다시 계산한다. 그날 만족도는 다음 날부터 반영한다."""
     restaurants = load_restaurants(conn)
     rule = RuleBasedPredictor(conn)
     hist = History()
-    rows, ys, days = [], [], []
+    logged = logged_features(conn)
+    rows, ys, days, used = [], [], [], 0
     for day, day_rows in groupby(labeled(conn, source), key=lambda r: r["day"]):
         day_rows = list(day_rows)
         answers = day_inputs(conn, day)
@@ -52,16 +62,20 @@ def build_dataset(conn: sqlite3.Connection, source: str):
             notes = {r[0]: r[1] for r in conn.execute("SELECT user_id, note FROM daily_notes WHERE negotiation_id = ?",
                                                       (nid,))}
             rid = neg_rows[0]["rid"]
-            uids = [r["user_id"] for r in neg_rows]
-            scores = rule.predict(uids, [rid], context | {"notes": notes, "answers": answers})
+            missing = [r["user_id"] for r in neg_rows if (nid, r["user_id"], rid) not in logged]
+            scores = rule.predict(missing, [rid], context | {"notes": notes, "answers": answers}) if missing else {}
             for r in neg_rows:
-                rows.append(hist.row(r["user_id"], restaurants[rid], answers.get(r["user_id"], {}), context,
-                                     scores[(r["user_id"], rid)]))
+                if (key := (nid, r["user_id"], rid)) in logged:
+                    rows.append(logged[key])
+                    used += 1
+                else:
+                    rows.append(hist.row(r["user_id"], restaurants[rid], answers.get(r["user_id"], {}), context,
+                                         scores[(r["user_id"], rid)]))
                 ys.append(r["satisfaction"])
                 days.append(day)
         for r in day_rows:
             hist.add(r["user_id"], restaurants[r["rid"]], r["satisfaction"], day, eaten_tags(r))
-    return frame(rows), ys, days
+    return frame(rows), ys, days, used / max(1, len(ys))
 
 
 def mae(a, b) -> float:
@@ -75,7 +89,7 @@ def rmse(a, b) -> float:
 def train(db_path, source: str = "sim", artifact_dir=None, min_rows: int = 50) -> dict:
     conn = connect(db_path)
     init_db(conn)  # 예전 DB에도 메뉴 테이블·컬럼을 만든다
-    X, y, days = build_dataset(conn, source)
+    X, y, days, logged_share = build_dataset(conn, source)
     conn.close()
     if len(y) < min_rows:
         raise ValueError(f"만족도 기록이 {len(y)}건이라 학습하지 않았어요 ({min_rows}건 이상 필요).")
@@ -93,7 +107,7 @@ def train(db_path, source: str = "sim", artifact_dir=None, min_rows: int = 50) -
     mean = sum(ytr) / len(ytr)
     metrics = {"mae": mae(pred, yte), "rmse": rmse(pred, yte), "rule_mae": mae(rule, yte),
                "rule_rmse": rmse(rule, yte), "mean_mae": mae([mean] * len(yte), yte),
-               "train_rows": len(ytr), "test_rows": len(yte)}
+               "train_rows": len(ytr), "test_rows": len(yte), "logged_feature_share": logged_share}
 
     mlflow.set_tracking_uri(tracking_uri())
     champion = champion_on(source, Xte)  # 같은 평가 구간에서 현재 champion도 잰다 (오프라인 관문용)

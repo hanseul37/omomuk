@@ -2,6 +2,7 @@
 
 과거 기록 피처는 History에 그 시점 이전 만족도만 넣고 계산한다 (미래 정보 누수 방지).
 """
+import hashlib
 import json
 import math
 import sqlite3
@@ -20,6 +21,7 @@ NUMERIC = (["walk_min", "price", "wanted_match", "avoided", "walk_limit", "has_i
             "u_mean", "u_n", "ur_mean", "ur_n", "uc_mean", "uc_n", "r_mean", "r_n", "ut_mean", "days_since"]
            + [f"tag_{t}" for t in TAGS])
 FEATURES = CATEGORICAL + NUMERIC
+FEATURE_VERSION = hashlib.sha256(",".join(FEATURES).encode()).hexdigest()[:8]  # 피처 목록이 바뀌면 기록값을 안 쓴다
 
 
 class History:
@@ -68,6 +70,43 @@ class History:
             out[f"{name}_mean"], out[f"{name}_n"] = self.stat(*key)
         out |= {f"tag_{t}": int(t in every) for t in TAGS}
         return out
+
+
+class FeatureBuilder:
+    """예측 시점의 피처. 예측기(LGBMPredictor)와 협상 엔진(기록)이 같이 써서, 기록된 값 = 모델이 실제로 본 입력이 된다.
+    History는 날짜가 앞으로만 가면 새 만족도만 더한다 (시뮬레이션처럼 한 인스턴스로 오래 돌 때 빠르게)."""
+
+    def __init__(self, conn: sqlite3.Connection, source: str):
+        from lunch.predictor.rule_based import RuleBasedPredictor
+        self.conn, self.source = conn, source
+        self.rule = RuleBasedPredictor(conn)
+        self.restaurants = load_restaurants(conn)
+        self.hist, self.upto = History(), ""
+
+    def sync(self, as_of: str) -> None:
+        """as_of 전날까지의 만족도를 History에 넣는다. 날짜가 거꾸로 가면 처음부터 다시."""
+        if as_of < self.upto:
+            self.hist, self.upto = History(), ""
+        for r in labeled(self.conn, self.source, before=as_of, since=self.upto):
+            self.hist.add(r["user_id"], self.restaurants[r["rid"]], r["satisfaction"], r["day"], eaten_tags(r))
+        self.upto = as_of
+
+    def rows(self, user_ids, restaurant_ids, context: dict, rule_scores=None) -> dict[tuple[str, str], dict]:
+        self.sync(context.get("date") or date.today().isoformat())
+        scores = rule_scores or self.rule.predict(user_ids, restaurant_ids, context)
+        answers = context.get("answers", {})
+        return {(u, r): self.hist.row(u, self.restaurants[r], answers.get(u, {}), context, scores[(u, r)])
+                for u in user_ids for r in restaurant_ids}
+
+
+def dump_row(row: dict) -> str:
+    """JSON에는 NaN이 없어서 None으로 저장한다 (Postgres JSON도 NaN을 받지 않는다)."""
+    return json.dumps({k: None if isinstance(v, float) and math.isnan(v) else v for k, v in row.items()},
+                      ensure_ascii=False, default=float)
+
+
+def load_row(text: str) -> dict:
+    return {k: math.nan if v is None and k in NUMERIC else v for k, v in json.loads(text).items()}
 
 
 def eaten_tags(row) -> list[str] | None:
