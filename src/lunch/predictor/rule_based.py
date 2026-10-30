@@ -5,7 +5,7 @@ import sqlite3
 
 from lunch.preferences import (avoided, best_match, options, polarizing_unwanted, wanted_score, wanted_tags,
                                wrong_amount)
-from lunch.storage.db import attach_menus, past_ratings
+from lunch.storage.db import attach_menus, past_ratings, ts
 
 
 def with_rating(pred: float, rating: tuple[float, int] | None) -> float:
@@ -98,6 +98,6 @@ class RuleBasedPredictor:
         시뮬레이터가 예측기 하나를 계속 쓰므로 생성자가 아니라 예측할 때마다 읽는다."""
         rows = self.conn.execute(
             "SELECT participants, result_restaurant_id FROM negotiations WHERE status IN ('agreed', 'decided') "
-            "AND created_at >= datetime(?, ?) AND created_at < datetime(?)",
-            (as_of or "now", f"-{days or self.RECENT_DAYS} days", as_of or "now"))  # 그날 결과는 빼야 학습 때 다시 계산해도 같다
+            "AND created_at >= ? AND created_at < ?",
+            (ts(as_of, -(days or self.RECENT_DAYS)), ts(as_of)))  # 그날 결과는 빼야 학습 때 다시 계산해도 같다
         return {(u, r["result_restaurant_id"]) for r in rows for u in json.loads(r["participants"])}

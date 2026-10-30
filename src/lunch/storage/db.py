@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -12,7 +13,16 @@ MAX_MENU_NAME = 40
 MAX_PRICE = 1_000_000
 
 
+def is_postgres(target) -> bool:
+    return str(target).startswith(("postgresql://", "postgres://"))
+
+
 def connect(path=None) -> sqlite3.Connection:
+    """path(파일 경로 또는 postgresql:// 주소) > DATABASE_URL(Postgres일 때만) > LUNCH_DB_PATH > data/lunch.db."""
+    url = os.environ.get("DATABASE_URL", "")
+    if is_postgres(path or "") or (not path and is_postgres(url)):
+        from lunch.storage.pg import PgConnection
+        return PgConnection(str(path or url))
     path = Path(path or os.environ.get("LUNCH_DB_PATH") or DATA_DIR / "lunch.db")
     if not path.is_absolute():
         path = ROOT / path
@@ -23,8 +33,16 @@ def connect(path=None) -> sqlite3.Connection:
     return conn
 
 
+def ts(as_of: str | None = None, days: int = 0) -> str:
+    """created_at과 같은 꼴('YYYY-MM-DD HH:MM:SS', UTC). as_of가 날짜면 그날 0시. SQLite datetime() 대신 쓴다."""
+    base = datetime.fromisoformat(as_of) if as_of else datetime.now(timezone.utc).replace(tzinfo=None)
+    return (base + timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+
+
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA.read_text(encoding="utf-8"))
+    if getattr(conn, "dialect", "sqlite") == "postgres":  # Postgres는 처음부터 지금 스키마라 옛 마이그레이션이 필요 없다
+        return
     # 예전 DB 마이그레이션: 예산·최대 도보·가격은 더 쓰지 않고, 식당에 주소·지도 링크를 둔다.
     cols = lambda table: {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
     for table, col in [("profiles", "budget"), ("profiles", "max_walk_min"), ("restaurants", "price")]:
@@ -133,8 +151,8 @@ def pending_feedback(conn: sqlite3.Connection, days: int = 2) -> list[dict]:
     rows = conn.execute(
         "SELECT n.id, n.created_at, n.participants, r.id AS rid, r.name AS restaurant FROM negotiations n "
         "JOIN restaurants r ON r.id = n.result_restaurant_id "
-        "WHERE n.status IN ('agreed', 'decided') AND n.source = 'real' AND n.created_at >= datetime('now', ?) "
-        "ORDER BY n.id DESC", (f"-{days} days",)).fetchall()
+        "WHERE n.status IN ('agreed', 'decided') AND n.source = 'real' AND n.created_at >= ? "
+        "ORDER BY n.id DESC", (ts(days=-days),)).fetchall()
     out = []
     for n in rows:
         done = {r[0] for r in conn.execute("SELECT user_id FROM feedback WHERE negotiation_id = ?", (n["id"],))}
@@ -188,7 +206,7 @@ def past_ratings(conn: sqlite3.Connection, as_of: str | None = None) -> dict[tup
     rows = conn.execute(
         "SELECT f.user_id, n.result_restaurant_id, AVG(f.satisfaction), COUNT(*) FROM feedback f "
         "JOIN negotiations n ON n.id = f.negotiation_id WHERE n.result_restaurant_id IS NOT NULL "
-        "AND n.created_at < datetime(?) GROUP BY f.user_id, n.result_restaurant_id", (as_of or "now",))
+        "AND n.created_at < ? GROUP BY f.user_id, n.result_restaurant_id", (ts(as_of),))
     return {(r[0], r[1]): (r[2], r[3]) for r in rows}
 
 
@@ -197,7 +215,7 @@ def rating_details(conn: sqlite3.Connection, as_of: str | None = None) -> dict[t
     out = {k: {"avg": avg, "n": n, "menus": []} for k, (avg, n) in past_ratings(conn, as_of).items()}
     rows = conn.execute(
         "SELECT f.user_id, n.result_restaurant_id, m.name FROM feedback f JOIN negotiations n ON n.id = f.negotiation_id "
-        "JOIN menu_items m ON m.id = f.menu_item_id WHERE n.created_at < datetime(?)", (as_of or "now",))
+        "JOIN menu_items m ON m.id = f.menu_item_id WHERE n.created_at < ?", (ts(as_of),))
     for uid, rid, menu in rows:
         if (uid, rid) in out and menu not in out[(uid, rid)]["menus"]:
             out[(uid, rid)]["menus"].append(menu)
@@ -213,8 +231,9 @@ def past_inputs(conn: sqlite3.Connection, user_id: str, before: str) -> list[dic
 
 def negotiation_on(conn: sqlite3.Connection, day: str) -> sqlite3.Row | None:
     """그날 결과가 난 마지막 협상."""
-    return conn.execute("SELECT * FROM negotiations WHERE json_extract(context, '$.date') = ? "
-                        "AND status IN ('agreed', 'decided') ORDER BY id DESC LIMIT 1", (day,)).fetchone()
+    # JSON 함수는 DB마다 달라서 최근 것만 읽어 파이썬에서 고른다
+    rows = conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') ORDER BY id DESC LIMIT 200")
+    return next((r for r in rows if json.loads(r["context"]).get("date") == day), None)
 
 
 def list_negotiations(conn: sqlite3.Connection, limit: int = 50) -> list[sqlite3.Row]:

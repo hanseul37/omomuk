@@ -16,6 +16,9 @@ dependencies = [
     "openai>=3.37.0",
     "pandas>=2.2,<3",
     "prefect>=3.9.0",
+    "psycopg[binary]>=3.3.6",
+    "redis>=8.1.0",
+    "rq>=3.0.0",
     "streamlit>=1.66.1",
     "uvicorn>=0.54.0",
 ]

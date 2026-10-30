@@ -21,7 +21,9 @@ TOLERANCE = 0.02  # 시스템 관문: champion보다 이만큼까지 낮아도 �
 MIN_PERSON_TOLERANCE = 0.3
 
 
-def resolve(db) -> Path:
+def resolve(db):
+    if "://" in str(db):  # postgresql:// 주소는 그대로
+        return str(db)
     return Path(db) if Path(db).is_absolute() else ROOT / db
 
 

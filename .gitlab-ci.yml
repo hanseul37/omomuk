@@ -14,6 +14,13 @@ cache:
 
 test:
   stage: test
+  services:  # tests/test_postgres.py가 같은 코드를 Postgres에서도 돌린다
+    - name: postgres:17-alpine
+      alias: postgres
+  variables:
+    POSTGRES_DB: lunch
+    POSTGRES_PASSWORD: test
+    TEST_DATABASE_URL: postgresql://postgres:test@postgres:5432/lunch
   script:
     - uv sync --locked
     - uv run python -m pytest -q

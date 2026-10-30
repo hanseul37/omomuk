@@ -96,7 +96,7 @@ def simulate(db_path, days: int = 2000, team_size: int = 6, seed_: int = 0, pred
     path = Path(db_path) if Path(db_path).is_absolute() else ROOT / db_path
     if path.exists():
         path.unlink()  # seed로 언제든 다시 만들 수 있어서 매번 새로 만든다
-    conn = connect(path)
+    conn = connect(path)  # 시뮬레이션은 항상 별도 SQLite 파일 (Postgres 운영 DB와 섞지 않는다)
     conn.execute("PRAGMA synchronous = OFF")  # 수만 번 커밋하므로. 중간에 꺼지면 다시 돌리면 된다
     init_db(conn)
     seed(conn)

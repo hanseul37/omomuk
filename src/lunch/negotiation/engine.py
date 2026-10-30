@@ -9,7 +9,7 @@ from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
 from lunch.preferences import CHARACTER_STYLE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
 from lunch.ml.features import FEATURE_VERSION, FeatureBuilder, dump_row
-from lunch.storage.db import attach_menus, rating_details
+from lunch.storage.db import attach_menus, rating_details, ts
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
 MAX_CANDIDATES = 9
@@ -92,8 +92,8 @@ def shortlist_after_proposals(s: State, proposals: list[Message]) -> list[str]:
 def recent_points(conn: sqlite3.Connection, user_ids: list[str], as_of: str | None = None) -> dict[str, float]:
     # as_of(협상 날짜) 기준 최근 14일. 시뮬레이터는 과거 날짜로 돌아서 현재 시각을 쓰면 안 된다.
     rows = conn.execute(
-        f"SELECT user_id, SUM(points) FROM concessions WHERE created_at >= datetime(?, '-14 days') "
-        f"AND user_id IN ({','.join('?' * len(user_ids))}) GROUP BY user_id", [as_of or "now", *user_ids])
+        f"SELECT user_id, SUM(points) FROM concessions WHERE created_at >= ? "
+        f"AND user_id IN ({','.join('?' * len(user_ids))}) GROUP BY user_id", [ts(as_of, -14), *user_ids])
     return {r[0]: r[1] for r in rows}
 
 
@@ -135,9 +135,9 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
     with conn:
         nid = conn.execute(
             "INSERT INTO negotiations (participants, context, prompt_version, predictor_version, llm_models, source) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
             (json.dumps(user_ids), json.dumps(context, ensure_ascii=False), prompt_version(),
-             predictor.version, json.dumps(llm_models), source)).lastrowid
+             predictor.version, json.dumps(llm_models), source)).fetchone()[0]
         conn.executemany("INSERT INTO daily_notes (negotiation_id, user_id, note) VALUES (?, ?, ?)",
                          [(nid, u, n) for u, n in notes.items() if n])
 
