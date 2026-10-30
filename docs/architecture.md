@@ -1,79 +1,163 @@
 # 아키텍처
 
-## 구성요소: 누구에게 뭘 받아서 뭘 하나
+## 한눈에 보기
 
-| 구성요소 | 쉽게 말하면 | 받는 것 | 하는 일 | 돌려주는 것 |
+```mermaid
+flowchart TB
+  subgraph RT["실시간 경로 (점심 한 번)"]
+    UI["화면 · Streamlit<br/>ui/app.py, ui/components.py"]
+    NOTE["한마디 해석<br/>note.py"]
+    NEG["협상 엔진<br/>negotiation/engine.py"]
+    AG["에이전트 발언·검사<br/>negotiation/agents.py"]
+    PER["설득 검증<br/>negotiation/persuasion.py"]
+    LLM["LLM 클라이언트<br/>llm/client.py → NVIDIA Build / mock"]
+    PRED["예측<br/>predictor/: 규칙 · LightGBM · 원격"]
+  end
+  subgraph BATCH["배치 경로 (사람과 무관)"]
+    MON["드리프트 감시 · Evidently<br/>monitor.py"]
+    PIPE["재학습 파이프라인 · Prefect<br/>pipeline.py"]
+    TRAIN["학습 · LightGBM<br/>ml/train.py, ml/features.py"]
+    SVC["예측 서비스 · FastAPI<br/>service.py"]
+  end
+  DB[("SQLite<br/>storage/")]
+  REG[("MLflow<br/>실험·레지스트리")]
+
+  UI --> NOTE --> LLM
+  UI --> NEG
+  NEG --> PRED
+  NEG --> AG --> LLM
+  AG --> PER
+  NEG --> DB
+  UI --> DB
+  DB --> MON --> PIPE
+  DB --> PIPE --> TRAIN --> REG
+  REG --> SVC
+  PRED -. LUNCH_PREDICTOR=remote .-> SVC
+  PRED -. LUNCH_PREDICTOR=ml .-> REG
+```
+
+실시간 경로와 배치 경로는 DB와 모델 레지스트리로만 연결된다. 엔진은 ui를 import하지 않고, LLM은 `llm/` 한 곳에서만 부른다.
+
+## 구성요소
+
+| 구성요소 | 위치 | 받는 것 | 하는 일 | 돌려주는 것 |
 |---|---|---|---|---|
-| 사용자 화면 | 사람이 보는 앱 | 참여자 선택, 오늘의 한마디, 만족도 (사람) | 입력 전달, 결과 표시 | 협상 요청 (협상 서비스) |
-| 협상 서비스 | 무대이자 감독 | 협상 요청 (화면), 프로필 (저장소) | 후보 필터, 에이전트 차례마다 LLM 호출, 라운드 진행, 합의 판정 | 협상 과정·결과 (화면), 로그 (저장소) |
-| LLM API (NVIDIA Build) | 배우 | 페르소나 대본 + 지금까지의 대화 | 그 사람 입장의 발언 생성 | 발언 1개 (JSON) |
-| 예측 서비스 | 점수 계산기 | 사람·식당 목록·상황 (협상 서비스) | ML 모델로 예상 만족도 계산 | 식당별 점수 |
-| 데이터 저장소 | 기억 | 프로필, 로그, 예측, 만족도 | 저장 | 필요할 때 제공 |
-| 학습 파이프라인 | 밤에 공부하는 사람 | 쌓인 로그·만족도 | 재학습, 기존 모델과 비교 | 더 나은 모델 (레지스트리) |
-| 모델 레지스트리 | 정식 모델 창고 | 새 모델 | 현재 정식(champion) 모델 관리 | 정식 모델 (예측 서비스) |
+| 화면 | `ui/` | 오늘의 취향·한마디·별점 (사람) | 입력 저장, 협상 실행, 라운드마다 원형 탁자 장면 표시 | 협상 요청 |
+| 한마디 해석 | `note.py`, `prompts/note.md` | 자유 입력 한마디 | LLM이 오늘의 취향 선택지(JSON)로 변환, 선택지에 없는 값은 검증으로 거부 | 취향 답변 (버튼 값이 우선) |
+| 협상 엔진 | `negotiation/engine.py` | 참여자, 오늘의 취향 | 후보 거르기·뽑기, 라운드 진행, 합의 판정, 양보 포인트, 2·3순위 | 협상 결과, 발언 로그 |
+| 에이전트 | `negotiation/agents.py`, `prompts/agent.md` | 그 사람의 프로필·캐릭터·예상 만족도·대화 기록 | LLM 발언 생성과 검사(형식, 존댓말, 비공개, 근거 사실 여부), 실패 시 규칙 발언 | 발언 1개 (JSON) |
+| 설득 검증 | `negotiation/persuasion.py` | 발언의 근거(arguments) | 메뉴·양보 이력·전체 순위와 대조, 듣는 사람의 허용 폭 계산 | 설득 여부와 이유 |
+| 중재자 | `negotiation/mediator.py`, `prompts/mediator.md` | 끝까지 갈린 협상 | 코드가 판정, LLM은 판정 이유만 작성 | 판정 발언 |
+| LLM 클라이언트 | `llm/` | 메시지, pydantic 스키마 | OpenAI 호환 호출, 속도 제한, 429/5xx 백오프, 형식 오류 최대 4회 재시도 | 검증된 객체, 토큰·지연 시간 |
+| 예측 | `predictor/` | 사람·식당·상황 | 예상 만족도 1~5 | `{(user, restaurant): score}` |
+| 예측 서비스 | `service.py` | `POST /predict` | champion 모델을 30초마다 확인해 교체 | 점수 + model_version |
+| 학습 | `ml/` | 별점이 달린 협상 | 피처 생성, LightGBM 학습, MLflow 등록 | 모델 버전 |
+| 재학습 파이프라인 | `pipeline.py` | DB, 레지스트리 | 감시 → 학습 → 관문 → 승격 | champion 별칭 |
+| 드리프트 감시 | `monitor.py` | 예측과 실제 별점 | 최근 구간과 기준 구간 비교, HTML 리포트 | 재학습 필요 여부 |
+| 시뮬레이터 | `simulate.py` | seed, 일수 | 숨은 취향의 가상 팀으로 협상·별점 생성 (LLM 0회) | `data/sim.db` (source=sim) |
 
 ## 에이전트의 정체
-에이전트는 별도로 실행되는 프로그램이 아니다. 에이전트 = (그 사람의 프로필 데이터) + (그 프로필을 넣은 프롬프트).
-협상 서비스가 차례마다 해당 사람의 프롬프트로 LLM을 호출해서 그 사람의 발언을 만든다.
 
-## 점심 한 번의 흐름
-1. 화면 → 협상 서비스: 참여자, 오늘의 한마디 전달
-2. 협상 서비스: 저장소에서 프로필·양보 이력 조회, 코드로 후보 식당 필터 (최대 9곳)
-3. 협상 서비스 → 예측 서비스: (참여자 × 후보) 예상 만족도 요청 → 점수 수신, predictions에 기록
-4. 협상 서비스 → LLM (여러 번): 라운드별로 각 에이전트 발언 생성, 중재자 판정
-5. 협상 서비스 → 화면: 발언을 하나씩 스트리밍, 최종 결과 표시 / → 저장소: 전체 로그 저장
-6. 화면 → 저장소: 점심 후 만족도 피드백
-7. 학습 파이프라인 (배치, 사람과 무관): 예측 vs 실제 만족도로 재학습 → 더 나으면 정식 모델 교체
+에이전트는 별도 프로그램이 아니다. 에이전트 = 그 사람의 프로필 데이터 + 그 프로필을 넣은 프롬프트.
+엔진이 차례마다 그 사람의 프롬프트로 LLM을 불러 발언을 만든다.
 
-1~6은 실시간 경로, 7은 배치 경로. 두 경로는 저장소와 모델 레지스트리를 통해서만 연결된다.
+캐릭터 하나가 말투·중요하게 보는 것과 양보 성향을 함께 정한다 (분위기메이커·츤데레: 잘 양보함 / 실속파·건강파·모험가: 적당히 맞춤 / 미식가: 잘 안 물러섬). 프로필 기본값이 있고 오늘의 취향에서 그날만 바꿀 수 있다.
+
+## 협상 한 번의 흐름
+
+```mermaid
+sequenceDiagram
+  participant U as 화면
+  participant E as 협상 엔진
+  participant P as 예측
+  participant A as 에이전트 (사람마다)
+  participant L as LLM
+  participant D as DB
+  U->>E: 참여자, 오늘의 취향
+  E->>E: 후보 거르기 (도보·알레르기·피할 음식·저녁 전용)
+  E->>P: 참여자 × 후보 예상 만족도
+  P-->>E: 점수 (model_version과 함께 predictions에 기록)
+  E->>E: 후보 최대 9곳 (사람별 1·2위 + 그룹 점수, 분류당 2곳)
+  loop 1라운드: 각자 제안
+    E->>A: 후보·내 점수·대화 기록
+    A->>L: 프롬프트
+    L-->>A: 발언 JSON
+    A->>A: 검사 (실패하면 재시도, 끝내 실패하면 규칙 발언)
+    A-->>E: 발언
+  end
+  E->>E: 압축 후보 (제안 상위 2곳 + 그룹 1위)
+  loop 2~6라운드
+    E->>A: 지난 라운드 근거로 설득됐는지 (코드 계산)
+    A->>L: 프롬프트 (설득됐으면 찬성·양보해야 함)
+    L-->>A: 발언 + 근거
+    A-->>E: 근거가 사실인지 확인된 발언
+    E->>E: 모두 같은 곳이면 합의
+  end
+  E->>E: 끝까지 갈리면 중재자 판정
+  E->>D: 발언·결과·양보 포인트·2·3순위
+  E-->>U: 라운드마다 원형 탁자 장면
+  U->>D: 점심 후 별점·먹은 메뉴
+```
+
+설득 규칙(허용 폭 = 캐릭터 기본값 + 라운드 + 확인된 근거)은 [negotiation_protocol.md](negotiation_protocol.md)에 있다.
 
 ## 두 종류의 모델
 
 | | LLM (NVIDIA Build 오픈 모델) | 만족도 예측 모델 |
 |---|---|---|
-| 역할 | 에이전트로서 말하고 협상 | 식당별 예상 만족도 계산 |
-| 출처 | NVIDIA Build 무료 엔드포인트 (OpenAI 호환) | 직접 학습 (규칙 기반 → LightGBM) |
-| 우리가 바꾸는 것 | 프롬프트, 모델 선택 (provider 교체 가능) | 학습 데이터, 피처, 알고리즘 |
-| 운영 | LLMOps: 프롬프트 버전, 시나리오 테스트, 비용 모니터링 | MLOps: 재학습, champion/challenger 비교, 드리프트 감지 |
+| 역할 | 발언, 한마디 해석, 근거 찾기 | 식당별 예상 만족도 계산 |
+| 출처 | NVIDIA Build 무료 엔드포인트 (OpenAI 호환), 테스트는 mock | 직접 학습 (규칙 기반 rule-v14 → LightGBM) |
+| 바꾸는 것 | 프롬프트(`prompts/`), 모델 ID(`AGENT_MODEL`, `MEDIATOR_MODEL`) | 학습 데이터, 피처, 알고리즘 |
+| 운영 | 프롬프트 버전(prompt_version), 시나리오 회귀 테스트, 토큰·지연 시간 기록 | 재학습, champion/challenger 관문, 드리프트 감시 |
 
-## 예측 모델 피처 (4단계~)
-- 사람: 취향 벡터, 오늘의 취향 (종류·맛·양·피할 음식·오늘 최대 도보)
-- 사람별 기록: 사람 × 식당·분류·태그별 과거 만족도 (태그는 먹은 메뉴 기준, 메뉴를 안 적었으면 식당 태그) (팀이 작아서 사람별로 배우는 피처가 핵심)
-- 식당: 카테고리, 도보 시간, 태그 (국물, 매운맛, 저칼로리 등)
-- 상황: 요일, 날씨, 최근 3일 식사 카테고리와의 유사도, 오늘의 한마디 키워드
-- 라벨: 만족도 (1~5)
+## 예상 만족도
 
-## 시뮬레이터 (3단계, `lunch simulate`)
-가상 팀원(기본 6명)에게 숨은 취향(분류·태그 선호, 걷기 싫은 정도, 질림)을 주고, 식당마다 숨은 맛 점수를 붙인다.
-평일마다 오늘의 취향을 만들고 규칙 기반 협상(mock, LLM 호출 0회)으로 정한 뒤, 숨은 효용 + 노이즈로 만족도를 만든다.
-- 결과는 별도 DB `data/sim.db`(source=sim)와 정답 취향 `data/sim.truth.json`. 실제 `lunch.db`에는 섞이지 않는다
-- 목적은 학습·재학습 파이프라인 검증이다. 가상 취향은 우리 팀 입맛과 무관하므로 **실제 예측 모델은 source=real로만 학습**한다
-- 프로필에는 숨은 취향의 일부만 노이즈를 섞어 적는다. 숨은 맛·거리·질림은 프로필에 없어서, 만족도 기록으로 배우는 모델만 맞힐 수 있다
+### 규칙 기반 (rule-v14, 기본)
+- 3점에서 시작해 오늘 고른 종류·맛·양이 한 메뉴에 맞는 정도(조금·보통·많이 가중), 평소 선호를 더한다
+- 감점: 오늘 피할 음식(-1.5), 원하는 양과 반대(-1), 좋아한다고 한 적 없는 호불호 음식(-1), 최근 5일 안에 간 곳(-1), 못 먹는 재료가 든 메뉴가 일부 있는 곳(-0.5)
+- 캐릭터 보정 ±0.5 (실속파는 가까운 곳, 모험가는 안 가본 곳, 건강파는 가벼운 곳)
+- 1~5로 부드럽게 눌러 담은 뒤, 그 사람이 그 식당에 별점을 남겼으면 별점 비중 60%(1번)·75%(2번 이상)로 섞는다
 
-## 만족도 모델 (4단계, `lunch train`)
-- 피처는 `src/lunch/ml/features.py` 하나로 학습·예측이 같이 계산한다. 과거 기록 피처는 그 날짜 이전 만족도만 쓴다
-- 날짜순 80/20 분할로 평가하고, MLflow(`data/mlflow.db`, `mlruns/`)에 지표·피처 중요도·모델을 남긴다
-- 레지스트리 이름은 source별: `lunch-sim`, `lunch-real`. 평가 MAE가 규칙 기반보다 낮으면 `champion` 별칭을 단다
-- 협상은 `LUNCH_PREDICTOR=ml`일 때만 `lunch-real@champion`을 쓴다 (sim 모델은 실제 협상에 안 쓴다).
-  만족도 기록이 10건 미만인 사람, 모델을 못 불러온 경우는 규칙 기반 점수
-- 규칙 기반 점수(rule-v3)도 피처로 넣는다. 기록이 적을 때 기본값 역할
+### LightGBM (`LUNCH_PREDICTOR=ml` 또는 `remote`)
+- 피처는 `ml/features.py` 하나로 학습·예측이 같이 계산한다. 과거 기록 피처는 그 날짜 이전 별점만 쓴다
+  - 사람·식당·분류·태그별 과거 평균과 건수, 마지막 방문 이후 일수
+  - 식당: 분류, 도보, 가격, 태그 / 상황: 요일, 날씨 / 오늘의 취향: 원하는 것과 맞는 정도, 피할 음식, 도보 제한
+  - 규칙 기반 점수 (기록이 적을 때 기본값 역할)
+- 날짜순 80/20 분할로 평가, 별점이 10건 미만인 사람은 규칙 기반 점수를 쓴다
+- 레지스트리 이름은 source별 `lunch-sim`, `lunch-real`. 실제 협상은 `lunch-real`만 쓴다
 
-## 예측 서비스 (5단계, `lunch serve`)
-- FastAPI: `POST /predict` (predict()와 같은 입력·출력 + model_version), `GET /health`
-- MLflow champion 별칭을 `LUNCH_MODEL_CHECK_SEC`(기본 30초)마다 확인해서 바뀌면 그 버전을 읽는다. 재시작이 필요 없다
-- 불러올 때 모델의 입력 피처가 지금 `FEATURES`와 같은지 검사한다. 다르면(피처 코드가 바뀌기 전 모델) 거부하고 이전 모델로 답한다
-- 요청마다 DB를 새로 열어 프로필·메뉴판·만족도 기록을 최신으로 읽는다. 서버와 협상은 같은 DB를 봐야 한다
-- 협상 쪽: `LUNCH_PREDICTOR=remote`, `LUNCH_PREDICTOR_URL`(기본 http://127.0.0.1:8600). 서버에 못 붙거나 오류면 규칙 기반
+## MLOps 구성
 
-## 재학습 파이프라인 (6단계, `lunch pipeline`, Prefect)
-1. champion을 학습할 때의 만족도 수(모델 버전 태그 `labels`)보다 `--min-new`(기본 50)건 이상 늘었을 때만 재학습
-2. challenger 학습·등록 (`train()`은 승격하지 않는다)
-3. 오프라인 관문: 같은 평가 구간에서 challenger MAE < min(champion MAE, 규칙 기반 MAE)
-4. 시스템 관문 (sim만): 고정 seed·일수로 challenger와 champion(없으면 규칙 기반)을 협상까지 시뮬레이션.
-   그룹 평균 만족도와 가장 낮은 사람의 평균이 둘 다 champion - 0.02 이상. real은 숨은 정답이 없어 건너뜀
-5. 통과하면 champion 별칭 이동 (예측 서비스가 따라옴). 관문 결과는 모델 버전 태그 `gate`에 JSON으로 남긴다
+```mermaid
+flowchart LR
+  subgraph Prefect["lunch-retrain flow (매일 02:00)"]
+    N[new_labels<br/>새 별점 수] --> M[monitor<br/>드리프트 감시]
+    M --> T[train_challenger]
+    T --> G1{오프라인 관문}
+    G1 --> G2{시스템 관문}
+    G2 --> R[record<br/>관문 결과 태그·승격]
+  end
+  R --> REG[(MLflow champion)]
+  REG --> S[예측 서비스<br/>30초마다 별칭 확인]
+```
 
-## 재학습 승격 관문 (6단계~)
-1. 오프라인: 홀드아웃 RMSE / NDCG@3 가 champion보다 좋을 것
-2. 시스템 수준: 고정 시나리오 세트로 협상 시뮬레이션 → 그룹 평균 만족도, 최저 만족도(공정성), 평균 라운드 수가 champion 이상일 것
-둘 다 통과해야 champion 승격.
+1. **감시:** 최근 20일 예측 오차를 같은 모델이 예측한 앞 60일과 비교한다. 오차가 1.25배를 넘거나, 별점·잔차 분포가 바뀌고(Evidently 검정) 오차도 늘었으면 재학습이 필요하다고 본다. 날씨·식당 종류 같은 입력 분포 변화는 기록만 한다. 리포트는 `data/reports/`, 수치는 MLflow `lunch-monitoring`
+2. **재학습 조건:** champion을 학습할 때보다 별점이 `--min-new`(기본 50)건 이상 늘었거나, 감시가 재학습을 요구할 때
+3. **오프라인 관문:** 같은 평가 구간에서 challenger MAE < min(champion MAE, 규칙 기반 MAE)
+4. **시스템 관문 (sim만):** 고정 seed의 가상 팀으로 challenger와 champion을 협상까지 돌려, 그룹 평균 만족도와 가장 낮은 사람의 평균이 둘 다 champion - 0.02 이상. real은 숨은 정답이 없어 건너뛴다
+5. **승격:** 둘 다 통과하면 champion 별칭을 옮긴다. 관문 결과는 모델 버전 태그 `gate`에 JSON으로 남는다
+
+드리프트 주입 실험(`lunch monitor experiment`)은 가상 팀으로 400일을 돌리며 220일째에 숨은 취향을 바꾸고, 20일마다 이 파이프라인을 돌려 감지 → 재학습 → 복구를 그래프로 남긴다.
+
+## 시뮬레이터
+
+가상 팀원에게 숨은 취향(분류·태그 선호, 걷기 싫은 정도, 질림)을 주고 식당마다 숨은 맛 점수를 붙인다.
+평일마다 오늘의 취향을 만들고 규칙 기반 협상(mock, LLM 호출 0회)으로 정한 뒤, 숨은 효용 + 노이즈로 별점을 만든다.
+- 결과는 `data/sim.db`(source=sim)와 정답 `data/sim.truth.json`. 실제 `lunch.db`에는 섞이지 않는다
+- 목적은 학습·재학습·감시 파이프라인 검증이다. 가상 취향은 실제 팀 입맛과 무관하다
+- 프로필에는 숨은 취향의 일부만 노이즈를 섞어 적는다. 숨은 맛·거리·질림은 별점 기록으로 배우는 모델만 맞힐 수 있다
+
+## 저장소
+
+SQLite 하나(`data/lunch.db`, 시뮬레이션은 `data/sim.db`). MLflow(`data/mlflow.db`, `mlruns/`)와 Prefect(`%USERPROFILE%\.prefect`)도 SQLite다.
+테이블 설계는 [data_schema.md](data_schema.md). 모든 행에 source(real | sim)가 있고, 모든 예측은 model_version과 함께 predictions에 남는다.
