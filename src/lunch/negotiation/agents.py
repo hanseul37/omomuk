@@ -19,6 +19,7 @@ STYLES = {
     "negotiator": "절충형: 모두가 받아들일 만한 절충안을 찾아 제안한다. 차분하고 논리적인 존댓말",
     "stubborn": "고집형: 자기 1순위를 끝까지 주장하다가 마지막에야 양보한다. 직설적이고 짧은 존댓말",
 }
+MAX_REASON = 110  # 발언 최대 글자 수 (화면 말풍선이 길어지지 않게)
 STUBBORN_UNTIL = 3  # 고집쟁이는 이 라운드까지 반대한다
 FOREIGN = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # 모델이 가끔 섞는 일본어·한자
 STOCK = re.compile(r"태그|예상 만족도|취향에 (딱|잘) 맞|당기거든요")  # 모든 에이전트가 똑같이 쓰던 상투어
@@ -225,6 +226,8 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError("2라운드부터 action은 support, object, counter_propose, concede, veto 중 하나다")
         if m.action in ("object", "concede") and m.target_restaurant_id != s.leader(rnd):
             raise ValueError(f"object·concede의 target은 현재 선두 {s.leader(rnd)}다. 다른 곳을 원하면 counter_propose")
+        # 근거 대상을 나 자신으로 적은 실수는 그 근거만 버린다 (발언까지 버리면 규칙 발언으로 대체돼 버린다)
+        m.arguments = [a for a in m.arguments if not (a.kind == "menu" and a.to == uid)]
         for a in m.arguments:
             if err := verify(s, uid, m.target_restaurant_id, a):
                 raise ValueError(f"근거(arguments)가 사실이 아니다: {err}")
@@ -251,6 +254,8 @@ def make_check(uid: str, rnd: int, s: State):
         if mine and m.reason == mine[-1].reason:
             raise ValueError("직전 발언을 그대로 반복하지 마라. 새 근거나 새 제안을 말해라")
         check_text(m.reason)
+        if len(m.reason) > MAX_REASON:
+            raise ValueError(f"reason이 {len(m.reason)}자다. 핵심 근거 하나로 {MAX_REASON}자 안에 줄여라")
         if word := claims_unpicked(m.reason, s.answers.get(uid, {})):
             raise ValueError(f"오늘 '{word}'을(를) 고르지 않았다. 오늘의 취향에 적힌 것만 내 취향으로 말해라")
         if copies_others(uid, m.reason, s):

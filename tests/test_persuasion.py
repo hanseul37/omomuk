@@ -55,3 +55,10 @@ def test_persuaded_agent_must_agree_and_false_claim_rejected():
     with pytest.raises(ValueError, match="사실이 아니다"):
         agents.make_check("a", 4, s)(say("a", 4, "support", "x", [Argument(kind="menu", to="b", menu="짜장면")],
                                          reason="짜장면도 있어서 수아님도 괜찮아요"))
+
+
+def test_argument_aimed_at_myself_is_dropped_not_rejected():
+    s = state()
+    m = say("a", 1, "propose", "x", [Argument(kind="menu", to="a", menu="돈까스")], reason="돈까스가 있어서 좋아요")
+    agents.make_check("a", 1, s)(m)
+    assert m.arguments == []

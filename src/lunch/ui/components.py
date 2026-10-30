@@ -85,14 +85,20 @@ CHAT_CSS = """
 .nego-bar {grid-column:1 / -1; height:4px; border-radius:2px; background:#F3EAE2; overflow:hidden;}
 .nego-bar i {display:block; height:100%; background:var(--mine); transition:width .4s;}
 @media (prefers-reduced-motion: reduce) {.nego-bar i {transition:none;}}
-.scene {display:grid; grid-template-columns:minmax(0,1fr) 15rem minmax(0,1fr); gap:18px 22px; align-items:center;
-        margin:22px 0 10px; padding:26px 24px; border:2.5px solid var(--ink); border-radius:6px; background:#FFFDFA;
+.scene {position:relative; display:grid; grid-template-columns:minmax(0,1fr) 15rem minmax(0,1fr); gap:18px 22px;
+        align-items:center; margin:34px 0 10px; padding:34px 24px 26px; border:2.5px solid var(--ink); border-radius:6px; background:#FFFDFA;
         box-shadow:5px 5px 0 rgba(43,43,43,.1);}
 .scene .tbl {grid-column:2; align-self:center; justify-self:center; width:14rem; aspect-ratio:1; border-radius:50%;
              display:grid; place-content:center; text-align:center; color:#FFF; line-height:1.35; padding:1.4rem;
              box-sizing:border-box; background:radial-gradient(circle at 38% 32%, #EBC08F, #C98B55 68%, #A86E3F);
              box-shadow:0 10px 0 #8A5530;}
-.tbl .r {font-size:.9rem; opacity:.9;}
+.scene .cap {position:absolute; top:-16px; left:18px; background:var(--ink); color:#FFF; font-weight:800;
+             font-size:1.15rem; padding:4px 14px; border-radius:4px;}
+.scene .cap small {font-weight:500; font-size:.85rem; opacity:.85; margin-left:6px;}
+.tbl .wait {font-size:.95rem; opacity:.9;}
+.seat .moved {display:inline-block; margin-top:3px; font-size:.7rem; font-weight:700; color:#FFF;
+              background:var(--seal); border-radius:999px; padding:1px 7px;}
+[data-testid="stExpander"] summary p {font-size:1.02rem; font-weight:700;}
 .tbl .lead {font-size:1.15rem; font-weight:800; word-break:keep-all; margin-top:4px;}
 .tbl .lead small {display:block; font-size:.78rem; font-weight:600; opacity:.9;}
 .seat {display:flex; align-items:center; gap:12px;}
@@ -231,9 +237,8 @@ def scene_html(rnd: int, msgs: list, order: list[str], names: dict[str, str], ca
     pool, backers, _ = standings(msgs, shortlist)
     lead = leader_of(pool, backers)
     rows = math.ceil(len(order) / 2)
-    center = (f'<div class="r">{rnd}라운드</div>'
-              + (f'<div class="lead"><small>지금 선두</small>{escape(short_name(candidates[lead]["name"]))}</div>'
-                 if lead else ""))
+    center = (f'<div class="lead"><small>지금 선두</small>{escape(short_name(candidates[lead]["name"]))}</div>'
+              if lead else '<div class="wait">아직 의견이<br>갈려요</div>')
     seats = []
     for i, u in enumerate(order):
         # 오른쪽 위에서 아래로, 이어서 왼쪽 아래에서 위로 (탁자를 시계 방향으로 둘러앉음)
@@ -250,10 +255,11 @@ def scene_html(rnd: int, msgs: list, order: list[str], names: dict[str, str], ca
             say = f'<div class="{cls} wait">…</div>'
         seats.append(f'<div class="seat {side}{" me" if u == me else ""}" style="grid-row:{row}">'
                      f'<div class="who"><div class="face" aria-hidden="true">{avatar(u, order)}</div>'
-                     f'<div class="nm">{escape(names.get(u, u))}'
-                     + (' <span title="설득됨">💡</span>' if m and m.persuaded_by else "")
-                     + f'</div></div>{say}</div>')
-    return (f'<div class="scene"><div class="tbl" style="grid-row:1 / span {rows}" role="img" '
+                     f'<div class="nm">{escape(names.get(u, u))}</div>'
+                     + (f'<span class="moved" title="{escape(m.persuaded_by)}">설득됨</span>' if m and m.persuaded_by else "")
+                     + f'</div>{say}</div>')
+    cap = f'<div class="cap">{rnd}라운드' + ("<small>각자 제안</small>" if rnd == 1 else "") + "</div>"
+    return (f'<div class="scene">{cap}<div class="tbl" style="grid-row:1 / span {rows}" role="img" '
             f'aria-label="{rnd}라운드 탁자">{center}</div>{"".join(seats)}</div>')
 
 
