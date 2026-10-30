@@ -152,7 +152,7 @@ def experiment(out_dir=None, days: int = 400, warmup: int = 120, drift_at: int =
     out.mkdir(parents=True)
     os.environ["MLFLOW_TRACKING_URI"] = f"sqlite:///{(out / 'mlflow.db').as_posix()}"  # 실제 레지스트리와 섞지 않는다
     from lunch.pipeline import retrain
-    from lunch.predictor.lgbm import load_champion
+    from lunch.predictor.shadow import with_shadow
     from lunch.simulate import simulate
 
     db, log = out / "sim.db", []
@@ -161,13 +161,15 @@ def experiment(out_dir=None, days: int = 400, warmup: int = 120, drift_at: int =
         if i < warmup:
             return None
         res = retrain(db=str(db), source="sim", min_new=10 ** 9, gate_days=60, artifact_dir=str(out / "mlruns"),
-                      report_dir=str(out / "reports"))
-        m = res.get("monitor", {})
+                      report_dir=str(out / "reports"), shadow_min=20)
+        m, review = res.get("monitor", {}), res.get("shadow_review", {})
         log.append({"i": i, "day": day, "status": res["status"], "version": res.get("version"),
                     "mae_current": m.get("mae_current"), "mae_reference": m.get("mae_reference"),
                     "drifted": m.get("drifted", []), "retrain": m.get("retrain"),
-                    "offline": res.get("offline"), "system": res.get("system")})
-        return load_champion("sim") if res["status"] == "promoted" else None
+                    "offline": res.get("offline"), "system": res.get("system"), "shadow_review": review})
+        # 모델·별칭이 바뀌었으면 champion(+ shadow)으로 예측기를 새로 만든다
+        changed = res["status"] in ("promoted", "shadow") or review.get("status") in ("promoted", "dropped")
+        return with_shadow(conn, "sim") if changed else None
 
     summary = simulate(db, days=days, team_size=team_size, seed_=seed_, drift_at=drift_at, hook=hook, every=every)
     conn = connect(db)
@@ -196,10 +198,14 @@ def plot(df: pd.DataFrame, result: dict, path: Path) -> None:
     for c in result["checks"]:
         if c["retrain"]:
             ax.axvline(pd.to_datetime(c["day"]), color="#e67e22", alpha=0.4, lw=1)
-        if c["status"] == "promoted":
+        if c["status"] == "shadow":
+            ax.scatter(pd.to_datetime(c["day"]), daily.rolling(20, min_periods=5).mean().get(c["day"], None) or 0,
+                       facecolors="none", edgecolors="#27ae60", zorder=3, s=40)
+        if c["status"] == "promoted" or (c.get("shadow_review") or {}).get("status") == "promoted":
             ax.scatter(pd.to_datetime(c["day"]), daily.rolling(20, min_periods=5).mean().get(c["day"], None) or 0,
                        color="#27ae60", zorder=3, s=40)
     ax.plot([], [], color="#e67e22", alpha=0.4, label="드리프트 감지")
+    ax.scatter([], [], facecolors="none", edgecolors="#27ae60", label="shadow 배포")
     ax.scatter([], [], color="#27ae60", label="새 모델 승격")
     ax.set_ylabel("MAE (별점)")
     ax.legend(loc="upper left", fontsize=8)

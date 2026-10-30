@@ -63,3 +63,22 @@ def test_drift_triggers_retrain_without_new_data(sim_db):
     conn.close()
     second = run(db, tmp, min_new=10 ** 9)
     assert second["monitor"]["retrain"] and second["status"] != "skipped", second
+
+
+def test_challenger_goes_to_shadow_then_wins_on_real_ratings(sim_db):
+    from lunch.pipeline import shadow_review
+    db, tmp = sim_db
+    first = run(db, tmp)
+    second = run(db, tmp, min_new=0, margin=-10)  # 관문은 무조건 통과
+    assert second["status"] == "shadow" and champion() == first["version"]  # champion은 아직 그대로
+    v = second["version"]
+    conn = connect(db)
+    with conn:  # shadow가 실제 별점을 정확히 맞혔다고 치고 기록한다
+        conn.execute(
+            "INSERT INTO predictions (negotiation_id, user_id, restaurant_id, predicted_score, model_version, role) "
+            "SELECT f.negotiation_id, f.user_id, n.result_restaurant_id, f.satisfaction, ?, 'shadow' FROM feedback f "
+            "JOIN negotiations n ON n.id = f.negotiation_id", (f"lgbm-sim-v{v}",))
+    conn.close()
+    review = shadow_review(db, "sim", min_labels=5)
+    assert review["status"] == "promoted" and champion() == v
+    assert shadow_review(db, "sim")["status"] == "none"  # shadow 별칭은 내려갔다

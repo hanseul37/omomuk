@@ -131,23 +131,33 @@ sequenceDiagram
 ```mermaid
 flowchart LR
   subgraph Prefect["lunch-retrain flow (매일 02:00)"]
-    N[new_labels<br/>새 별점 수] --> M[monitor<br/>드리프트 감시]
+    SR[shadow_review<br/>대기 중인 shadow 판정] --> N
+    N[new_labels<br/>새 별점 수] --> M[monitor<br/>드리프트·skew 감시]
     M --> T[train_challenger]
     T --> G1{오프라인 관문}
     G1 --> G2{시스템 관문}
-    G2 --> R[record<br/>관문 결과 태그·승격]
+    G2 --> R[record<br/>관문 결과 태그·shadow 별칭]
   end
-  R --> REG[(MLflow champion)]
-  REG --> S[예측 서비스<br/>30초마다 별칭 확인]
+  R --> REG[(MLflow champion·shadow)]
+  REG --> S[예측 서비스<br/>30초마다 별칭 확인<br/>shadow 점수는 기록만]
 ```
 
 1. **감시:** 최근 20일 예측 오차를 같은 모델이 예측한 앞 60일과 비교한다. 오차가 1.25배를 넘거나, 별점·잔차 분포가 바뀌고(Evidently 검정) 오차도 늘었으면 재학습이 필요하다고 본다. 날씨·식당 종류 같은 입력 분포 변화는 기록만 한다. 리포트는 `data/reports/`, 수치는 MLflow `lunch-monitoring`
 2. **재학습 조건:** champion을 학습할 때보다 별점이 `--min-new`(기본 50)건 이상 늘었거나, 감시가 재학습을 요구할 때
 3. **오프라인 관문:** 같은 평가 구간에서 challenger MAE < min(champion MAE, 규칙 기반 MAE)
 4. **시스템 관문 (sim만):** 고정 seed의 가상 팀으로 challenger와 champion을 협상까지 돌려, 그룹 평균 만족도와 가장 낮은 사람의 평균이 둘 다 champion - 0.02 이상. real은 숨은 정답이 없어 건너뛴다
-5. **승격:** 둘 다 통과하면 champion 별칭을 옮긴다. 관문 결과는 모델 버전 태그 `gate`에 JSON으로 남는다
+   최저 만족도는 사람별 표본이 적어 흔들리므로 0.3까지 허용한다 (크게 무너진 모델만 막는 안전장치)
+5. **shadow 배포:** 둘 다 통과하면 champion을 바로 바꾸지 않고 `shadow` 별칭을 단다 (champion이 없을 때만 바로 승격).
+   협상은 champion 점수로 하고, shadow 점수는 predictions에 `role='shadow'`로 기록만 한다
+6. **shadow 판정 (다음 실행 맨 앞):** 같은 협상·사람·결과 식당에서 실제 별점이 30건 이상 쌓이면 두 점수의 MAE를 비교해
+   shadow가 이기면 champion으로 올리고, 지면 shadow를 내린다. 결과는 모델 버전 태그 `shadow_review`
 
-드리프트 주입 실험(`lunch monitor experiment`)은 가상 팀으로 400일을 돌리며 220일째에 숨은 취향을 바꾸고, 20일마다 이 파이프라인을 돌려 감지 → 재학습 → 복구를 그래프로 남긴다.
+**피처 기록:** 예측할 때 쓴 피처를 predictions.features(JSON)에 피처 목록 해시(feature_version)와 함께 남긴다.
+피처 계산은 `ml/features.py`의 `FeatureBuilder` 하나로, LightGBM 예측기와 협상 엔진(기록)이 같이 쓴다.
+학습은 기록값을 쓰고, 기록이 없는 예전 행만 다시 계산한다 (MLflow 지표 `logged_feature_share`).
+감시는 최근 기록값을 지금 다시 계산한 값과 비교해 어긋난 비율과 피처 이름을 남긴다 (`feature_skew_rate`).
+
+드리프트 주입 실험(`lunch monitor experiment`)은 가상 팀으로 400일을 돌리며 220일째에 숨은 취향을 바꾸고, 20일마다 이 파이프라인을 돌려 감지 → 재학습 → shadow → 승격을 그래프로 남긴다.
 
 ## 시뮬레이터
 
@@ -160,4 +170,4 @@ flowchart LR
 ## 저장소
 
 SQLite 하나(`data/lunch.db`, 시뮬레이션은 `data/sim.db`). MLflow(`data/mlflow.db`, `mlruns/`)와 Prefect(`%USERPROFILE%\.prefect`)도 SQLite다.
-테이블 설계는 [data_schema.md](data_schema.md). 모든 행에 source(real | sim)가 있고, 모든 예측은 model_version과 함께 predictions에 남는다.
+테이블 설계는 [data_schema.md](data_schema.md). 모든 행에 source(real | sim)가 있고, 모든 예측은 model_version·피처·역할(serve | shadow)과 함께 predictions에 남는다.

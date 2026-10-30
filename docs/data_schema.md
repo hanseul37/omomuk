@@ -35,6 +35,7 @@
 
 ## predictions  ← 처음부터 반드시 기록
 - id, negotiation_id, user_id, restaurant_id, predicted_score, model_version, created_at
+- features (예측할 때 쓴 피처 JSON), feature_version (피처 목록 해시), role (serve: 협상에 쓴 점수 | shadow: 비교용 기록)
 
 ## feedback
 - id, negotiation_id, user_id, satisfaction (1~5), menu_item_id (먹은 메뉴, 선택), source (real | sim), created_at

@@ -27,32 +27,41 @@ class Score(BaseModel):
     score: float
 
 
-class PredictOut(BaseModel):
+class ShadowOut(BaseModel):
     model_version: str
     predictions: list[Score]
 
 
-class ModelHolder:
-    """champion 모델을 한 번 읽어 두고, check_every초마다 별칭이 바뀌었는지 본다. 모델이 없으면 None (규칙 기반)."""
+class PredictOut(BaseModel):
+    model_version: str
+    predictions: list[Score]
+    shadow: ShadowOut | None = None  # shadow 모델이 있으면 같은 요청의 점수 (협상엔 쓰지 않음)
 
-    def __init__(self, source: str, check_every: float):
-        self.source, self.check_every = source, check_every
+
+class ModelHolder:
+    """별칭(champion, shadow) 모델을 한 번 읽어 두고, check_every초마다 별칭이 바뀌었는지 본다. 없으면 None."""
+
+    def __init__(self, source: str, check_every: float, alias: str = "champion"):
+        self.source, self.check_every, self.alias = source, check_every, alias
         self.loaded, self.version, self.rejected, self.checked = None, None, None, -float("inf")
         self.lock = threading.Lock()
 
     def get(self):
-        from lunch.predictor.lgbm import champion_version, load_champion
+        from lunch.predictor.lgbm import alias_version, load_alias
         with self.lock:
             if time.monotonic() - self.checked >= self.check_every:
                 self.checked = time.monotonic()
                 v = None
                 try:
-                    v = champion_version(self.source)
+                    v = alias_version(self.source, self.alias)
                     if v not in (self.version, self.rejected):
-                        self.loaded = load_champion(self.source)
+                        self.loaded = load_alias(self.source, self.alias)
                         self.version = v
-                        print(f"champion 모델 lunch-{self.source} v{v} 로드", file=sys.stderr)
+                        print(f"{self.alias} 모델 lunch-{self.source} v{v} 로드", file=sys.stderr)
                 except Exception as e:  # 레지스트리를 못 읽거나 쓸 수 없는 모델이면 이전 모델(없으면 규칙 기반)로 계속 답한다
+                    if v is None and self.alias != "champion":  # shadow 별칭이 내려갔으면 더는 shadow 점수를 내지 않는다
+                        self.loaded, self.version = None, None
+                        return None
                     self.rejected = v  # 같은 버전을 매번 다시 읽지 않는다
                     kept = f"lunch-{self.source} v{self.version}" if self.loaded else "규칙 기반"
                     print(f"새 champion을 쓰지 않고 {kept}(으)로 답해요: {e}", file=sys.stderr)
@@ -61,8 +70,8 @@ class ModelHolder:
 
 def create_app(source: str | None = None, check_every: float | None = None) -> FastAPI:
     source = source or os.environ.get("LUNCH_MODEL_SOURCE", "real")
-    holder = ModelHolder(source, float(os.environ.get("LUNCH_MODEL_CHECK_SEC", "30")) if check_every is None
-                         else check_every)
+    every = float(os.environ.get("LUNCH_MODEL_CHECK_SEC", "30")) if check_every is None else check_every
+    holder, shadow_holder = ModelHolder(source, every), ModelHolder(source, every, alias="shadow")
     app = FastAPI(title="lunch predictor")
 
     def predictor(conn):
@@ -86,9 +95,16 @@ def create_app(source: str | None = None, check_every: float | None = None) -> F
             init_db(conn)
             p = predictor(conn)
             scores = p.predict(req.user_ids, req.restaurant_ids, req.context)
+            shadow = None
+            if (sh := shadow_holder.get()) and holder.get():  # champion이 있을 때만 비교 의미가 있다
+                from lunch.predictor.lgbm import LGBMPredictor
+                sp = LGBMPredictor(conn, source, loaded=sh)
+                shadow = ShadowOut(model_version=sp.version, predictions=[
+                    Score(user_id=u, restaurant_id=r, score=s)
+                    for (u, r), s in sp.predict(req.user_ids, req.restaurant_ids, req.context).items()])
         finally:
             conn.close()
-        return PredictOut(model_version=p.version, predictions=[
+        return PredictOut(model_version=p.version, shadow=shadow, predictions=[
             Score(user_id=u, restaurant_id=r, score=s) for (u, r), s in scores.items()])
 
     return app

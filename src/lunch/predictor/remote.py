@@ -15,6 +15,7 @@ class RemotePredictor:
         resp = self.client.get("/health")
         resp.raise_for_status()
         self.version = resp.json()["model_version"]
+        self.last_shadow = None
 
     def predict(self, user_ids, restaurant_ids, context):
         try:
@@ -23,8 +24,11 @@ class RemotePredictor:
             resp.raise_for_status()
         except httpx.HTTPError as e:
             print(f"예측 서비스 오류, 규칙 기반으로 대신해요: {e}", file=sys.stderr)
-            self.version = self.rule.version
+            self.version, self.last_shadow = self.rule.version, None
             return self.rule.predict(user_ids, restaurant_ids, context)
         data = resp.json()
         self.version = data["model_version"]
+        sh = data.get("shadow")
+        self.last_shadow = (sh["model_version"], {(p["user_id"], p["restaurant_id"]): p["score"]
+                                                  for p in sh["predictions"]}) if sh else None
         return {(p["user_id"], p["restaurant_id"]): p["score"] for p in data["predictions"]}

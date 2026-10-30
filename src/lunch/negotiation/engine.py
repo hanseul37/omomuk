@@ -110,6 +110,13 @@ def log_predictions(conn, nid: int, predictor, source: str, user_ids, rids, pred
             "feature_version, role) VALUES (?, ?, ?, ?, ?, ?, ?, 'serve')",
             [(nid, u, r, preds[(u, r)], predictor.version, dump_row(rows[(u, r)]), FEATURE_VERSION)
              for u in user_ids for r in rids])
+        if shadow := getattr(predictor, "last_shadow", None):  # shadow 모델 점수: 협상엔 안 쓰고 비교용으로만
+            version, scores = shadow
+            conn.executemany(
+                "INSERT INTO predictions (negotiation_id, user_id, restaurant_id, predicted_score, model_version, "
+                "features, feature_version, role) VALUES (?, ?, ?, ?, ?, ?, ?, 'shadow')",
+                [(nid, u, r, scores[(u, r)], version, dump_row(rows[(u, r)]), FEATURE_VERSION)
+                 for u in user_ids for r in rids])
 
 
 def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[str, str] | None = None,

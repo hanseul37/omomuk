@@ -1,4 +1,4 @@
-"""재학습 파이프라인 (Prefect): 드리프트 감시·새 데이터 확인 → challenger 학습 → 오프라인·시스템 관문 → champion 승격.
+"""재학습 파이프라인 (Prefect): shadow 판정 → 드리프트 감시·새 데이터 확인 → challenger 학습 → 오프라인·시스템 관문 → champion 승격.
 
 한 번 실행: uv run lunch pipeline run        예약 실행: uv run lunch pipeline serve --cron "0 2 * * *"
 실행 기록은 Prefect 화면(uv run prefect server start → http://localhost:4200)과 MLflow 모델 버전 태그에 남는다.
@@ -15,7 +15,10 @@ from lunch.ml.features import labeled
 from lunch.ml.train import CHAMPION, model_name, tracking_uri, train
 from lunch.storage.db import ROOT, connect, init_db
 
+SHADOW_MIN = 30   # shadow를 판정하려면 실제 별점이 이만큼 쌓여야 한다
 TOLERANCE = 0.02  # 시스템 관문: champion보다 이만큼까지 낮아도 같은 것으로 본다 (시뮬레이션 노이즈)
+# 가장 낮은 사람의 평균은 사람별 표본이 적어 크게 흔들린다. 크게 무너진 모델만 막고 최종 판정은 shadow가 실제 별점으로 한다.
+MIN_PERSON_TOLERANCE = 0.3
 
 
 def resolve(db) -> Path:
@@ -70,26 +73,74 @@ def system_gate(source: str, challenger_version: str, days: int, seed: int, team
         new, old = run("challenger", challenger), run("champion", champion)
     score = lambda s: {"mean": s["mean"], "min_person": min(s["per_user"].values())}
     new, old = score(new), score(old)
-    passed = bool(new["mean"] >= old["mean"] - tolerance and new["min_person"] >= old["min_person"] - tolerance)
+    passed = bool(new["mean"] >= old["mean"] - tolerance
+                  and new["min_person"] >= old["min_person"] - max(tolerance, MIN_PERSON_TOLERANCE))
     return {"passed": passed, "challenger": new, "baseline": old,
             "baseline_version": champion[1] if champion else "rule"}
 
 
 @task
-def record(source: str, version: str, result: dict, promote: bool) -> None:
+def shadow_review(db: Path, source: str, min_labels: int = SHADOW_MIN, margin: float = 0.0) -> dict:
+    """shadow 모델이 실제 협상에서 champion보다 별점을 더 잘 맞혔나. 같은 협상·사람·결과 식당의 두 점수를 비교한다.
+    이기면 champion으로 승격, 지면 shadow를 내린다. 별점이 덜 쌓였으면 기다린다."""
+    mlflow.set_tracking_uri(tracking_uri())
+    client, name = MlflowClient(), model_name(source)
+    try:
+        version = client.get_model_version_by_alias(name, "shadow").version
+    except Exception:
+        return {"status": "none"}
+    conn = connect(db)
+    rows = conn.execute(
+        "SELECT s.predicted_score AS shadow, c.predicted_score AS serve, f.satisfaction AS y FROM predictions s "
+        "JOIN predictions c ON c.negotiation_id = s.negotiation_id AND c.user_id = s.user_id "
+        "AND c.restaurant_id = s.restaurant_id AND c.role = 'serve' "
+        "JOIN negotiations n ON n.id = s.negotiation_id AND n.result_restaurant_id = s.restaurant_id "
+        "JOIN feedback f ON f.negotiation_id = s.negotiation_id AND f.user_id = s.user_id "
+        "WHERE s.role = 'shadow' AND s.model_version = ?", (f"lgbm-{source}-v{version}",)).fetchall()
+    conn.close()
+    if len(rows) < min_labels:
+        print(f"shadow v{version}: 실제 별점 {len(rows)}건 (판정에 {min_labels}건 필요) → 기다림")
+        return {"status": "waiting", "version": version, "labels": len(rows)}
+    mae_shadow = sum(abs(r["shadow"] - r["y"]) for r in rows) / len(rows)
+    mae_serve = sum(abs(r["serve"] - r["y"]) for r in rows) / len(rows)
+    won = mae_shadow + margin < mae_serve
+    result = {"status": "promoted" if won else "dropped", "version": version, "labels": len(rows),
+              "mae_shadow": mae_shadow, "mae_champion": mae_serve}
+    client.set_model_version_tag(name, version, "shadow_review", json.dumps(result))
+    client.delete_registered_model_alias(name, "shadow")
+    if won:
+        client.set_registered_model_alias(name, CHAMPION, version)
+    print(f"shadow v{version}: 실제 별점 {len(rows)}건, MAE {mae_shadow:.3f} vs champion {mae_serve:.3f} → "
+          f"{'champion 승격' if won else '내림'}")
+    return result
+
+
+def champion_exists(source: str) -> bool:
+    try:
+        MlflowClient().get_model_version_by_alias(model_name(source), CHAMPION)
+        return True
+    except Exception:
+        return False
+
+
+@task
+def record(source: str, version: str, result: dict, promote: bool, alias: str = CHAMPION) -> None:
     client = MlflowClient()
     client.set_model_version_tag(model_name(source), version, "gate", json.dumps(result, ensure_ascii=False))
     if promote:
-        client.set_registered_model_alias(model_name(source), CHAMPION, version)
+        client.set_registered_model_alias(model_name(source), alias, version)
 
 
 @flow(name="lunch-retrain", log_prints=True)
 def retrain(db: str = "data/sim.db", source: str = "sim", min_new: int = 50, margin: float = 0.0,
             gate_days: int = 120, gate_seed: int = 11, gate_team: int = 6, tolerance: float = TOLERANCE,
-            artifact_dir: str | None = None, report_dir: str | None = None) -> dict:
-    """status: skipped(새 데이터 부족, 드리프트 없음) | rejected(관문 탈락) | promoted.
-    margin: challenger가 이만큼 더 좋아야 통과. 드리프트가 감지되면 새 데이터 양과 상관없이 재학습한다."""
+            artifact_dir: str | None = None, report_dir: str | None = None, shadow: bool = True,
+            shadow_min: int = SHADOW_MIN) -> dict:
+    """status: skipped(새 데이터 부족, 드리프트 없음) | rejected(관문 탈락) | shadow(관문 통과, 실제 별점으로 판정 대기)
+    | promoted(첫 모델이거나 shadow=False). margin: challenger가 이만큼 더 좋아야 통과.
+    드리프트가 감지되면 새 데이터 양과 상관없이 재학습한다. 먼저 대기 중인 shadow를 판정한다."""
     db = resolve(db)
+    review = shadow_review(db, source, shadow_min)
     now, before = new_labels(db, source)
     drift = monitor(db, source, report_dir)
     if drift["status"] == "checked":
@@ -99,7 +150,8 @@ def retrain(db: str = "data/sim.db", source: str = "sim", min_new: int = 50, mar
         print(f"피처 어긋남: 기록값과 다시 계산한 값이 다른 예측 {drift['skew']['skew_rate']:.0%} {drift['skew']['features']}")
     if before is not None and now - before < min_new and not drift["retrain"]:
         print(f"새 만족도 {now - before}건 (기준 {min_new}건) → 재학습 안 함")
-        return {"status": "skipped", "labels": now, "champion_labels": before, "monitor": drift}
+        return {"status": "skipped", "labels": now, "champion_labels": before, "monitor": drift,
+                "shadow_review": review}
 
     m = train_challenger(db, source, artifact_dir)
     version = m["version"]
@@ -114,8 +166,13 @@ def retrain(db: str = "data/sim.db", source: str = "sim", min_new: int = 50, mar
         print(f"시스템 관문: 평균 {system['challenger']['mean']:.2f} vs {system['baseline']['mean']:.2f}, "
               f"최저 {system['challenger']['min_person']:.2f} vs {system['baseline']['min_person']:.2f} "
               f"→ {'통과' if system['passed'] else '탈락'}")
-    promote = offline["passed"] and system["passed"]
+    passed = offline["passed"] and system["passed"]
+    has_champion = review.get("status") == "promoted" or champion_exists(source)
+    # champion이 이미 있으면 바로 바꾸지 않고 shadow로 실제 협상에서 먼저 비교한다. 첫 모델은 비교 대상이 없어 바로 올린다.
+    alias = "shadow" if shadow and has_champion else CHAMPION
     result = {"offline": offline, "system": system, "labels": now, "monitor": drift}
-    record(source, version, result, promote)
-    print(f"lunch-{source} v{version} {'champion 승격' if promote else '승격 안 함'}")
-    return {"status": "promoted" if promote else "rejected", "version": version} | result
+    record(source, version, result, passed, alias)
+    status = ("shadow" if alias == "shadow" else "promoted") if passed else "rejected"
+    print(f"lunch-{source} v{version} " + {"shadow": "shadow 배포 (실제 별점으로 판정 대기)",
+                                            "promoted": "champion 승격", "rejected": "승격 안 함"}[status])
+    return {"status": status, "version": version, "shadow_review": review} | result

@@ -22,9 +22,9 @@ def get_predictor(conn: sqlite3.Connection) -> Predictor:
         except Exception as e:
             print(f"예측 서비스({url})에 연결하지 못해 규칙 기반으로 대신해요: {e}", file=sys.stderr)
     if kind == "ml":
-        from lunch.predictor.lgbm import LGBMPredictor
+        from lunch.predictor.shadow import with_shadow
         try:
-            return LGBMPredictor(conn, "real")
+            return with_shadow(conn, "real")
         except Exception as e:  # 모델이 없거나 못 읽어도 점심 협상은 돌아야 한다
             print(f"ML 예측기를 못 불러와 규칙 기반으로 대신해요: {e}", file=sys.stderr)
     from lunch.predictor.rule_based import RuleBasedPredictor

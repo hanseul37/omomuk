@@ -9,15 +9,23 @@ from lunch.ml.train import CHAMPION, model_name, tracking_uri
 MIN_LABELS = 10  # 만족도 기록이 이보다 적은 사람은 규칙 기반 점수를 쓴다
 
 
-def champion_version(source: str) -> str:
-    """레지스트리에서 지금 champion 별칭이 가리키는 버전 번호. 없으면 MlflowException."""
+def alias_version(source: str, alias: str) -> str:
+    """레지스트리에서 별칭(champion, shadow)이 가리키는 버전 번호. 없으면 MlflowException."""
     mlflow.set_tracking_uri(tracking_uri())
-    return mlflow.MlflowClient().get_model_version_by_alias(model_name(source), CHAMPION).version
+    return mlflow.MlflowClient().get_model_version_by_alias(model_name(source), alias).version
+
+
+def champion_version(source: str) -> str:
+    return alias_version(source, CHAMPION)
 
 
 def load_champion(source: str):
+    return load_alias(source, CHAMPION)
+
+
+def load_alias(source: str, alias: str):
     """(모델, 버전 문자열). 별칭이 아니라 버전 번호로 읽어서, 읽는 사이 별칭이 바뀌어도 둘이 어긋나지 않는다."""
-    v = champion_version(source)
+    v = alias_version(source, alias)
     model = mlflow.lightgbm.load_model(f"models:/{model_name(source)}/{v}")
     # 피처 코드가 바뀌기 전에 학습한 모델은 입력 컬럼이 달라 예측이 깨진다. 불러올 때 거른다.
     if list(model.feature_name_) != FEATURES:

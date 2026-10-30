@@ -96,3 +96,22 @@ def test_incompatible_champion_is_rejected(two_models):
         bad = mlflow.lightgbm.log_model(old, name="model", registered_model_name="lunch-sim").registered_model_version
     registry.set_registered_model_alias("lunch-sim", ml_train.CHAMPION, bad)
     assert ask(client, db)["model_version"] == f"lgbm-sim-v{v1}"  # 깨지지 않고 이전 모델로 답한다
+
+
+def test_shadow_scores_returned_and_passed_through_remote(two_models):
+    db, (v1, v2) = two_models
+    registry = MlflowClient()
+    registry.set_registered_model_alias("lunch-sim", ml_train.CHAMPION, v1)
+    client = TestClient(create_app("sim", check_every=0))
+    assert ask(client, db)["shadow"] is None  # shadow 별칭이 없으면 champion만
+    registry.set_registered_model_alias("lunch-sim", "shadow", v2)
+    out = ask(client, db)
+    assert out["model_version"] == f"lgbm-sim-v{v1}" and out["shadow"]["model_version"] == f"lgbm-sim-v{v2}"
+    conn = connect(db)
+    remote = RemotePredictor(conn, "http://test", client=client)
+    users = [r[0] for r in conn.execute("SELECT id FROM users")]
+    rids = [r[0] for r in conn.execute("SELECT id FROM restaurants WHERE is_active = 1 LIMIT 2")]
+    remote.predict(users, rids, {"date": "2099-01-01"})
+    assert remote.last_shadow[0] == f"lgbm-sim-v{v2}" and len(remote.last_shadow[1]) == len(users) * len(rids)
+    registry.delete_registered_model_alias("lunch-sim", "shadow")
+    assert ask(client, db)["shadow"] is None  # 별칭을 내리면 바로 shadow 점수도 멈춘다
