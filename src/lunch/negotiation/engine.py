@@ -7,7 +7,7 @@ from lunch.negotiation.agents import agent_message, prompt_version
 from lunch.negotiation.mediator import decide
 from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
-from lunch.preferences import ATTITUDE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
+from lunch.preferences import CHARACTER_STYLE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
 from lunch.storage.db import attach_menus, rating_details
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
@@ -106,8 +106,8 @@ def run_negotiation(conn: sqlite3.Connection, user_ids: list[str], notes: dict[s
     users = load_users(conn, user_ids)
     for uid, u in users.items():  # 오늘 고른 태도·캐릭터가 프로필 기본값보다 우선한다
         today = answers.get(uid, {})
-        u["negotiation_style"] = ATTITUDE.get(today.get("attitude"), u["negotiation_style"])
         u["character"] = today.get("character") or u["preferences"].get("character")
+        u["negotiation_style"] = CHARACTER_STYLE.get(u["character"], u["negotiation_style"])  # 캐릭터가 양보 성향도 정한다
     llm_models = {"agent": model_name("agent"), "mediator": model_name("mediator")}
     with conn:
         nid = conn.execute(

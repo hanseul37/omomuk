@@ -7,9 +7,8 @@ import streamlit as st
 
 from lunch.daily import RUN_AT, participants, run_today, today
 from lunch.negotiation.engine import run_negotiation
-from lunch.negotiation.agents import STYLES
 from lunch.note import merge, parse_note
-from lunch.preferences import ATTITUDE, CHARACTERS, NOTE_LABEL, POLARIZING, QUESTIONS, describe
+from lunch.preferences import CHARACTER_STYLE, CHARACTERS, DEFAULT_CHARACTER, NOTE_LABEL, POLARIZING, QUESTIONS, describe
 from lunch.storage.db import (add_menu_item, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
                               load_profile, menus_by_restaurant, negotiation_on, past_inputs, pending_feedback,
                               save_daily_input, save_feedback, save_profile, seed)
@@ -29,6 +28,7 @@ day = today()
 
 # 로그인 대신 이름을 고른다. ?user=<id> 로 즐겨찾기 가능.
 NEW = "__new__"
+STYLE_WORD = {"peacemaker": "잘 양보함", "negotiator": "적당히 맞춤", "stubborn": "잘 안 물러섬"}
 with st.sidebar:
     st.markdown("### 나는")
     current = st.query_params.get("user")
@@ -107,12 +107,11 @@ with tab_today:
 
             # 자주 고른 선택지를 앞에 둔다 (종류·맛·피할 음식만, 강도·태도는 순서가 의미라 그대로).
             counts = Counter((qid, o) for a in history for qid in ("kinds", "tastes", "avoid") for o in a.get(qid, []))
-            # 태도·캐릭터는 프로필 기본값을 그날만 바꾸는 칸이라, 지금 기본값을 라벨에 보여 준다.
+            # 캐릭터는 프로필 기본값을 그날만 바꾸는 칸이라, 지금 기본값을 라벨에 보여 준다.
             mine = load_profile(conn, me) or {}
-            base = {"attitude": {v: k for k, v in ATTITUDE.items()}.get(mine.get("negotiation_style"), "없음"),
-                    "character": (mine.get("preferences") or {}).get("character") or "없음"}
-            labels = {"attitude": f"오늘만 바꿀 협상 태도 · 비우면 프로필 기본값({base['attitude']})",
-                      "character": f"오늘만 바꿀 캐릭터 · 비우면 프로필 기본값({base['character']})"}
+            base = ((mine.get("preferences") or {}).get("character")
+                    or DEFAULT_CHARACTER.get(mine.get("negotiation_style"), "실속파"))
+            labels = {"character": f"오늘만 바꿀 캐릭터 · 비우면 프로필 기본값({base})"}
             with st.form("today"):
                 st.markdown(f"**{names[me]}** 님, 오늘은 뭐가 당기세요? 원하는 것만 골라 주세요. 안 골라도 참여해요.")
                 answers = {}
@@ -271,13 +270,11 @@ with tab_profile:
         cats = [r[0] for r in conn.execute("SELECT DISTINCT category FROM restaurants ORDER BY category")]
         with st.form("profile"):
             name = st.text_input("이름", value=p["name"] if p else "")
-            styles = list(STYLES)
-            style = st.radio("기본 협상 태도: 얼마나 쉽게 양보하나 (매일 적용, 오늘의 취향에서 그날만 바꿀 수 있어요)", styles,
-                             index=styles.index(p["negotiation_style"]) if p else 1, format_func=STYLES.get)
-            chars = ["", *CHARACTERS]
-            character = st.selectbox("기본 캐릭터: 무엇을 중요하게 보고 어떤 말투로 말하나 (매일 적용, 그날만 바꿀 수 있어요)", chars, index=chars.index(pref.get("character", "")),
-                                     format_func=lambda c: f"{c} · {CHARACTERS[c]}" if c else "없음 (자연스러운 말투)",
-                                     key="profile_character")
+            chars = list(CHARACTERS)
+            current = pref.get("character") or DEFAULT_CHARACTER[p["negotiation_style"] if p else "negotiator"]
+            character = st.selectbox("내 에이전트 캐릭터 (매일 적용, 오늘의 취향에서 그날만 바꿀 수 있어요)", chars,
+                                     index=chars.index(current), key="profile_character",
+                                     format_func=lambda c: f"{c} · {STYLE_WORD[CHARACTER_STYLE[c]]} · {CHARACTERS[c]}")
             never = st.multiselect("절대 못 먹는 것 (알레르기 등)", sorted(set(tags) | set(cats)), placeholder="없음",
                                    default=[t for t in hc.get("allergies", []) + hc.get("never", [])
                                             if t not in POLARIZING])
@@ -302,7 +299,7 @@ with tab_profile:
                     private = {"memo": memo.strip()} if memo.strip() else {}
                     liked = [f for f, v in polar.items() if v == "좋아요"]
                     hated = [f for f, v in polar.items() if v == "싫어요"]
-                    save_profile(conn, uid, name.strip(), style, {"allergies": never, "never": hated},
+                    save_profile(conn, uid, name.strip(), CHARACTER_STYLE[character], {"allergies": never, "never": hated},
                                  {"categories": like_cats, "tastes": like_tastes + liked, "character": character}, private)
                     st.query_params["user"] = uid
                     st.rerun()

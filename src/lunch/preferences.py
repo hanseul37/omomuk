@@ -11,14 +11,12 @@ QUESTIONS = [
      "options": ["한식", "중식", "일식", "양식", "분식", "아시안", "샐러드·포케"]},
     {"id": "avoid_level", "label": "얼마나 피하고 싶어요?", "multi": False, "options": ["되도록", "절대"]},
     {"id": "walk", "label": "오늘 얼마나 걸을 수 있어요?", "multi": False, "options": ["5분", "10분", "15분", "상관 없음"]},
-    {"id": "attitude", "label": "오늘 협상 태도 (비우면 프로필 기본)", "multi": False,
-     "options": ["양보할게요", "적당히 맞출게요", "꼭 내 뜻대로"]},
     {"id": "character", "label": "오늘 캐릭터 (비우면 프로필 기본)", "multi": False,
      "options": ["실속파", "모험가", "건강파", "미식가", "분위기메이커", "츤데레"]},
 ]
 LEVEL_WEIGHT = {"조금": 1.0, "보통": 1.5, "많이": 2.5}  # 오늘 고른 종류·맛이 맞을 때 더하는 점수
-ATTITUDE = {"양보할게요": "peacemaker", "적당히 맞출게요": "negotiator", "꼭 내 뜻대로": "stubborn"}
-# 캐릭터: 무엇을 중요하게 보고 어떻게 말하는지. 점수 보정은 ±0.5 안으로 작게 (rule_based.character_bonus).
+# 캐릭터: 무엇을 중요하게 보고 어떻게 말하는지, 그리고 얼마나 쉽게 양보하는지(CHARACTER_STYLE)까지 한 번에 정한다.
+# 점수 보정은 ±0.5 안으로 작게 (rule_based.character_bonus).
 CHARACTERS = {
     "실속파": "가까운 거리와 가성비를 중요하게 본다. 짧고 실용적으로 말한다 (예: \"5분이면 가는데 굳이 멀리 가요?\")",
     "모험가": "최근에 안 가 본 곳, 새로운 메뉴를 좋아한다. 들뜬 말투로 도전을 권한다",
@@ -27,6 +25,9 @@ CHARACTERS = {
     "분위기메이커": "모두가 즐거운 쪽을 중요하게 본다. 남의 제안을 먼저 칭찬하고 다 같이 가자고 한다",
     "츤데레": "속으로는 맞춰 주지만 말은 퉁명스럽게 한다 (예: \"뭐, 거기 가자면 가 줄 수도 있고요\")",
 }
+CHARACTER_STYLE = {"분위기메이커": "peacemaker", "츤데레": "peacemaker", "실속파": "negotiator",
+                   "건강파": "negotiator", "모험가": "negotiator", "미식가": "stubborn"}
+DEFAULT_CHARACTER = {"peacemaker": "분위기메이커", "negotiator": "실속파", "stubborn": "미식가"}  # 캐릭터 없는 옛 프로필용
 OPTIONS_BY_ID = {q["id"]: q["options"] for q in QUESTIONS}
 POLARIZING = ["마라", "내장", "날것", "양고기"]  # 식당 태그 (kakao.TAG_RULES). 프로필에서 좋아요/모름/싫어요
 NOTE_LABEL = "한마디 (예: 어제 회식해서 해장하고 싶어요)"
@@ -108,7 +109,7 @@ def describe(answers: dict) -> str:
     parts = []
     for q in QUESTIONS:
         v = answers.get(q["id"])
-        if v and q["id"] not in ("attitude", "character"):  # 태도·캐릭터는 프롬프트에 따로 넣는다
+        if v and q["id"] != "character":  # 캐릭터는 프롬프트에 따로 넣는다
             parts.append(f"{q['label']} {', '.join(v) if isinstance(v, list) else v}")
     if answers.get("note"):
         parts.append(f"한마디: {answers['note']}")

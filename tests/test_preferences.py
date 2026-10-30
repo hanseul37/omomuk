@@ -100,13 +100,12 @@ def test_soft_avoid_only_penalizes(conn):
     assert cats & {"한식", "국밥"}  # '되도록'이면 후보에 남고 감점만 된다
 
 
-def test_today_attitude_and_character_override(conn):
-    from lunch.negotiation import engine
+def test_today_character_sets_style(conn):
     seen = {}
-    run_negotiation(conn, ALL, answers={"u_minho": {"attitude": "꼭 내 뜻대로", "character": "실속파"}},
+    run_negotiation(conn, ALL, answers={"u_minho": {"character": "미식가"}},
                     on_message=lambda m, s: seen.update({u: (p["negotiation_style"], p["character"])
                                                          for u, p in s.users.items()}))
-    assert seen["u_minho"] == ("stubborn", "실속파")  # 프로필은 평화주의자지만 오늘은 고집형
+    assert seen["u_minho"] == ("stubborn", "미식가")  # 프로필은 양보형이지만 오늘 고른 캐릭터가 양보 성향도 정한다
     assert seen["u_sua"][0] == "negotiator"
 
 
