@@ -14,6 +14,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 COPY prompts ./prompts
+COPY .streamlit ./.streamlit
 COPY data/restaurants.json ./data/
 RUN uv sync --locked --no-dev
 
