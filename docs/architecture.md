@@ -38,6 +38,24 @@ flowchart TB
 
 실시간 경로와 배치 경로는 DB와 모델 레지스트리로만 연결된다. 엔진은 ui를 import하지 않고, LLM은 `llm/` 한 곳에서만 부른다.
 
+## 배포 (docker compose)
+
+| 컨테이너 | 역할 |
+|---|---|
+| `ui` | 화면. `LUNCH_API_URL`로 협상을 API에 맡기고 1초마다 진행 상황을 받아 탁자 장면을 다시 그린다 |
+| `api` | `POST /negotiations` → Redis 큐, `GET /jobs/{id}`, `GET /negotiations/{id}/messages`, SSE `/events` |
+| `worker` | RQ 워커. 큐에서 협상을 꺼내 엔진을 돌린다. 협상 id가 생기는 즉시 작업 정보에 남겨 API가 따라온다 |
+| `predictor` | 예측 서비스 (champion·shadow) |
+| `scheduler` | Prefect 예약 두 개: `lunch-today`(평일 11:00, 큐에 넣기), `lunch-retrain`(매일 02:00) |
+| `mlflow` | 레지스트리 서버. 메타데이터 Postgres, 모델 파일 MinIO(`--serve-artifacts`라 클라이언트는 S3 키가 필요 없다) |
+| `prefect-server` | 예약·실행 기록 |
+| `postgres` | `lunch`, `mlflow`, `prefect`, `langfuse` DB |
+| `redis` | 협상 큐, Langfuse 큐 |
+| `minio` | S3 호환 저장소 |
+| `langfuse-web`, `langfuse-worker`, `clickhouse` | LLM 추적 (profile `langfuse`) |
+
+화면을 닫거나 새로고침해도 협상은 워커에서 끝까지 간다. 워커가 죽어 `running`에 1시간 넘게 멈춘 협상은 다음 작업이 `failed`로 정리한다.
+
 ## 구성요소
 
 | 구성요소 | 위치 | 받는 것 | 하는 일 | 돌려주는 것 |
@@ -48,7 +66,7 @@ flowchart TB
 | 에이전트 | `negotiation/agents.py`, `prompts/agent.md` | 그 사람의 프로필·캐릭터·예상 만족도·대화 기록 | LLM 발언 생성과 검사(형식, 존댓말, 비공개, 근거 사실 여부), 실패 시 규칙 발언 | 발언 1개 (JSON) |
 | 설득 검증 | `negotiation/persuasion.py` | 발언의 근거(arguments) | 메뉴·양보 이력·전체 순위와 대조, 듣는 사람의 허용 폭 계산 | 설득 여부와 이유 |
 | 중재자 | `negotiation/mediator.py`, `prompts/mediator.md` | 끝까지 갈린 협상 | 코드가 판정, LLM은 판정 이유만 작성 | 판정 발언 |
-| LLM 클라이언트 | `llm/` | 메시지, pydantic 스키마 | OpenAI 호환 호출, 속도 제한, 429/5xx 백오프, 형식 오류 최대 4회 재시도 | 검증된 객체, 토큰·지연 시간 |
+| LLM 클라이언트 | `llm/` | 메시지, pydantic 스키마 | OpenAI 호환 호출, 속도 제한, 429/5xx 백오프, 형식 오류 최대 4회 재시도, Langfuse 추적 | 검증된 객체, 토큰·지연 시간 |
 | 예측 | `predictor/` | 사람·식당·상황 | 예상 만족도 1~5 | `{(user, restaurant): score}` |
 | 예측 서비스 | `service.py` | `POST /predict` | champion 모델을 30초마다 확인해 교체 | 점수 + model_version |
 | 학습 | `ml/` | 별점이 달린 협상 | 피처 생성, LightGBM 학습, MLflow 등록 | 모델 버전 |
@@ -169,5 +187,7 @@ flowchart LR
 
 ## 저장소
 
-SQLite 하나(`data/lunch.db`, 시뮬레이션은 `data/sim.db`). MLflow(`data/mlflow.db`, `mlruns/`)와 Prefect(`%USERPROFILE%\.prefect`)도 SQLite다.
+docker compose에서는 Postgres(`lunch` DB), 테스트·로컬 개발은 SQLite(`data/lunch.db`). 같은 SQL이 양쪽에서 돈다:
+`storage/pg.py`가 Postgres 연결을 sqlite3처럼 보이게 하고(`?` 자리표시, `row["col"]`, `with conn:`), 날짜 계산은 파이썬(`ts()`)에서 한다.
+시뮬레이션은 항상 별도 SQLite 파일(`data/sim.db`)이라 운영 DB와 섞이지 않는다.
 테이블 설계는 [data_schema.md](data_schema.md). 모든 행에 source(real | sim)가 있고, 모든 예측은 model_version·피처·역할(serve | shadow)과 함께 predictions에 남는다.

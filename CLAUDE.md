@@ -38,11 +38,14 @@
   - 개인 에이전트 `AGENT_MODEL`, 중재자 `MEDIATOR_MODEL` 환경 변수로 지정 (모델 ID는 build.nvidia.com/models에서 확인)
   - 무료 등급은 프로토타이핑 용도이며 제한·정책이 바뀔 수 있음. 호출 수를 아끼는 설계를 우선한다
   - 대량 시뮬레이션은 LLM 대신 규칙 기반 협상으로 돌리는 것을 기본으로 한다 (3단계)
-- 저장소: SQLite (앱 DB, MLflow, Prefect 모두). 대형 확장 시 Postgres를 팀 구분·인증·배포와 함께 검토
+- 저장소: Postgres (docker compose: 앱·MLflow·Prefect·Langfuse), MinIO(모델 파일). 테스트·로컬 개발은 SQLite.
+  SQL은 두 DB 모두에서 도는 문법만 쓴다 (날짜 계산은 파이썬 storage.db.ts()로)
 - 화면: Streamlit (2단계~)
 - ML: LightGBM (4단계~), MLflow 실험·레지스트리 (4단계~)
 - 예측 서비스: 함수 (1~4단계) → FastAPI 별도 서버 (5단계~)
-- 파이프라인: Prefect (6단계~, Windows 호스트에서 Docker 없이 실행), Evidently 드리프트 감지 (7단계~)
+- 파이프라인: Prefect (6단계~, 11:00 협상·02:00 재학습 예약), Evidently 드리프트 감지 (7단계~)
+- 배포: docker compose (ui, api, worker, predictor, scheduler, mlflow, prefect-server, postgres, redis, minio, langfuse)
+- 협상 실행: API가 Redis 큐(RQ)에 넣고 워커가 돌린다. LLM 추적은 Langfuse (llm/tracing.py, LANGFUSE_ENABLED)
 - CI: GitLab CI (.gitlab-ci.yml)
 
 ## 폴더 구조 (목표)
@@ -56,19 +59,23 @@ Food/                    # 저장소 루트
     negotiation/         # engine.py, agents.py, mediator.py, protocol.py
     predictor/           # interface.py, rule_based.py, lgbm.py (MLflow champion 모델), remote.py (예측 서비스 호출)
     ml/                  # features.py (학습·예측 공용 피처), train.py (lunch train)
-    llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py
-    storage/             # db.py, schema.sql
+    llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py, tracing.py (Langfuse)
+    storage/             # db.py, schema.sql, pg.py (Postgres 어댑터)
     ui/                  # 화면 전부 (Streamlit): app.py, components.py. 엔진은 ui를 import하지 않는다
     preferences.py       # 오늘의 취향 질문과 답변 → 태그·제약 변환 규칙
     note.py              # 오늘의 한마디(자유 입력) → 취향 답변 (LLM 해석, 계산은 코드)
     daily.py             # 하루 한 번 협상 (run-today, 화면 버튼 공용)
     simulate.py          # 가상 팀원 시뮬레이터 (lunch simulate, data/sim.db)
     service.py           # 예측 서비스 FastAPI (lunch serve)
+    api.py               # 앱 API FastAPI (lunch api): 협상 등록·진행 상황
+    worker.py            # 협상 워커 (lunch worker): Redis 큐
+    schedule.py          # Prefect 예약 (lunch schedule): 11:00 협상, 02:00 재학습
     pipeline.py          # 재학습 파이프라인 Prefect flow (lunch pipeline run|serve)
     monitor.py           # 드리프트 감시·주입 실험 (lunch monitor check|experiment)
-    cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train / serve / pipeline / monitor
+    cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train / serve / pipeline / monitor / api / worker / schedule
   tests/
     scenarios/           # 시나리오 회귀 테스트
+  Dockerfile, docker-compose.yml, docker/
 ```
 
 ## 작업 규칙

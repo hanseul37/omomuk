@@ -30,19 +30,21 @@
 
 ```mermaid
 flowchart LR
-  UI["화면<br/>Streamlit"] -->|협상 요청| NEG["협상 엔진<br/>후보 선정·라운드·설득 검증"]
-  NEG -->|발언 생성| LLM["LLM<br/>NVIDIA Build / mock"]
-  NEG -->|예상 만족도| PRED["예측<br/>규칙 · LightGBM · FastAPI"]
-  NEG --> DB[("SQLite<br/>프로필·발언·예측·별점")]
-  UI -->|별점| DB
-  DB --> PIPE["재학습 파이프라인<br/>Prefect"]
-  MON["드리프트 감시<br/>Evidently"] --> PIPE
-  DB --> MON
-  PIPE -->|관문 통과 시 champion| REG[("MLflow<br/>레지스트리")]
-  REG --> PRED
+  UI["ui<br/>Streamlit"] -->|협상 요청·진행 조회| API["api<br/>FastAPI"]
+  API -->|작업| Q[("redis<br/>큐")]
+  Q --> W["worker<br/>협상 엔진"]
+  W -->|발언| LLM["LLM<br/>NVIDIA Build"]
+  W -->|예상 만족도| P["predictor<br/>champion + shadow"]
+  W --> DB[("postgres")]
+  UI -->|취향·별점| DB
+  S["scheduler<br/>Prefect 11:00·02:00"] -->|오늘 협상| Q
+  S -->|감시 → 재학습 → 관문 → shadow| ML["mlflow"]
+  ML --- M[("minio<br/>모델 파일")]
+  ML --> P
+  W -. 추적 .-> LF["langfuse"]
 ```
 
-실시간 경로(화면 → 협상 → 예측·LLM)와 배치 경로(감시 → 재학습 → 레지스트리)는 DB와 모델 레지스트리로만 연결된다.
+전부 `docker compose` 하나로 뜬다. 실시간 경로(화면 → API → 큐 → 워커)와 배치 경로(예약 → 감시 → 재학습 → 레지스트리)는 DB와 모델 레지스트리로만 연결된다.
 구성요소별 설명과 협상 흐름은 [docs/architecture.md](docs/architecture.md)에 있다.
 
 ## MLOps 파이프라인
@@ -97,11 +99,24 @@ flowchart LR
 | 예측 서비스 | FastAPI, uvicorn |
 | 파이프라인 | Prefect (Docker 없이 Windows 호스트에서 실행) |
 | 드리프트 감시 | Evidently |
-| 저장소 | SQLite (앱, MLflow, Prefect) |
+| 저장소 | Postgres (앱·MLflow·Prefect·Langfuse), MinIO(S3 호환, 모델 파일), 로컬 개발·테스트는 SQLite |
+| 큐 | Redis + RQ (협상 워커) |
+| LLM 추적 | Langfuse (self-hosted) |
+| 배포 | Docker, docker compose |
 | 외부 데이터 | 카카오 로컬 API (회사 근처 음식점) |
 | CI | GitLab CI (`.gitlab-ci.yml`) |
 
 ## 빠른 시작
+
+```bash
+cp .env.example .env                                     # NVIDIA 키를 넣으면 실제 LLM, 없으면 mock
+docker compose up -d --build                             # 화면 http://localhost:8501
+LANGFUSE_ENABLED=true docker compose --profile langfuse up -d --build   # LLM 추적까지
+```
+
+각 화면 주소(API, MLflow, Prefect, Langfuse)와 운영 방법은 [docs/operations.md](docs/operations.md)에 있다.
+
+Docker 없이 개발할 때:
 
 ```bash
 uv sync
@@ -130,11 +145,12 @@ src/lunch/
   negotiation/   협상 엔진: 후보 선정(engine), 에이전트 발언·검사(agents), 설득 검증(persuasion), 메시지 스키마(protocol)
   predictor/     예측: 규칙 기반, LightGBM(MLflow champion), shadow 비교, 원격 예측 서비스 호출
   ml/            학습·예측 공용 피처, 학습
-  llm/           OpenAI 호환 클라이언트 하나, 속도 제한, mock
-  storage/       SQLite 스키마와 조회
+  llm/           OpenAI 호환 클라이언트 하나, 속도 제한, mock, Langfuse 추적
+  storage/       스키마와 조회 (SQLite·Postgres 같은 SQL)
   ui/            Streamlit 화면 (원형 탁자 장면, 대화, 입력)
   note.py        한마디 → 오늘의 취향 (LLM 해석)
   simulate.py    가상 팀 시뮬레이터
+  api.py         앱 API (협상 등록·진행 상황), worker.py 협상 워커 (Redis 큐), schedule.py Prefect 예약
   service.py     예측 서비스 (FastAPI)
   pipeline.py    재학습 파이프라인 (Prefect)
   monitor.py     드리프트 감시·주입 실험 (Evidently)
@@ -148,7 +164,7 @@ docs/            설계 문서
 - **실사용 데이터 없음:** 모든 ML 숫자는 가상 팀 기준이다. 실제 팀 모델(`lunch-real`)은 별점이 쌓여야 학습된다
 - **영업시간 없음:** "운영 중"은 카카오 목록에 있는지만 본다. 휴무일은 걸러지지 않는다
 - **로그인 없음:** 이름만 고르면 들어가는 구조라 사내 네트워크 안에서만 쓴다. 외부 공개 전에 방문자별로 분리된 데모 모드가 필요하다
-- **단일 호스트:** SQLite와 Windows PC 한 대로 돈다. 여러 팀으로 확장하면 Postgres, 작업 큐, 컨테이너 배포를 검토한다 (먼저 부하를 재고 막히는 곳만)
+- **단일 호스트:** docker compose 한 대로 돈다. 워커는 늘릴 수 있지만, 여러 팀으로 확장하려면 팀 구분·인증과 RDS·S3 같은 관리형 서비스로 떼어내는 작업이 필요하다 (먼저 부하를 재고 막히는 곳만)
 
 ## 문서
 
@@ -159,4 +175,4 @@ docs/            설계 문서
 | [docs/data_schema.md](docs/data_schema.md) | 테이블 설계 |
 | [docs/roadmap.md](docs/roadmap.md) | 0~8단계와 단계별 완료 기준·달성 결과 |
 | [docs/scenarios.md](docs/scenarios.md) | 사용자 흐름, 시나리오 회귀 테스트 목록 |
-| [docs/operations.md](docs/operations.md) | 호스트 PC 운영 (음식점 가져오기, 화면 서버, 예약 실행, MLflow·Prefect) |
+| [docs/operations.md](docs/operations.md) | docker compose 운영 (띄우기, 화면 주소, 예약, 모델, LLM 추적, AWS) |
