@@ -139,7 +139,7 @@ with tab_today:
 def live_negotiation(run) -> None:
     """협상을 돌리면서 발언을 하나씩 대화방에 올리고 현황판을 갱신한다. 끝나면 화면을 다시 그린다."""
     board, chat, typing = st.empty(), st.container(), st.empty()
-    seen = []
+    seen, rounds = [], {}
     typing.markdown(f'<div class="nego">{ui.typing_html()}</div>', unsafe_allow_html=True)
 
     def on_message(m, s):
@@ -147,10 +147,19 @@ def live_negotiation(run) -> None:
         order = list(s.users)
         board.markdown(f'<div class="nego">{ui.board_html(seen, s.candidates, s.shortlist, names, order)}</div>',
                        unsafe_allow_html=True)
-        new_round = len(seen) == 1 or seen[-2].round != m.round
-        with chat:
-            ui.html((ui.round_html(m.round, judge=m.agent == "mediator") if new_round else "")
-                    + ui.bubble_html(m, names, order, s.candidates, me=me, fresh=True))
+        bubble = ui.bubble_html(m, names, order, s.candidates, me=me, fresh=True)
+        if m.agent == "mediator":
+            with chat:
+                ui.html(bubble)
+            return
+        if m.round not in rounds:  # 라운드마다 탁자 그림 하나, 그 아래 대화 자세히
+            with chat:
+                rounds[m.round] = (st.empty(), st.expander(f"{m.round}라운드 대화 자세히"))
+        scene, detail = rounds[m.round]
+        scene.markdown(f'<div class="nego">{ui.scene_html(m.round, seen, order, names, s.candidates, s.shortlist, me=me, fresh=m.agent)}</div>',
+                       unsafe_allow_html=True)
+        with detail:
+            ui.html(bubble)
 
     try:
         res = run(on_message)

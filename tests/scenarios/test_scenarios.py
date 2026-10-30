@@ -40,7 +40,7 @@ def test_end_to_end_logs_messages_and_predictions(conn):
     assert neg["prompt_version"] and neg["predictor_version"] == "rule-v14"
     assert len(messages(conn, res["id"])) >= 3
     assert conn.execute("SELECT COUNT(*) FROM predictions WHERE negotiation_id = ? AND model_version = 'rule-v14'",
-                        (res["id"],)).fetchone()[0] == 3 * 7
+                        (res["id"],)).fetchone()[0] == 3 * engine.MAX_CANDIDATES
     assert conn.execute("SELECT note FROM daily_notes").fetchone()[0] == "해장 필요"
 
 

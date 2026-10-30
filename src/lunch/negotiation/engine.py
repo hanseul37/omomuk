@@ -11,7 +11,7 @@ from lunch.preferences import ATTITUDE, POLARIZING, avoided, hard_avoid, has_oth
 from lunch.storage.db import attach_menus, rating_details
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
-MAX_CANDIDATES = 7
+MAX_CANDIDATES = 9
 PER_CATEGORY = 2     # 후보가 짬뽕집 여섯 곳처럼 한 분류로 쏠리지 않게
 SHORTLIST = 3
 AGREE_ACTIONS = {"propose", "support", "concede", "counter_propose"}  # 모두 같은 곳을 가리키면 합의

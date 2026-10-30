@@ -1,5 +1,7 @@
 """화면 조각. 데이터는 받기만 하고 DB·LLM은 건드리지 않는다."""
 import json
+import math
+import re
 from html import escape
 
 import streamlit as st
@@ -31,8 +33,6 @@ CHAT_CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&display=swap');
 .nego {--ink:#2B2B2B; --paper:#FFFFFF; --mine:#B8461B; --seal:#C8322B; --muted:#7A6F66; --line:#EADFD5;
        font-family: Pretendard, sans-serif; color: var(--ink);}
-.nego-round {display:flex; align-items:center; gap:10px; margin:22px 0 10px; color:var(--muted); font-size:.8rem;}
-.nego-round::before, .nego-round::after {content:""; flex:1; border-top:1px solid var(--line);}
 .nego-row {display:flex; gap:10px; align-items:flex-start; margin:10px 0; max-width:100%;}
 .nego-row.me {flex-direction:row-reverse;}
 .nego-face {flex:none; width:38px; height:38px; border-radius:50%; background:#FFE9DB; display:grid;
@@ -86,11 +86,37 @@ CHAT_CSS = """
 .nego-bar {grid-column:1 / -1; height:4px; border-radius:2px; background:#F3EAE2; overflow:hidden;}
 .nego-bar i {display:block; height:100%; background:var(--mine); transition:width .4s;}
 @media (prefers-reduced-motion: reduce) {.nego-bar i {transition:none;}}
+.scene {position:relative; width:100%; max-width:34rem; margin:4.5rem auto 2.5rem; aspect-ratio:1 / .86;
+        container-type:inline-size;}
+.scene .tbl {position:absolute; left:50%; top:52%; width:30%; aspect-ratio:1; transform:translate(-50%,-50%); box-sizing:border-box;
+             border-radius:50%; background:radial-gradient(circle at 38% 32%, #EBC08F, #C98B55 68%, #A86E3F);
+             box-shadow:0 2.2cqw 0 #8A5530; display:grid; place-content:center; text-align:center; color:#FFF;
+             padding:9%; line-height:1.3;}
+.tbl .r {font-size:2.6cqw; opacity:.9;}
+.tbl .lead {font-size:3.6cqw; font-weight:800; word-break:keep-all; margin-top:.6cqw;}
+.tbl .lead small {display:block; font-size:2.5cqw; font-weight:600; opacity:.9;}
+.seat {position:absolute; width:16cqw; transform:translate(-50%,-50%); text-align:center;}
+.seat .face {font-size:9cqw; line-height:1.05; filter:drop-shadow(0 .6cqw 0 rgba(0,0,0,.12));}
+.seat .nm {font-size:max(11px, 2.8cqw); font-weight:700; color:var(--ink);}
+.seat.me .nm {color:var(--mine);}
+.seat .bulb {position:absolute; top:-1cqw; right:0; font-size:4cqw;}
+.say {position:absolute; left:50%; transform:translateX(-50%); width:36cqw; background:#FFF; border:2px solid var(--ink);
+      border-radius:3cqw; padding:1.6cqw 5.6cqw 1.6cqw 2.2cqw; font-size:max(11px, 3cqw); line-height:1.45; text-align:left; word-break:keep-all;
+      box-shadow:.8cqw .8cqw 0 rgba(43,43,43,.12);}
+.say b {color:var(--mine);}
+.say.up {bottom:calc(100% + 2.4cqw);} .say.down {top:calc(100% + 2.4cqw);}
+.say::after {content:""; position:absolute; left:calc(50% - 1.4cqw); width:2.8cqw; height:2.8cqw; background:#FFF;
+             border:2px solid var(--ink); transform:rotate(45deg);}
+.say.up::after {bottom:-1.6cqw; border-top:none; border-left:none;}
+.say.down::after {top:-1.6cqw; border-bottom:none; border-right:none;}
+.say.wait {color:var(--muted); text-align:center; border-style:dashed;}
+.say .seal {top:-3cqw; right:-2.6cqw; width:7cqw; height:7cqw; font-size:2.4cqw; border-width:.5cqw;}
 </style>
 """
 SEALS = {"propose": ("제안", "idea"), "counter_propose": ("절충", "idea"), "support": ("찬성", "yes"),
          "concede": ("양보", "yes"), "object": ("반대", "no"), "veto": ("거부", "no"), "decide": ("판정", "rule")}
 BACKS = ("propose", "support", "counter_propose", "concede")
+SENTENCE = re.compile(r"(?<=[.!?])\s+")
 
 
 def inject_css() -> None:
@@ -145,11 +171,6 @@ def arg_texts(m, names: dict[str, str]) -> list[str]:
             "양보 이력" if a.kind == "fairness" else "다 같이 무난" for a in m.arguments]
 
 
-def round_html(rnd: int, judge: bool = False) -> str:
-    label = "중재자 판정" if judge else f"{rnd}라운드" + (" · 각자 제안" if rnd == 1 else "")
-    return f'<div class="nego-round">{label}</div>'
-
-
 def bubble_html(m, names: dict[str, str], order: list[str], candidates: dict[str, dict], me: str | None = None,
                 show_score: bool = False, fresh: bool = False, meta: str | None = None) -> str:
     """대리인 발언 하나. 내 대리인은 오른쪽, 예상 만족도는 내 것만 (show_score면 모두)."""
@@ -160,7 +181,7 @@ def bubble_html(m, names: dict[str, str], order: list[str], candidates: dict[str
     seal, tone = SEALS[m.action]
     score = f" · 예상 만족도 {m.score:.1f}" if m.score and (mine or show_score) else ""
     args = "".join(f'<span class="nego-arg">{escape(t)}</span>' for t in arg_texts(m, names))
-    who = "내 대리인" if mine else escape(names.get(m.agent, m.agent)) + "님 대리인"
+    who = escape(names.get(m.agent, m.agent))
     return (
         f'<div class="nego-row{" me" if mine else ""}{" fresh" if fresh else ""}">'
         f'<div class="nego-face" aria-hidden="true">{avatar(m.agent, order)}</div><div class="nego-col">'
@@ -176,15 +197,64 @@ def bubble_html(m, names: dict[str, str], order: list[str], candidates: dict[str
         + "</div></div>")
 
 
-def board_html(msgs: list, candidates: dict[str, dict], shortlist: list[str], names: dict[str, str],
-               order: list[str], done: bool = False) -> str:
-    """테이블 현황: 대리인마다 가장 최근 입장으로, 식당별 지지하는 사람과 반대 수."""
+def standings(msgs: list, shortlist: list[str]) -> tuple[list[str], dict, dict]:
+    """사람마다 가장 최근 입장으로 (지지 많은 순 식당, 식당별 지지자, 식당별 반대 수)."""
     latest = {m.agent: m for m in msgs if m.agent != "mediator"}
     pool = list(dict.fromkeys(shortlist + [m.target_restaurant_id for m in latest.values()]))
     backers = {r: [a for a, m in latest.items() if m.target_restaurant_id == r and m.action in BACKS] for r in pool}
     against = {r: sum(m.target_restaurant_id == r and m.action in ("object", "veto") for m in latest.values())
                for r in pool}
-    pool = sorted(pool, key=lambda r: (-len(backers[r]), against[r]))[:4]
+    return sorted(pool, key=lambda r: (-len(backers[r]), against[r])), backers, against
+
+
+def short_name(name: str) -> str:
+    """'싸움의고수 문정법조타운점' → '싸움의고수' (지점 이름을 뺀다)."""
+    words = name.split()
+    return " ".join(words[:-1]) if len(words) > 1 and words[-1].endswith("점") else name
+
+
+def gist(text: str, n: int = 34) -> str:
+    first = SENTENCE.split(text.strip())[0]
+    return first if len(first) <= n else first[:n - 1] + "…"
+
+
+def scene_html(rnd: int, msgs: list, order: list[str], names: dict[str, str], candidates: dict[str, dict],
+               shortlist: list[str], me: str | None = None, fresh: str | None = None) -> str:
+    """한 라운드를 원형 탁자 그림으로: 둘러앉은 동물마다 이번 라운드 한마디(말풍선)와 도장, 가운데는 지금 선두.
+    msgs는 이 라운드까지의 발언 전부. 아직 말하지 않은 사람은 '…'."""
+    said = {m.agent: m for m in msgs if m.round == rnd and m.agent != "mediator"}
+    pool, backers, _ = standings(msgs, shortlist)
+    lead = pool[0] if pool and backers[pool[0]] else None
+    center = (f'<div class="r">{rnd}라운드</div>'
+              + (f'<div class="lead"><small>지금 선두</small>{escape(short_name(candidates[lead]["name"]))}</div>'
+                 if lead else ""))
+    seats = []
+    for i, u in enumerate(order):
+        a = math.radians(-90 + 360 * i / len(order))
+        x, y = 50 + 31 * math.cos(a), 52 + 27 * math.sin(a)
+        m = said.get(u)
+        if m:
+            seal, tone = SEALS[m.action]
+            where = short_name(candidates[m.target_restaurant_id]["name"])
+            head = "" if where in m.reason else f"<b>{escape(where)}</b> "  # 발언에 이름이 있으면 두 번 쓰지 않는다
+            bubble = (f'<div class="say {"up" if math.sin(a) < 0.3 else "down"}{" fresh" if u == fresh else ""}">'
+                      f'{head}{escape(gist(m.reason))}'
+                      f'<span class="seal {tone}" role="img" aria-label="{seal}">{seal}</span></div>')
+        else:
+            bubble = f'<div class="say {"up" if math.sin(a) < 0.3 else "down"} wait">…</div>'
+        seats.append(
+            f'<div class="seat{" me" if u == me else ""}" style="left:{x:.1f}%;top:{y:.1f}%">'
+            + (f'<span class="bulb" title="설득됨">💡</span>' if m and m.persuaded_by else "")
+            + f'<div class="face" aria-hidden="true">{avatar(u, order)}</div>'
+            f'<div class="nm">{escape(names.get(u, u))}</div>{bubble}</div>')
+    return f'<div class="scene" role="img" aria-label="{rnd}라운드 탁자"><div class="tbl">{center}</div>{"".join(seats)}</div>'
+
+
+def board_html(msgs: list, candidates: dict[str, dict], shortlist: list[str], names: dict[str, str],
+               order: list[str], done: bool = False) -> str:
+    """테이블 현황: 대리인마다 가장 최근 입장으로, 식당별 지지하는 사람과 반대 수."""
+    pool, backers, against = standings(msgs, shortlist)
+    pool = pool[:4]
     rnd = max((m.round for m in msgs), default=0)
     lanes = "".join(
         f'<div class="nego-lane{" lead" if i == 0 and backers[r] else ""}">'
@@ -199,7 +269,7 @@ def board_html(msgs: list, candidates: dict[str, dict], shortlist: list[str], na
 
 
 def typing_html() -> str:
-    return '<div class="nego-typing">대리인들이 생각하는 중<span></span><span></span><span></span></div>'
+    return '<div class="nego-typing">다들 생각하는 중<span></span><span></span><span></span></div>'
 
 
 def predictions_table(data: dict, names: dict[str, str]) -> None:
@@ -223,15 +293,18 @@ def transcript(data: dict, names: dict[str, str], details: bool = False, me: str
     if details:
         with st.expander("사람별 예상 만족도 (예측 모델 점수 1~5)"):
             predictions_table(data, names)
-    parts, last = [], None
-    for m, row in zip(msgs, data["messages"]):
-        if m.round != last:
-            parts.append(round_html(m.round, judge=m.agent == "mediator"))
-            last = m.round
-        meta = f"토큰 {row['tokens_in']}/{row['tokens_out']} · {row['latency_ms']}ms" if details else None
-        parts.append(bubble_html(m, names, order, data["candidates"], me=me, show_score=details, meta=meta))
-    if parts:
-        html("".join(parts))
+    for rnd in sorted({m.round for m in msgs}):
+        pairs = [(m, row) for m, row in zip(msgs, data["messages"]) if m.round == rnd]
+        bubbles = "".join(bubble_html(m, names, order, data["candidates"], me=me, show_score=details,
+                                      meta=f"토큰 {row['tokens_in']}/{row['tokens_out']} · {row['latency_ms']}ms"
+                                      if details else None) for m, row in pairs)
+        if pairs[0][0].agent == "mediator":
+            html(bubbles)
+            continue
+        upto = [m for m in msgs if m.round <= rnd]
+        html(scene_html(rnd, upto, order, names, data["candidates"], shortlist, me=me))
+        with st.expander(f"{rnd}라운드 대화 자세히"):
+            html(bubbles)
     if neg["result_restaurant_id"] and msgs:
         res = {"status": neg["status"], "rounds": neg["rounds"], "concessions": data["concessions"],
                "restaurant": data["candidates"][neg["result_restaurant_id"]],
