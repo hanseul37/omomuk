@@ -28,21 +28,7 @@
 
 ## 아키텍처
 
-```mermaid
-flowchart LR
-  UI["ui<br/>Streamlit"] -->|협상 요청·진행 조회| API["api<br/>FastAPI"]
-  API -->|작업| Q[("redis<br/>큐")]
-  Q --> W["worker<br/>협상 엔진"]
-  W -->|발언| LLM["LLM<br/>NVIDIA Build"]
-  W -->|예상 만족도| P["predictor<br/>champion + shadow"]
-  W --> DB[("postgres")]
-  UI -->|취향·별점| DB
-  S["scheduler<br/>Prefect 11:00·02:00"] -->|오늘 협상| Q
-  S -->|감시 → 재학습 → 관문 → shadow| ML["mlflow"]
-  ML --- M[("minio<br/>모델 파일")]
-  ML --> P
-  W -. 추적 .-> LF["langfuse"]
-```
+![아키텍처: docker compose의 컨테이너와 실시간·MLOps·LLMOps 흐름](docs/images/architecture.png)
 
 전부 `docker compose` 하나로 뜬다. 실시간 경로(화면 → API → 큐 → 워커)와 배치 경로(예약 → 감시 → 재학습 → 레지스트리)는 DB와 모델 레지스트리로만 연결된다.
 구성요소별 설명과 협상 흐름은 [docs/architecture.md](docs/architecture.md)에 있다.
