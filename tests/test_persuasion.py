@@ -62,3 +62,11 @@ def test_argument_aimed_at_myself_is_dropped_not_rejected():
     m = say("a", 1, "propose", "x", [Argument(kind="menu", to="a", menu="돈까스")], reason="돈까스가 있어서 좋아요")
     agents.make_check("a", 1, s)(m)
     assert m.arguments == []
+
+
+def test_argument_target_by_name_is_resolved_and_unverifiable_dropped():
+    s = state()
+    m = say("a", 1, "propose", "x", [Argument(kind="menu", to="수아님", menu="우동"), Argument(kind="group"),
+                                     Argument(kind="menu", to="b", menu="돈까스")], reason="우동이 있어 다 같이 좋아요")
+    agents.make_check("a", 1, s)(m)  # 수아님 → b, 우동은 수아(면)에게 맞음. x는 전체 1위라 group도 맞다. 돈까스는 수아 취향이 아니라 빠진다
+    assert [(a.kind, a.to, a.menu) for a in m.arguments] == [("menu", "b", "우동"), ("group", None, None)]

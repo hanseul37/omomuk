@@ -7,7 +7,7 @@ import zlib
 from string import Template
 
 from lunch.llm.client import LLMFormatError, chat_json
-from lunch.negotiation.persuasion import auto_arguments, josa, persuasion, verify
+from lunch.negotiation.persuasion import auto_arguments, josa, missing_menu, persuasion, resolve_to, verify
 from lunch.negotiation.protocol import Message, State
 from lunch.preferences import CHARACTERS, OPTIONS_BY_ID, describe, walk_limit, wanted_tags
 from lunch.storage.db import ROOT
@@ -226,11 +226,17 @@ def make_check(uid: str, rnd: int, s: State):
             raise ValueError("2라운드부터 action은 support, object, counter_propose, concede, veto 중 하나다")
         if m.action in ("object", "concede") and m.target_restaurant_id != s.leader(rnd):
             raise ValueError(f"object·concede의 target은 현재 선두 {s.leader(rnd)}다. 다른 곳을 원하면 counter_propose")
-        # 근거 대상을 나 자신으로 적은 실수는 그 근거만 버린다 (발언까지 버리면 규칙 발언으로 대체돼 버린다)
-        m.arguments = [a for a in m.arguments if not (a.kind == "menu" and a.to == uid)]
+        # 근거: 이름으로 적은 대상은 id로 바꾸고, 확인되지 않는 근거는 그 근거만 뺀다 (설득 효과도 없다).
+        # 발언까지 버리면 규칙 발언으로 대체돼 버린다. 다만 후보에 없는 메뉴를 있다고 하면 다시 쓰게 한다.
+        kept = []
         for a in m.arguments:
-            if err := verify(s, uid, m.target_restaurant_id, a):
+            a.to = resolve_to(s, a.to)
+            err = verify(s, uid, m.target_restaurant_id, a)
+            if missing_menu(err):
                 raise ValueError(f"근거(arguments)가 사실이 아니다: {err}")
+            if not err:
+                kept.append(a)
+        m.arguments = kept
         if rnd > 1:
             persuaded, reasons, _, _ = persuasion(s, uid, rnd)
             if persuaded and (m.action not in ("support", "concede") or m.target_restaurant_id != s.leader(rnd)):
@@ -302,6 +308,7 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
     walk = walk_limit(s.answers.get(uid, {}))
     prompt = render(
         "agent.md", user_id=uid, name=u["name"], style=STYLES[u["negotiation_style"]],
+        people=", ".join(f"{p['name']}={pid}" for pid, p in s.users.items() if pid != uid),
         character=(f"{u['character']}: {CHARACTERS[u['character']]}" if u.get("character") in CHARACTERS
                    else "특별히 없음 (자연스러운 말투)"),
         preferences=dump(u["preferences"]), hard_constraints=dump(u["hard_constraints"]),

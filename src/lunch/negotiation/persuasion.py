@@ -44,6 +44,19 @@ def group_rank(s: State, rid: str) -> int:
         if rid in (s.shortlist or s.candidates) else 99
 
 
+def resolve_to(s: State, to: str | None) -> str | None:
+    """근거 대상: user_id 또는 이름('수아', '수아님')을 user_id로. 모르면 그대로."""
+    if to is None or to in s.users:
+        return to
+    name = to.strip().removesuffix("님").strip()
+    return next((u for u, p in s.users.items() if p["name"] == name), to)
+
+
+def missing_menu(err: str | None) -> bool:
+    """후보에 없는 메뉴를 있다고 한 경우: 사실 왜곡이라 근거만 빼지 않고 발언을 다시 쓰게 한다."""
+    return bool(err) and "메뉴가 있다는 근거가 없다" in err
+
+
 def verify(s: State, speaker: str, rid: str, a: Argument) -> str | None:
     """근거가 사실이면 None, 아니면 틀린 이유."""
     if a.kind == "menu":
