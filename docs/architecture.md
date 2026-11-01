@@ -130,7 +130,7 @@ sequenceDiagram
   U->>D: 점심 후 별점·먹은 메뉴
 ```
 
-설득 규칙(허용 폭 = 캐릭터 기본값 + 라운드 + 확인된 근거)은 [negotiation_protocol.md](negotiation_protocol.md)에서 설명합니다.
+설득 규칙: [negotiation_protocol.md](negotiation_protocol.md#설득-negotiationpersuasionpy)
 
 ## 두 종류의 모델
 
@@ -219,7 +219,7 @@ flowchart LR
 - 가상 팀원에게 숨은 취향(분류·태그 선호, 걷기 싫은 정도, 질림)을 주고, 식당마다 숨은 맛 점수를 붙입니다.
 - 평일마다 오늘의 취향을 만들고 규칙 기반 협상(mock, LLM 0회)으로 식당을 정한 뒤, 숨은 효용 + 노이즈로 별점을 만듭니다.
 - 결과는 `lunch_sim` DB(source=sim)에, 숨은 정답은 `data/sim.truth.json`에 남습니다. 운영 `lunch` DB와는 섞이지 않습니다.
-- 목적은 학습·재학습·감시 파이프라인 검증입니다. 가상 취향은 실제 팀 입맛과 관계없습니다.
+- 학습·재학습·감시 파이프라인을 검증하는 데 씁니다.
 - 프로필에는 숨은 취향 일부만 노이즈를 섞어 적습니다. 숨은 맛·거리·질림은 별점 기록으로 배우는 모델만 맞힐 수 있습니다.
 
 ## 저장소
@@ -230,4 +230,4 @@ flowchart LR
 - `storage/pg.py`가 `?` 자리표시, `row["col"]`·`row[0]`, `with conn:`(트랜잭션)을 맞춰 줍니다. 날짜 계산은 파이썬(`ts()`)에서 합니다.
 - 스키마의 원본은 Alembic 마이그레이션(`storage/migrations`)뿐이고, compose의 `migrate` 컨테이너가 적용합니다.
 - 모든 행에 source(real | sim)가 있고, 모든 예측은 model_version·피처·역할(serve | shadow)과 함께 predictions에 남습니다.
-- 테이블 설계는 [data_schema.md](data_schema.md)를 보세요.
+- 테이블 설계: [data_schema.md](data_schema.md)
