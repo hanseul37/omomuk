@@ -4,7 +4,7 @@
 
 ## 0. 준비
 1. Docker Desktop(Windows·macOS) 또는 Docker Engine(리눅스)
-2. `.env`에 비밀값 (`.env.example` 참고, 커밋하지 않는다)
+2. 저장소 루트에 `.env`를 만들고 비밀값을 넣는다 (compose가 읽으므로 비어 있어도 파일은 있어야 한다. 커밋하지 않는다)
    - LLM: `LLM_PROVIDER=nvidia`, `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL` (없으면 mock 발언)
    - 음식점 가져오기: `KAKAO_REST_API_KEY`, `COMPANY_ADDRESS`
 3. 외부 서버에 올릴 때는 `docker-compose.yml`의 `# CHANGEME` 비밀번호를 `.env`로 바꾼다

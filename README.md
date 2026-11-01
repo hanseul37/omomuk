@@ -95,7 +95,7 @@ flowchart LR
 ## 빠른 시작
 
 ```bash
-cp .env.example .env                                     # NVIDIA 키를 넣으면 실제 LLM, 없으면 mock
+touch .env                                               # 키 목록은 docs/operations.md 0장. 비어 있으면 mock LLM
 docker compose up -d --build                             # 화면 http://localhost:8501
 LANGFUSE_ENABLED=true docker compose --profile langfuse up -d --build   # LLM 추적까지
 ```
@@ -106,7 +106,6 @@ Docker 없이 개발할 때:
 
 ```bash
 uv sync
-cp .env.example .env            # LLM_PROVIDER=mock 이면 키 없이 돈다
 uv run python -m pytest -q      # mock LLM, Docker로 임시 Postgres를 띄워 전체 테스트
 
 # 화면 (http://localhost:8501)
