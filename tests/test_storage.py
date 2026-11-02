@@ -57,6 +57,14 @@ def test_negotiation_round_trip(conn):
     assert rating == (4.0, 1) and isinstance(rating[0], float)  # AVG가 Decimal이 아니라 float
 
 
+def test_load_just_started_negotiation(conn):
+    """워커가 협상 행만 만들고 예측을 쓰기 전에 화면이 읽어도 터지지 않는다."""
+    nid = conn.execute("INSERT INTO negotiations (participants, status, source) VALUES ('[]', 'running', 'real') "
+                       "RETURNING id").fetchone()[0]
+    data = load_negotiation(conn, nid)
+    assert data["candidates"] == {} and data["messages"] == []
+
+
 def test_failed_write_rolls_back(conn):
     before = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
     with pytest.raises(Exception):

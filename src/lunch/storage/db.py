@@ -270,9 +270,9 @@ def load_negotiation(conn: Connection, nid: int) -> dict:
     preds = {(r["user_id"], r["restaurant_id"]): r["predicted_score"] for r in conn.execute(
         "SELECT user_id, restaurant_id, predicted_score FROM predictions WHERE negotiation_id = ? AND role = 'serve' "
         "ORDER BY id", (nid,))}
-    rids = list(dict.fromkeys(r for _, r in preds))
+    rids = list(dict.fromkeys(r for _, r in preds))  # 막 시작한 협상은 아직 예측이 없어 비어 있다
     restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in conn.execute(
-        f"SELECT * FROM restaurants WHERE id IN ({','.join('?' * len(rids))})", rids)})
+        f"SELECT * FROM restaurants WHERE id IN ({','.join('?' * len(rids))})", rids)}) if rids else {}
     return {
         "negotiation": neg,
         "messages": conn.execute("SELECT * FROM messages WHERE negotiation_id = ? ORDER BY id", (nid,)).fetchall(),
