@@ -5,7 +5,6 @@
 
   uv run lunch worker          (docker compose에서는 worker 컨테이너)
 """
-import os
 import sys
 
 from lunch.daily import participants, today
@@ -18,7 +17,8 @@ JOB_TIMEOUT = 15 * 60  # 협상 한 번이 이보다 오래 걸리면 실패로 
 
 def redis_conn():
     from redis import Redis
-    return Redis.from_url(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
+    from lunch.storage.db import redis_url
+    return Redis.from_url(redis_url())
 
 
 def enqueue(users: list[str] | None = None, day: str | None = None, force: bool = False) -> str:

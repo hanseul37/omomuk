@@ -17,6 +17,11 @@ MAX_PRICE = 1_000_000
 
 _WARNED: set[str] = set()
 DEFAULT_URL = "postgresql://lunch:lunch@127.0.0.1:5432/lunch"  # compose의 postgres. localhost는 IPv6(::1)로 먼저 붙다 멈출 수 있다
+DEFAULT_REDIS_URL = "redis://:lunch-redis@127.0.0.1:6379/1"  # compose의 redis (협상 큐·LLM 속도 제한)
+
+
+def redis_url() -> str:
+    return os.environ.get("REDIS_URL") or DEFAULT_REDIS_URL
 
 
 def db_url(target=None) -> str:

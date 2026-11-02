@@ -1,3 +1,4 @@
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -70,3 +71,38 @@ def test_rate_limiter_spaces_calls(monkeypatch):
     limiter.wait()
     limiter.wait()
     assert len(sleeps) == 1 and 0.9 < sleeps[0] <= 1.0
+
+
+def test_rate_limit_falls_back_to_process_without_redis(monkeypatch):
+    from lunch.llm.rate_limit import SharedRateLimiter, make_limiter
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")  # 아무도 듣지 않는 포트
+    assert type(make_limiter(60)) is RateLimiter
+
+    class Broken:  # 처음엔 붙었다가 끊긴 Redis
+        def register_script(self, _):
+            def run(**_):
+                raise ConnectionError("끊김")
+            return run
+    sleeps = []
+    monkeypatch.setattr("time.sleep", sleeps.append)
+    shared = SharedRateLimiter(60, Broken())
+    shared.wait()
+    shared.wait()
+    assert len(sleeps) == 1 and 0.9 < sleeps[0] <= 1.0  # 이 프로세스만 세며 계속 돈다
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_REDIS_URL"), reason="TEST_REDIS_URL 없음")
+def test_rate_limit_is_shared_across_processes(monkeypatch):
+    """두 프로세스(인스턴스)가 같은 Redis를 쓰면 합쳐서 간격을 지킨다."""
+    from redis import Redis
+
+    from lunch.llm.rate_limit import SharedRateLimiter
+    r = Redis.from_url(os.environ["TEST_REDIS_URL"])
+    key = f"test:llm:{os.getpid()}"
+    sleeps = []
+    monkeypatch.setattr("time.sleep", sleeps.append)
+    a, b = SharedRateLimiter(60, r, key), SharedRateLimiter(60, r, key)
+    a.wait()
+    b.wait()  # 다른 인스턴스지만 a가 예약한 칸 다음으로 밀린다
+    assert sleeps[0] < 0.1 and 0.9 < sleeps[1] <= 1.0
+    r.delete(key)

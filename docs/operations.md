@@ -27,7 +27,9 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 | MLflow (실험·모델 레지스트리) | http://localhost:5050 |
 | Prefect (예약·재학습 실행 기록) | http://localhost:4200 |
 | Langfuse (LLM 추적·평가) | http://localhost:3000 (`admin@lunch.local` / `lunch-admin`) |
-| MinIO 콘솔 (모델 파일) | http://localhost:9001 (이 PC에서만, `minio` / `lunch-minio`) |
+| MinIO 콘솔 (모델 파일) | http://localhost:9001 (`minio` / `lunch-minio`) |
+
+화면(8501)만 다른 PC에서 열 수 있고, 나머지 주소는 이 PC에서만 열립니다. API에는 인증이 없어서, 화면은 docker 내부망(`api:8700`)으로 붙습니다.
 
 ## 2. 구성
 
@@ -91,6 +93,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - **케이스**: `evals/cases.json` 12개
   - 취향이 갈리는 3명·5명, 해산물 알레르기, 마라 호불호, 별점 낮은 곳, 비공개 메모, 한마디만 입력,
     미식가끼리, 같은 취향, 연속 양보, 도보 제한, 캐릭터 섞임
+- LLM 요청 속도 제한(`LLM_MAX_RPM`, 기본 분당 35회)은 Redis 하나로 워커·API·평가가 함께 셉니다. 평가와 협상을 동시에 돌려도 합쳐서 한도를 넘지 않습니다 (Redis에 닿지 않으면 프로세스마다 따로 셈).
 - 케이스마다 `lunch_eval` 데이터베이스를 새로 만들고 날짜·예측기(규칙 기반)를 고정합니다. LLM 말고는 매번 조건이 같습니다.
 - **실행** (compose가 떠 있을 때, 실제 LLM 사용):
   ```

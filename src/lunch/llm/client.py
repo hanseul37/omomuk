@@ -7,7 +7,7 @@ from openai import OpenAI
 from pydantic import BaseModel
 
 from lunch.llm import mock, tracing
-from lunch.llm.rate_limit import RateLimiter
+from lunch.llm.rate_limit import make_limiter
 
 FORMAT_RETRIES = 4  # 규칙 기반 발언 대체를 줄이려고 늘림 (총 5번 시도)
 PROVIDERS = ("mock", "nvidia")
@@ -47,15 +47,16 @@ def _get_client() -> OpenAI:
         if not key:
             raise RuntimeError("NVIDIA_API_KEY 환경 변수가 비어 있다")
         base_url = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
-        # SDK가 429/5xx/연결 오류를 지수 백오프로 재시도한다.
-        _client = OpenAI(base_url=base_url, api_key=key, max_retries=5, timeout=60)
+        # SDK가 429/5xx/연결 오류를 지수 백오프로 재시도한다. 대기는 최대 8초씩이라 10회면 약 1분,
+        # 분당 한도를 다른 프로세스와 나눠 쓸 때도 한도가 풀릴 때까지 기다린다.
+        _client = OpenAI(base_url=base_url, api_key=key, max_retries=10, timeout=60)
     return _client
 
 
 def _wait_rate_limit() -> None:
     global _limiter
     if _limiter is None:
-        _limiter = RateLimiter(float(os.environ.get("LLM_MAX_RPM", "35")))
+        _limiter = make_limiter(float(os.environ.get("LLM_MAX_RPM", "35")))
     _limiter.wait()
 
 
