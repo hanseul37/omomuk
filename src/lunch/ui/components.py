@@ -264,7 +264,9 @@ def scene_html(rnd: int, msgs: list, order: list[str], names: dict[str, str], ca
         if m:
             seal, tone = SEALS[m.action]
             where = short_name(candidates[m.target_restaurant_id]["name"])
-            head = "" if where in m.reason else f"<b>{escape(where)}</b> "  # 발언에 이름이 있으면 두 번 쓰지 않는다
+            # 발언에 이름이 있으면 두 번 쓰지 않는다. 반대는 대상이 반대하는 곳이라 '○○ 말고'로 붙인다
+            head = ("" if where in m.reason else
+                    f"<b>{escape(where)}</b> 말고, " if m.action in ("object", "veto") else f"<b>{escape(where)}</b> ")
             say = (f'<div class="{cls}">{head}{bold_names(m.reason, names, candidates)}'
                    f'<span class="seal {tone}" role="img" aria-label="{seal}">{seal}</span></div>')
         else:
