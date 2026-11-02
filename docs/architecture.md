@@ -59,7 +59,7 @@ flowchart TB
 | `mlflow` | 레지스트리 서버. 메타데이터는 Postgres, 모델 파일은 MinIO (`--serve-artifacts`라 클라이언트에 S3 키가 필요 없음) |
 | `prefect-server` | 예약·실행 기록 |
 | `postgres` | `lunch`, `mlflow`, `prefect`, `langfuse` DB |
-| `redis` | 협상 큐, Langfuse 큐 |
+| `redis` | 협상 큐, LLM 속도 제한(공용), Langfuse 큐 |
 | `minio` | S3 호환 저장소 |
 | `langfuse-web`, `langfuse-worker`, `clickhouse` | LLM 추적 (profile `langfuse`) |
 
@@ -77,7 +77,7 @@ flowchart TB
 | 에이전트 | `negotiation/agents.py`, `prompts/agent.md` | 그 사람의 프로필·캐릭터·예상 만족도·대화 기록 | LLM 발언 생성과 검사(형식, 존댓말, 비공개, 근거 사실 여부), 실패하면 규칙 발언 | 발언 1개 (JSON) |
 | 설득 검증 | `negotiation/persuasion.py` | 발언의 근거(arguments) | 메뉴·양보 이력·전체 순위와 대조, 듣는 사람의 허용 폭 계산 | 설득 여부와 이유 |
 | 중재자 | `negotiation/mediator.py`, `prompts/mediator.md` | 끝까지 갈린 협상 | 판정은 코드가, 판정 이유만 LLM이 작성 | 판정 발언 |
-| LLM 클라이언트 | `llm/` | 메시지, pydantic 스키마 | OpenAI 호환 호출, 속도 제한, 429/5xx 백오프, 형식 오류 최대 4회 재시도, Langfuse 추적 | 검증된 객체, 토큰·지연 시간 |
+| LLM 클라이언트 | `llm/` | 메시지, pydantic 스키마 | OpenAI 호환 호출, 속도 제한(Redis로 모든 프로세스가 공유), 429/5xx 백오프, 형식 오류 최대 4회 재시도, Langfuse 추적 | 검증된 객체, 토큰·지연 시간 |
 | 예측 | `predictor/` | 사람·식당·상황 | 예상 만족도 1~5 | `{(user, restaurant): score}` |
 | 예측 서비스 | `service.py` | `POST /predict` | champion 모델을 30초마다 확인해 교체 | 점수 + model_version |
 | 학습 | `ml/` | 별점이 달린 협상 | 피처 생성, LightGBM 학습, MLflow 등록 | 모델 버전 |
