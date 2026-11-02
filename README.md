@@ -69,5 +69,5 @@ http://localhost:8501
 | [운영](docs/operations.md) | 환경 변수, 화면 주소, 예약, 모델, LLM 평가, AWS |
 | [데이터 스키마](docs/data_schema.md) | 테이블 설계 |
 | [로드맵](docs/roadmap.md) | 단계별 목표와 결과 |
-| [트러블슈팅](docs/troubleshooting.md) | 부딪힌 문제 20가지의 원인과 해결, 실패한 시도 |
+| [트러블슈팅](docs/troubleshooting.md) | 처음 방식 → 문제 → 원인 → 해결, 되돌린 결정과 실패한 시도 |
 | [시나리오](docs/scenarios.md) | 사용 흐름, 회귀 테스트 |
