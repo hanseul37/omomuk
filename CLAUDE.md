@@ -10,6 +10,7 @@
 - docs/data_schema.md : 테이블 설계
 - docs/roadmap.md : 0~8단계 로드맵과 단계별 완료 기준
 - docs/scenarios.md : 사용자 시나리오, 시나리오 테스트 목록
+- docs/troubleshooting.md : 문제·원인·해결 기록 (실패한 시도 포함)
 - docs/operations.md : 호스트 PC 운영 (화면 서버, 11:00 자동 협상 작업 스케줄러)
 
 ## 현재 단계
@@ -104,4 +105,5 @@ Food/                    # 저장소 루트
 - 테스트는 기본적으로 mock LLM으로 돌린다. 실제 API를 쓰는 테스트는 별도 표시(marker)로 분리한다.
 - 프롬프트·에이전트·LLM 코드를 바꾸면 `lunch eval --runs 2 --gate`로 기준값(evals/baseline.json)과 비교한다. 나아졌으면 --save-baseline으로 갱신해 함께 커밋한다.
 - 실제 LLM 호출 횟수·토큰·지연 시간을 messages 테이블에 기록해서 무료 한도 사용량을 파악할 수 있게 한다.
+- 문제를 해결하거나 시도가 실패하면 docs/troubleshooting.md에 증상·원인·해결·결과(수치, 커밋)를 남긴다. 실패한 시도도 적는다.
 - 코드는 최소한으로 작성하되, LLM 응답 형식 오류·API 실패에 대한 에러 처리는 반드시 넣는다.
