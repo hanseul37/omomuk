@@ -9,7 +9,8 @@
 ```mermaid
 flowchart TB
   subgraph RT["실시간 경로 (점심 한 번)"]
-    UI["화면 · Streamlit<br/>ui/app.py, ui/components.py"]
+    UI["화면 · Streamlit<br/>ui/app.py, ui/api_client.py"]
+    API["앱 API · FastAPI<br/>api.py → worker.py (Redis 큐)"]
     NOTE["한마디 해석<br/>note.py"]
     NEG["협상 엔진<br/>negotiation/engine.py"]
     AG["에이전트 발언·검사<br/>negotiation/agents.py"]
@@ -26,13 +27,14 @@ flowchart TB
   DB[("Postgres<br/>storage/")]
   REG[("MLflow<br/>실험·레지스트리")]
 
-  UI --> NOTE --> LLM
-  UI --> NEG
+  UI --> API
+  API --> NOTE --> LLM
+  API --> NEG
+  API --> DB
   NEG --> PRED
   NEG --> AG --> LLM
   AG --> PER
   NEG --> DB
-  UI --> DB
   DB --> MON --> PIPE
   DB --> PIPE --> TRAIN --> REG
   REG --> SVC
@@ -40,6 +42,7 @@ flowchart TB
   PRED -. LUNCH_PREDICTOR=ml .-> REG
 ```
 
+- 화면은 DB에 붙지 않고 앱 API만 부릅니다. 화면 컨테이너에는 DB 주소도 비밀값도 없습니다.
 - 실시간 경로와 배치 경로는 DB와 모델 레지스트리로만 이어집니다.
 - 엔진은 `ui`를 import하지 않습니다.
 - LLM 호출은 `llm/` 한 곳에서만 합니다.
@@ -48,8 +51,8 @@ flowchart TB
 
 | 컨테이너 | 역할 |
 |---|---|
-| `ui` | 화면. 협상은 API에 맡기고, 1초마다 진행 상황을 받아 탁자 장면을 다시 그립니다 (`LUNCH_API_URL`) |
-| `api` | `POST /negotiations` → Redis 큐, `GET /jobs/{id}`, `GET /negotiations/{id}/messages`, SSE `/events` |
+| `ui` | 화면. 읽기·쓰기를 모두 API로 하고, 협상 중에는 1초마다 진행 상황을 받아 탁자 장면을 다시 그립니다 (`LUNCH_API_URL`만 받음) |
+| `api` | 화면이 쓰는 모든 경로 (사람·프로필, 오늘의 취향, 한마디 해석, 식당·메뉴, 별점, 협상 기록) + `POST /negotiations` → Redis 큐, `GET /jobs/{id}`, SSE `/events` |
 | `worker` | RQ 워커. 큐에서 협상을 꺼내 엔진을 돌리고, 협상 id가 생기면 바로 작업 정보에 적어 API가 따라올 수 있게 합니다 |
 | `predictor` | 예측 서비스 (champion·shadow) |
 | `scheduler` | Prefect 예약 두 개: `lunch-today`(평일 11:00, 큐에 넣기), `lunch-retrain`(매일 02:00) |
@@ -67,7 +70,8 @@ flowchart TB
 
 | 구성요소 | 위치 | 받는 것 | 하는 일 | 돌려주는 것 |
 |---|---|---|---|---|
-| 화면 | `ui/` | 오늘의 취향·한마디·별점 (사람) | 입력 저장, 협상 실행, 라운드마다 원형 탁자 장면 표시 | 협상 요청 |
+| 화면 | `ui/` | 오늘의 취향·한마디·별점 (사람) | API로 입력 저장·협상 요청, 라운드마다 원형 탁자 장면 표시 | API 요청 |
+| 앱 API | `api.py`, `worker.py` | 화면의 요청 | DB 읽기·쓰기, 한마디 해석, 협상을 Redis 큐에 넣고 워커가 실행 | JSON, 작업 상태 |
 | 한마디 해석 | `note.py`, `prompts/note.md` | 자유 입력 한마디 | LLM이 오늘의 취향 선택지(JSON)로 바꾸고, 선택지에 없는 값은 검증에서 거부 | 취향 답변 (버튼 값이 우선) |
 | 협상 엔진 | `negotiation/engine.py` | 참여자, 오늘의 취향 | 후보 거르기·뽑기, 라운드 진행, 합의 판정, 양보 포인트, 2·3순위 | 협상 결과, 발언 로그 |
 | 에이전트 | `negotiation/agents.py`, `prompts/agent.md` | 그 사람의 프로필·캐릭터·예상 만족도·대화 기록 | LLM 발언 생성과 검사(형식, 존댓말, 비공개, 근거 사실 여부), 실패하면 규칙 발언 | 발언 1개 (JSON) |

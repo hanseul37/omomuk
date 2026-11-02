@@ -120,7 +120,7 @@
 <text x="476" y="648" font-size="12" fill="#475569">프롬프트가 바뀐 커밋마다</text><text x="476" y="664" font-size="12" fill="#475569">기준값보다 나빠지면 CI 실패</text>
 <text x="1356" y="330" font-size="13" font-weight="800" fill="#0F172A">흐름</text>
 <circle cx="1365" cy="352" r="9" fill="#2563EB"/><text x="1365" y="356" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text><text x="1382" y="356" font-size="12" fill="#0F172A">팀원이 취향을 남기고 별점을 줌</text>
-<circle cx="1365" cy="378" r="9" fill="#2563EB"/><text x="1365" y="382" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text><text x="1382" y="382" font-size="12" fill="#0F172A">화면이 협상을 요청 (큐에 넣음)</text>
+<circle cx="1365" cy="378" r="9" fill="#2563EB"/><text x="1365" y="382" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text><text x="1382" y="382" font-size="12" fill="#0F172A">화면은 API로만 읽고 씀, 협상은 큐에 넣음</text>
 <circle cx="1365" cy="404" r="9" fill="#2563EB"/><text x="1365" y="408" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text><text x="1382" y="408" font-size="12" fill="#0F172A">워커가 협상을 끝까지 실행</text>
 <circle cx="1365" cy="430" r="9" fill="#9333EA"/><text x="1365" y="434" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text><text x="1382" y="434" font-size="12" fill="#0F172A">대리인 발언은 LLM, 검사는 코드</text>
 <circle cx="1365" cy="456" r="9" fill="#2563EB"/><text x="1365" y="460" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text><text x="1382" y="460" font-size="12" fill="#0F172A">점수는 예측 모델이 계산</text>

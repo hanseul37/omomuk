@@ -75,3 +75,36 @@ def mlflow_db(monkeypatch, pg_server):
 def sim_name() -> str:
     """시뮬레이션용 데이터베이스 이름 (테스트끼리 겹치지 않게)."""
     return f"sim_{uuid.uuid4().hex[:12]}"
+
+
+@pytest.fixture
+def inline_queue(monkeypatch):
+    """Redis 없이: 큐에 넣는 순간 바로 실행하고 결과를 기억한다."""
+    jobs = {}
+
+    def enqueue(users=None, day=None, force=False):
+        meta = {}
+
+        class Job:  # negotiate()가 get_current_job()으로 meta를 남기는 자리
+            def __init__(self):
+                self.meta = meta
+
+            def save_meta(self):
+                pass
+        monkeypatch.setattr("rq.get_current_job", lambda: Job())
+        from lunch import worker as w
+        nid = w.negotiate(users, day, force)
+        jobs[str(len(jobs))] = {"status": "finished", "negotiation_id": nid, "message": meta.get("message")}
+        return str(len(jobs) - 1)
+    monkeypatch.setattr("lunch.worker.enqueue", enqueue)
+    monkeypatch.setattr("lunch.worker.job_status", lambda job_id: jobs[job_id])
+
+
+@pytest.fixture
+def api_app(inline_queue, monkeypatch):
+    """화면 테스트용: 화면의 API 호출이 실제 HTTP 대신 같은 프로세스의 FastAPI 앱으로 간다 (큐는 바로 실행)."""
+    from fastapi.testclient import TestClient
+
+    from lunch.api import create_app
+    from lunch.ui import api_client
+    monkeypatch.setattr(api_client, "_client", TestClient(create_app()))

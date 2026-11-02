@@ -38,14 +38,15 @@ services:
       postgres: {condition: service_healthy}
 
   # ---------- 앱 ----------
-  ui:
-    <<: *lunch
+  ui:  # 화면은 API만 부른다. DB 주소·비밀값(.env)을 주지 않는다
+    build: .
+    image: lunch:latest
+    restart: unless-stopped
     command: streamlit run src/lunch/ui/app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
     environment:
-      <<: *lunch-env
       LUNCH_API_URL: http://api:8700
     ports: ["8501:8501"]
-    depends_on: {<<: *lunch-deps, api: {condition: service_started}}
+    depends_on: {api: {condition: service_healthy}}
 
   api:
     <<: *lunch

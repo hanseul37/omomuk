@@ -18,28 +18,6 @@ def db(database, monkeypatch):
     return database
 
 
-@pytest.fixture
-def inline_queue(monkeypatch):
-    """Redis 없이: 큐에 넣는 순간 바로 실행하고 결과를 기억한다."""
-    jobs = {}
-
-    def enqueue(users=None, day=None, force=False):
-        meta = {}
-
-        class Job:  # negotiate()가 get_current_job()으로 meta를 남기는 자리
-            def __init__(self):
-                self.meta = meta
-
-            def save_meta(self):
-                pass
-        monkeypatch.setattr("rq.get_current_job", lambda: Job())
-        nid = worker.negotiate(users, day, force)
-        jobs[str(len(jobs))] = {"status": "finished", "negotiation_id": nid, "message": meta.get("message")}
-        return str(len(jobs) - 1)
-    monkeypatch.setattr(worker, "enqueue", enqueue)
-    monkeypatch.setattr(worker, "job_status", lambda job_id: jobs[job_id])
-
-
 def client():
     from lunch.api import create_app
     return TestClient(create_app())
@@ -91,3 +69,31 @@ def test_real_redis_queue(db, monkeypatch):
     SimpleWorker([worker.QUEUE], connection=worker.redis_conn()).work(burst=True)
     status = c.get(f"/jobs/{job}").json()
     assert status["status"] == "finished" and status["negotiation_id"]
+
+
+def test_screen_endpoints(db, inline_queue):
+    """화면이 쓰는 읽기·쓰기가 모두 API로 된다 (화면은 DB를 모른다)."""
+    c = client()
+    assert {"u_sua", "u_minho"} <= {u["id"] for u in c.get("/users").json()}
+    uid = c.post("/users", json={"name": "하늘", "negotiation_style": "negotiator", "hard_constraints": {},
+                                 "preferences": {"character": "모험가"}}).json()["id"]
+    assert c.get(f"/users/{uid}/profile").json()["preferences"]["character"] == "모험가"
+    assert c.get("/users/u_nobody/profile").status_code == 404
+
+    assert c.put("/days/2026-10-30/inputs/u_sua", json={"kinds": ["면"]}).json()["saved"]
+    day = c.get("/days/2026-10-30").json()
+    assert day["inputs"]["u_sua"] == {"kinds": ["면"]} and "u_sua" in day["participants"] and not day["negotiation_id"]
+    assert c.get("/users/u_sua/past-inputs", params={"before": "2026-10-31"}).json() == [{"kinds": ["면"]}]
+    assert c.post("/notes/parse", json={"note": "국물 땡겨요"}).json()["parsed"] == {"kinds": ["국물"]}
+
+    rid = c.get("/restaurants").json()[0]["id"]
+    mid = c.post(f"/restaurants/{rid}/menus", json={"name": "우동", "price": 9000, "user_id": "u_sua"}).json()["id"]
+    assert any(m["id"] == mid for m in c.get("/menus").json()[rid])
+    assert c.post(f"/restaurants/{rid}/menus", json={"name": " "}).status_code == 422
+
+    nid = c.get(f"/jobs/{c.post('/negotiations', json={'users': ALL, 'date': '2026-10-30'}).json()['job_id']}").json()[
+        "negotiation_id"]
+    full = c.get(f"/negotiations/{nid}/detail").json()
+    assert full["messages"][0]["raw"] and full["candidates"] and len(full["predictions"][0]) == 3
+    assert c.get("/negotiations").json()[0]["id"] == nid
+    assert c.post("/feedback", json={"negotiation_id": nid, "user_id": "u_sua", "satisfaction": 6}).status_code == 422

@@ -62,13 +62,13 @@ Food/                    # 저장소 루트
     ml/                  # features.py (학습·예측 공용 피처), train.py (lunch train)
     llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py, tracing.py (Langfuse)
     storage/             # db.py, pg.py (Postgres 연결), migrate.py + migrations/ (Alembic, 스키마의 원본)
-    ui/                  # 화면 전부 (Streamlit): app.py, components.py. 엔진은 ui를 import하지 않는다
+    ui/                  # 화면 전부 (Streamlit): app.py, components.py, api_client.py. 화면은 DB에 붙지 않고 앱 API만 부른다. 엔진은 ui를 import하지 않는다
     preferences.py       # 오늘의 취향 질문과 답변 → 태그·제약 변환 규칙
     note.py              # 오늘의 한마디(자유 입력) → 취향 답변 (LLM 해석, 계산은 코드)
     daily.py             # 하루 한 번 협상 (run-today, 화면 버튼 공용)
     simulate.py          # 가상 팀원 시뮬레이터 (lunch simulate, data/sim.db)
     service.py           # 예측 서비스 FastAPI (lunch serve)
-    api.py               # 앱 API FastAPI (lunch api): 협상 등록·진행 상황
+    api.py               # 앱 API FastAPI (lunch api): 화면이 쓰는 모든 읽기·쓰기, 협상 등록·진행 상황
     worker.py            # 협상 워커 (lunch worker): Redis 큐
     schedule.py          # Prefect 예약 (lunch schedule): 11:00 협상, 02:00 재학습
     pipeline.py          # 재학습 파이프라인 Prefect flow (lunch pipeline run|serve)

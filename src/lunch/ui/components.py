@@ -312,7 +312,7 @@ def predictions_table(data: dict, names: dict[str, str]) -> None:
 
 
 def transcript(data: dict, names: dict[str, str], details: bool = False, me: str | None = None) -> None:
-    """DB에 남은 협상 하나를 처음부터 다시 그린다 (lunch.storage.db.load_negotiation 결과)."""
+    """협상 하나를 처음부터 다시 그린다 (api_client.negotiation 결과: GET /negotiations/{id}/detail)."""
     neg = data["negotiation"]
     order = json.loads(neg["participants"])
     msgs = [Message.model_validate_json(r["raw"]) for r in data["messages"]]

@@ -140,7 +140,7 @@ def build() -> str:
     # 범례
     lx, ly = 1356, 330
     parts.append(f'<text x="{lx}" y="{ly}" font-size="13" font-weight="800" fill="{INK}">흐름</text>')
-    steps = [("1", blue, "팀원이 취향을 남기고 별점을 줌"), ("2", blue, "화면이 협상을 요청 (큐에 넣음)"),
+    steps = [("1", blue, "팀원이 취향을 남기고 별점을 줌"), ("2", blue, "화면은 API로만 읽고 씀, 협상은 큐에 넣음"),
              ("3", blue, "워커가 협상을 끝까지 실행"), ("4", purple, "대리인 발언은 LLM, 검사는 코드"),
              ("5", blue, "점수는 예측 모델이 계산"), ("6", green, "매일 밤 재학습·관문·shadow"),
              ("7", green, "이긴 모델이 champion으로 교체"), ("8", purple, "프롬프트 품질을 평가로 지킴")]

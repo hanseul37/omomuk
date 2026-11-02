@@ -10,7 +10,8 @@ APP = str(Path(__file__).resolve().parents[1] / "src" / "lunch" / "ui" / "app.py
 
 
 @pytest.fixture
-def conn(tmp_path, monkeypatch):
+def conn(api_app, monkeypatch):
+    """화면은 API만 부른다. 확인은 테스트가 DB를 직접 읽어서 한다."""
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     conn = connect()
     seed(conn)

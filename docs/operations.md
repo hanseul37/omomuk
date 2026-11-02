@@ -33,8 +33,8 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 
 | 컨테이너 | 하는 일 |
 |---|---|
-| `ui` | 화면. 협상은 API에 맡기고 1초마다 진행 상황을 받아 그림 |
-| `api` | 협상 등록(큐), 상태·발언 조회, SSE |
+| `ui` | 화면. DB 없이 API만 부름 (`LUNCH_API_URL`만 받고 `.env`는 받지 않음) |
+| `api` | 화면이 쓰는 모든 읽기·쓰기, 협상 등록(큐), 상태·발언 조회, SSE |
 | `worker` | 큐에서 협상을 꺼내 실행 (`docker compose up -d --scale worker=2`로 늘림) |
 | `predictor` | 예상 만족도 (MLflow champion·shadow 모델, 없으면 규칙 기반) |
 | `scheduler` | Prefect 예약: 평일 11:00 오늘 협상, 매일 02:00 재학습 (한국 시간) |
@@ -119,7 +119,12 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
   - 시뮬레이션은 그 데이터베이스를 지우고 새로 만듭니다. 운영 `lunch`는 지울 수 없게 막아 두었습니다.
 - 테스트: `uv run python -m pytest -q` (mock LLM). Docker로 임시 Postgres를 띄우고 테스트마다 새 데이터베이스를 씁니다.
   CI처럼 서버가 이미 있으면 `TEST_DATABASE_URL`을, 실제 Redis 큐 테스트에는 `TEST_REDIS_URL`을 지정합니다.
-- 화면만 띄우기: `uv run --env-file .env streamlit run src/lunch/ui/app.py` (`LUNCH_API_URL`이 없으면 화면 프로세스에서 협상을 직접 돌립니다)
+- 화면 띄우기: 화면은 API만 부르므로 API와 워커를 먼저 띄웁니다.
+  ```
+  uv run --env-file .env lunch api        # http://localhost:8700
+  uv run --env-file .env lunch worker     # 협상 실행 (Redis 필요)
+  uv run streamlit run src/lunch/ui/app.py   # LUNCH_API_URL 기본값 http://localhost:8700
+  ```
 - MLflow는 `MLFLOW_TRACKING_URI`가 없으면 compose의 http://localhost:5050을 씁니다.
 
 ## 10. AWS로 옮길 때
