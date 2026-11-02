@@ -51,7 +51,7 @@ services:
   api:
     <<: *lunch
     command: lunch api --port 8700
-    ports: ["8700:8700"]
+    ports: ["127.0.0.1:8700:8700"]  # API는 인증이 없어 이 PC에서만. 화면은 내부망(api:8700)으로 붙는다
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8700/health"]
       interval: 5s
@@ -83,7 +83,7 @@ services:
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000
       AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
       AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-lunch-minio}
-    ports: ["5050:5000"]
+    ports: ["127.0.0.1:5050:5000"]  # 운영 화면은 이 PC에서만 (밖에서는 SSH 터널)
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:5000/health"]
       interval: 5s
@@ -99,7 +99,7 @@ services:
       PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://lunch:${POSTGRES_PASSWORD:-lunch}@postgres:5432/prefect
       PREFECT_UI_API_URL: http://localhost:4200/api
       PREFECT_SERVER_ANALYTICS_ENABLED: "false"
-    ports: ["4200:4200"]
+    ports: ["127.0.0.1:4200:4200"]
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:4200/api/health"]
       interval: 5s
@@ -130,6 +130,7 @@ services:
     restart: unless-stopped
     command: --requirepass ${REDIS_AUTH:-lunch-redis} --maxmemory-policy noeviction
     volumes: [redisdata:/data]
+    ports: ["127.0.0.1:6379:6379"]  # 이 PC에서만: Docker 밖의 lunch eval도 LLM 속도 제한을 함께 쓰게
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "${REDIS_AUTH:-lunch-redis}", "ping"]
       interval: 3s
@@ -194,7 +195,7 @@ services:
       LANGFUSE_INIT_USER_EMAIL: admin@lunch.local
       LANGFUSE_INIT_USER_NAME: admin
       LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:-lunch-admin}  # CHANGEME
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
     depends_on: &langfuse-deps
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
