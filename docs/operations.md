@@ -7,6 +7,7 @@
 2. 저장소 루트에 `.env` 파일을 만들고 비밀값을 넣습니다. compose가 읽기 때문에 비어 있어도 파일은 있어야 합니다. 커밋하지 마세요.
    - LLM: `LLM_PROVIDER=nvidia`, `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL` (없으면 mock 발언)
    - 음식점 가져오기: `KAKAO_REST_API_KEY`, `COMPANY_ADDRESS`
+   - 알림(Teams): `LUNCH_NOTIFY_TEAM_URL`(협상 결과), `LUNCH_NOTIFY_OPS_URL`(실패·이상), `LUNCH_UI_URL`(알림의 화면 링크, 선택). 없으면 로그만 남깁니다. 만드는 법은 [11. 알림](#11-알림-teams)
 3. 외부 서버에 올릴 때는 `docker-compose.yml`의 `# CHANGEME` 비밀번호를 `.env` 값으로 바꿉니다.
    (`POSTGRES_PASSWORD`, `REDIS_AUTH`, `MINIO_ROOT_PASSWORD`, `LANGFUSE_*`)
 
@@ -70,6 +71,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - **평일 11:00 `lunch-today`**: 그날 참여자로 협상을 큐에 넣습니다.
   프로필이 있으면 입력하지 않아도 모두 참여하고('오늘 빠져요'만 제외), 2명 이상일 때 하루 한 번만 돕니다.
 - **매일 02:00 `lunch-retrain`(real)**: shadow 판정 → 드리프트·skew 감시 → 새 별점 50건 이상이거나 드리프트면 재학습 → 관문 → shadow 배포
+- **매일 09:00 `schedule-check`**: 예약마다 앞으로 잡힌 실행이 있는지 봅니다. 예약이 활성이어도 스케줄러가 조용히 실패하면 실행이 안 생기기 때문입니다. 없으면 운영 알림.
 - **월요일 06:00 `restaurants-sync`**: 카카오에서 근처 음식점을 다시 가져와 DB와 맞춥니다(추가·문 닫음·다시 엶·변경). 한 번에 10% 넘게 사라지면 반영하지 않고 실패로 남습니다. `.env`의 `KAKAO_REST_API_KEY`, `COMPANY_ADDRESS`가 필요합니다.
 - Prefect 화면의 Deployments에서 다음 실행 시각을 보고, "Run"으로 바로 실행할 수 있습니다.
 - 시각을 바꾸려면 `src/lunch/schedule.py`의 cron을 고치고 `docker compose up -d --build scheduler`를 실행합니다.
@@ -139,3 +141,20 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
   - Postgres → RDS (`DATABASE_URL`)
   - MinIO → S3 (`--artifacts-destination`, Langfuse S3 설정)
   - Redis → ElastiCache (`REDIS_URL`)
+
+## 11. 알림 (Teams)
+Teams Workflows의 웹훅으로 Adaptive Card를 보냅니다. 주소만 바꾸면 개인 채팅과 팀 채널을 옮길 수 있습니다.
+
+| 받는 곳 | 환경 변수 | 언제 |
+|---|---|---|
+| 팀 | `LUNCH_NOTIFY_TEAM_URL` | 협상이 끝났을 때 (결과 식당, 2·3순위, 화면 링크). 화면의 테스트 협상은 보내지 않음 |
+| 운영 | `LUNCH_NOTIFY_OPS_URL` | 협상 실패, 예약 작업(협상·재학습·식당 동기화·점검) 실패, 예정된 실행 없음, 새 가게·문 닫은 가게 |
+
+**웹훅 주소 만들기**
+1. Teams 왼쪽 앱 목록에서 **Workflows**를 엽니다.
+2. 템플릿에서 **"웹후크 요청이 수신되면 채팅에 게시"**(Post to a chat when a webhook request is received)를 고릅니다. 채널로 받으려면 "채널에 게시" 템플릿을 고릅니다.
+3. 받을 채팅(처음에는 본인과의 채팅이나 Workflows 봇 채팅)을 고르고 만듭니다.
+4. 만들어진 **HTTP POST URL**을 복사해 `.env`의 `LUNCH_NOTIFY_OPS_URL`과 `LUNCH_NOTIFY_TEAM_URL`에 넣습니다(처음엔 둘 다 같은 주소여도 됩니다).
+5. `docker compose up -d`로 다시 띄웁니다.
+
+웹훅 주소를 아는 사람은 누구나 그 채팅에 글을 올릴 수 있으니 `.env` 밖으로 꺼내지 마세요.
