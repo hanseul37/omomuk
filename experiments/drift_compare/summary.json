@@ -1,0 +1,94 @@
+{
+ "commit": "fb5ecf7",
+ "ran_at": "2026-11-03T10:07",
+ "seeds": [
+  3,
+  5,
+  7,
+  11,
+  13
+ ],
+ "every": 20,
+ "rows": [
+  {
+   "policy": "baseline",
+   "seed": 3,
+   "post_mae": 0.6263329488773657,
+   "days_to_swap": 56,
+   "after_swap_mae": 0.5839235322992796,
+   "false_alarms": 1
+  },
+  {
+   "policy": "drift_aware",
+   "seed": 3,
+   "post_mae": 0.6659301444108312,
+   "days_to_swap": 84,
+   "after_swap_mae": 0.6479052361290929,
+   "false_alarms": 1
+  },
+  {
+   "policy": "baseline",
+   "seed": 5,
+   "post_mae": 0.8173220002386155,
+   "days_to_swap": null,
+   "after_swap_mae": null,
+   "false_alarms": 0
+  },
+  {
+   "policy": "drift_aware",
+   "seed": 5,
+   "post_mae": 0.7961986731450574,
+   "days_to_swap": 84,
+   "after_swap_mae": 0.7322175636027228,
+   "false_alarms": 0
+  },
+  {
+   "policy": "baseline",
+   "seed": 7,
+   "post_mae": 0.7547014096268356,
+   "days_to_swap": null,
+   "after_swap_mae": null,
+   "false_alarms": 1
+  },
+  {
+   "policy": "drift_aware",
+   "seed": 7,
+   "post_mae": 0.7265785946429241,
+   "days_to_swap": 28,
+   "after_swap_mae": 0.6912288263550139,
+   "false_alarms": 1
+  },
+  {
+   "policy": "baseline",
+   "seed": 11,
+   "post_mae": 0.6913105195024206,
+   "days_to_swap": 56,
+   "after_swap_mae": 0.6605598687174494,
+   "false_alarms": 1
+  },
+  {
+   "policy": "drift_aware",
+   "seed": 11,
+   "post_mae": 0.6889145457769567,
+   "days_to_swap": 0,
+   "after_swap_mae": 0.6889145457769567,
+   "false_alarms": 1
+  },
+  {
+   "policy": "baseline",
+   "seed": 13,
+   "post_mae": 0.6574772822785869,
+   "days_to_swap": 56,
+   "after_swap_mae": 0.6012887526659151,
+   "false_alarms": 2
+  },
+  {
+   "policy": "drift_aware",
+   "seed": 13,
+   "post_mae": 0.6519211760055199,
+   "days_to_swap": 140,
+   "after_swap_mae": 0.5803730220584293,
+   "false_alarms": 2
+  }
+ ]
+}
