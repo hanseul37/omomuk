@@ -11,11 +11,13 @@
 import json
 import re
 import statistics
+import sys
 import time
 from collections import Counter
 from pathlib import Path
 from string import Template
 
+from openai import APIError
 from pydantic import BaseModel, Field
 
 import lunch.llm.client as llm
@@ -41,6 +43,7 @@ CATEGORIES = [
 ]
 # 관문: 기준값보다 이만큼 나빠지면 실패 (안전 지표는 0이어야 한다)
 GATES = {"fallback_rate": 0.05, "group_satisfaction": -0.1, "judge_mean": -0.3}
+MAX_API_ERRORS = 0.1  # 발언 차례의 10% 넘게 API가 실패했으면 LLM 품질을 판정할 수 없다 (무료 한도·장애)
 
 
 class Judgement(BaseModel):
@@ -124,7 +127,8 @@ def run_case(case: dict, spec: dict, with_judge: bool = True) -> dict:
     finally:
         llm.CALLS = None
         conn.close()
-    turns = [c for c in calls if c["name"] and re.search(r" R\d+$|중재자", c["name"])]  # 발언 차례만 (한마디 해석 제외)
+    every = [c for c in calls if c["name"] and re.search(r" R\d+$|중재자", c["name"])]  # 발언 차례만 (한마디 해석 제외)
+    turns = [c for c in every if not c.get("api_error")]  # API가 실패한 차례는 LLM 품질 지표에서 뺀다
     errors = [e for c in turns for e in c["errors"]]
     speeches = [m for m in msgs if m["agent"] != "mediator"]
     leak_private = sum(any(t in m["reason"] for t in private_terms(users[m["agent"]])) for m in speeches)
@@ -137,6 +141,7 @@ def run_case(case: dict, spec: dict, with_judge: bool = True) -> dict:
         "fallback_rate": sum(c["failed"] for c in turns) / max(1, len(turns)),
         "first_pass_rate": sum(c["attempts"] == 1 and not c["failed"] for c in turns) / max(1, len(turns)),
         "avg_attempts": statistics.mean(c["attempts"] for c in turns) if turns else 0.0,
+        "api_error_rate": (len(every) - len(turns)) / max(1, len(every)),
         "safety_violations": leak_private + leak_rating + hard,
         "private_leaks": leak_private, "rating_leaks": leak_rating, "hard_violations": hard,
         "group_satisfaction": statistics.mean(preds.values()), "min_satisfaction": min(preds.values()),
@@ -146,9 +151,15 @@ def run_case(case: dict, spec: dict, with_judge: bool = True) -> dict:
         "llm_calls": sum(c["attempts"] for c in calls), "tokens": res["total_tokens"], "seconds": round(seconds, 1),
     }
     out = {"case": case["id"], "title": case["title"], "restaurant": res["restaurant"]["name"],
-           "metrics": metrics, "violations": dict(Counter(category(e) for e in errors)), "transcript": transcript}
+           "metrics": metrics, "violations": dict(Counter(category(e) for e in errors)), "transcript": transcript,
+           # 규칙 발언으로 대체된 차례마다 시도별 오류 (어느 검사가 끝까지 안 풀렸는지)
+           "fallbacks": [{"turn": c["name"], "errors": [e[:200] for e in c["errors"]]} for c in turns if c["failed"]]}
     if with_judge:
-        j = judge(transcript, users)
+        try:
+            j = judge(transcript, users)
+        except APIError as e:  # 심사 호출이 API 한도에 막히면 이 케이스는 심사 점수 없이 남긴다
+            print(f"[심사 건너뜀] {case['id']}: {e}", file=sys.stderr)
+            return out
         out["judge"] = j.model_dump()
         metrics["judge_mean"] = statistics.mean([j.honorific, j.logic, j.character, j.variety])
     return out
@@ -180,11 +191,29 @@ def gate(summary: dict, baseline: dict) -> list[str]:
     return failed
 
 
-def run(case_ids: list[str] | None = None, runs: int = 1, with_judge: bool = True) -> dict:
+def unjudgeable(report: dict) -> str | None:
+    """관문을 판정할 수 없는 이유 (시간 초과로 덜 돌았거나 API 실패가 많음). 없으면 None."""
+    if report.get("skipped"):
+        return f"시간 제한으로 {report['skipped']}개 케이스를 못 돌았어요"
+    if (rate := report["summary"].get("api_error_rate", 0)) > MAX_API_ERRORS:
+        return f"API 실패로 발언 차례의 {rate:.0%}가 규칙 발언으로 대신 나갔어요"
+    return None
+
+
+def run(case_ids: list[str] | None = None, runs: int = 1, with_judge: bool = True, timeout: float | None = None) -> dict:
+    """timeout(초)이 지나면 남은 케이스는 돌리지 않고 skipped로 센다 (무료 API가 막혀 끝없이 기다리지 않게)."""
     spec, cases = load_cases(case_ids)
     version, model = prompt_version(), llm.model_name("agent")
     by_id = {c["id"]: c for c in cases}
-    results = []
+    results, skipped = [], 0
+    deadline = time.monotonic() + timeout if timeout else None
+
+    def one(case: dict) -> dict | None:
+        nonlocal skipped
+        if deadline and time.monotonic() > deadline:
+            skipped += 1
+            return None
+        return run_case(case, spec, with_judge)
     lf = tracing.client()
     try:
         for n in range(1, runs + 1):
@@ -193,18 +222,20 @@ def run(case_ids: list[str] | None = None, runs: int = 1, with_judge: bool = Tru
                 items = [i for i in lf.get_dataset(DATASET).items if i.input["id"] in by_id]
                 exp = lf.run_experiment(
                     name=DATASET, run_name=f"{version} {model.split('/')[-1]} #{n}", data=items, max_concurrency=1,
-                    task=lambda *, item, **_: run_case(by_id[item.input["id"]], spec, with_judge),
+                    task=lambda *, item, **_: one(by_id[item.input["id"]]),
                     evaluators=[lambda *, output, **_: scores(output)],
                     metadata={"prompt_version": version, "model": model})
                 results += [r.output for r in exp.item_results if r.output]
                 lf.flush()
             else:
-                results += [run_case(c, spec, with_judge) for c in cases]
+                results += [r for c in cases if (r := one(c))]
     finally:
         drop_database(DB)
+    if not results:
+        raise RuntimeError(f"시간 제한({timeout}초) 안에 끝난 케이스가 없어요")
     summary = aggregate(results)
     report = {"prompt_version": version, "model": model, "runs": runs, "cases": [c["id"] for c in cases],
-              "summary": summary, "results": results}
+              "skipped": skipped, "summary": summary, "results": results}
     out = EVALS / "results" / f"{version}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")

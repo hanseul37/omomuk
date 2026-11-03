@@ -52,7 +52,11 @@ llm-eval:
   script:
     - uv sync --locked
     - '[ -f data/restaurants.json ] || cp "$RESTAURANTS_JSON" data/restaurants.json'
-    - uv run lunch eval --runs 2 --gate
+    - uv run lunch eval --runs 2 --gate --timeout 3600
+  # 무료 API 한도·장애로 판정할 수 없으면 종료 코드 3: 실패가 아니라 경고로 남긴다. 작업 자체도 90분이면 끊는다
+  allow_failure:
+    exit_codes: [3]
+  timeout: 90m
   artifacts:
     when: always
     paths: [evals/results/]

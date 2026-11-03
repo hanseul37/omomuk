@@ -3,7 +3,7 @@ import os
 import re
 import time
 
-from openai import OpenAI
+from openai import APIError, OpenAI
 from pydantic import BaseModel
 
 from lunch.llm import mock, tracing
@@ -86,6 +86,12 @@ def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=N
             if CALLS is not None:
                 CALLS.append({"name": name, "role": role, "attempts": FORMAT_RETRIES + 1,
                               "errors": e.usage.get("errors", []), "failed": True})
+            raise
+        except APIError as e:  # 백오프 재시도 뒤에도 API 실패 (한도·장애): LLM 품질과 따로 센다
+            tracing.update(turn, level="ERROR", status_message=f"API 실패: {e}")
+            if CALLS is not None:
+                CALLS.append({"name": name, "role": role, "attempts": 0, "errors": [], "failed": False,
+                              "api_error": True})
             raise
         if CALLS is not None:
             CALLS.append({"name": name, "role": role, "attempts": len(usage["errors"]) + 1, "errors": usage["errors"],

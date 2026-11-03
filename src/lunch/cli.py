@@ -61,6 +61,7 @@ def main(argv=None) -> None:
     ev.add_argument("--no-judge", action="store_true", help="LLM 심사위원 점수를 빼고 돈다")
     ev.add_argument("--gate", action="store_true", help="evals/baseline.json보다 나빠지면 종료 코드 1")
     ev.add_argument("--save-baseline", action="store_true", help="이번 결과를 기준값으로 저장")
+    ev.add_argument("--timeout", type=float, help="전체 제한 시간(초). 넘으면 남은 케이스를 건너뛰고 판정 불가(종료 코드 3)")
     dbp = sub.add_parser("db", help="Postgres 스키마 마이그레이션 (Alembic, DATABASE_URL)·백업")
     dbp.add_argument("action", choices=["upgrade", "current", "revision", "backup"],
                      help="backup: pg_dump → MinIO, 임시 DB에 되살려 확인 (pg_dump가 있는 컨테이너에서)")
@@ -222,7 +223,7 @@ def eval_cmd(args) -> None:
     import os
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     from lunch import evaluate
-    report = evaluate.run(args.cases.split(",") if args.cases else None, args.runs, not args.no_judge)
+    report = evaluate.run(args.cases.split(",") if args.cases else None, args.runs, not args.no_judge, args.timeout)
     s = report["summary"]
     print(f"\n프롬프트 {report['prompt_version']} · {report['model']} · 케이스 {len(report['cases'])}개 × {args.runs}회")
     for r in report["results"]:
@@ -235,6 +236,10 @@ def eval_cmd(args) -> None:
           + (f", 심사 {s['judge_mean']:.2f}" if "judge_mean" in s else ""))
     print(f"검사에 걸린 이유: {s['violations'] or '없음'}")
     print(f"결과: evals/results/{report['prompt_version']}.json")
+    if why := evaluate.unjudgeable(report):
+        # 프롬프트가 나빠진 게 아니라 API 사정이라 실패(1)와 구분한다. CI는 종료 코드 3을 경고로만 둔다.
+        print(f"판정 불가: {why}. 기준값도 갱신하지 않아요. API가 한가할 때 다시 돌려 주세요.", file=sys.stderr)
+        sys.exit(3)
     if args.save_baseline:
         print(f"기준값 저장: {evaluate.save_baseline(report)}")
     if args.gate:

@@ -33,3 +33,31 @@ def test_gate():
     assert evaluate.gate(ok, base) == []
     bad = {"fallback_rate": 0.2, "group_satisfaction": 3.8, "judge_mean": 3.0, "safety_violations": 1}
     assert len(evaluate.gate(bad, base)) == 4
+
+
+def test_api_failures_are_counted_apart_from_llm_quality(monkeypatch):
+    """API가 막혀 규칙 발언이 나간 차례는 규칙 대체율이 아니라 api_error_rate로 센다."""
+    import httpx
+    from openai import APIConnectionError
+
+    import lunch.llm.client as llm
+
+    def down(*a, **k):
+        raise APIConnectionError(request=httpx.Request("POST", "https://example.invalid"))
+    monkeypatch.setenv("LLM_PROVIDER", "nvidia")
+    monkeypatch.setenv("AGENT_MODEL", "x")
+    monkeypatch.setenv("MEDIATOR_MODEL", "x")
+    monkeypatch.setattr(llm, "_chat_json", down)
+    spec, cases = evaluate.load_cases(["three_tastes"])
+    r = evaluate.run_case(cases[0], spec)
+    assert r["metrics"]["api_error_rate"] == 1 and r["metrics"]["fallback_rate"] == 0
+    assert "judge" not in r  # 심사 호출도 막혀서 점수 없이 남는다
+    report = {"skipped": 0, "summary": evaluate.aggregate([r])}
+    assert "API 실패" in evaluate.unjudgeable(report)
+
+
+def test_unjudgeable_and_timeout():
+    assert evaluate.unjudgeable({"skipped": 0, "summary": {"api_error_rate": 0.05}}) is None
+    assert "시간 제한" in evaluate.unjudgeable({"skipped": 3, "summary": {}})
+    with pytest.raises(RuntimeError, match="끝난 케이스가 없어요"):
+        evaluate.run(["three_tastes"], timeout=1e-9)
