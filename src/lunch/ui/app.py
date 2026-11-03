@@ -178,12 +178,7 @@ with tab_result:
     if st.session_state.pop("celebrate", False):
         st.balloons()
     if done:
-        data = api.negotiation(done)
-        ui.transcript(data, names, me=me)
-        if (rid := data["negotiation"]["result_restaurant_id"]) and st.button(
-                "🚪 가 보니 문을 닫았어요", help="오늘 휴무로 남겨서 다음 협상 후보에서 뺍니다. 다른 후보로 가 보세요."):
-            api.report_closure(rid, day, me)
-            st.success("오늘 휴무로 남겼어요. 위의 다른 후보로 가 보세요.")
+        ui.transcript(api.negotiation(done), names, me=me)
     else:
         n = len(today_info["participants"])
         st.info(f"아직 오늘 협상 전이에요. {RUN_AT}에 자동으로 돌아요. (지금 참여 {n}명)")

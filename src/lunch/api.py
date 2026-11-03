@@ -7,7 +7,7 @@
   사람   GET /users, POST /users, GET·PUT /users/{id}/profile, GET /users/{id}/past-inputs?before=날짜
   하루   GET /days/{날짜} (입력·참여자·결과), PUT /days/{날짜}/inputs/{user}, POST /notes/parse
   식당   GET /restaurants, GET /menus, POST /restaurants/{id}/menus,
-         PUT /restaurants/{id}/closed-weekdays, POST /restaurants/{id}/closures (그날 휴무 제보)
+         PUT /restaurants/{id}/closed-weekdays (정기 휴무 요일)
   별점   GET /feedback/pending?user=, POST /feedback
 """
 import asyncio
@@ -23,7 +23,7 @@ from lunch import worker
 from lunch.daily import participants, today
 from lunch.storage.db import (add_menu_item, closed_on, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
                               load_profile, menus_by_restaurant, negotiation_on, past_inputs, pending_feedback,
-                              report_closure, save_daily_input, save_feedback, save_profile, seed,
+                              save_daily_input, save_feedback, save_profile, seed,
                               set_closed_weekdays)
 
 FINAL = ("agreed", "decided", "failed")
@@ -55,11 +55,6 @@ class MenuIn(BaseModel):
 
 class WeekdaysIn(BaseModel):
     weekdays: list[int]  # 0=월 ~ 6=일
-
-
-class ClosureIn(BaseModel):
-    date: str | None = None  # 없으면 오늘
-    user_id: str | None = None
 
 
 class FeedbackIn(BaseModel):
@@ -245,18 +240,6 @@ def create_app() -> FastAPI:
                 set_closed_weekdays(conn, rid, w.weekdays)
             except ValueError as e:
                 raise HTTPException(422, str(e))
-        return {"saved": True}
-
-    @app.post("/restaurants/{rid}/closures")
-    def post_closure(rid: str, c: ClosureIn):
-        import psycopg
-        with db() as conn:
-            try:
-                report_closure(conn, rid, c.date or today(), c.user_id)
-            except ValueError as e:
-                raise HTTPException(422, str(e))
-            except psycopg.errors.ForeignKeyViolation:
-                raise HTTPException(404, "없는 식당이나 사람이에요")
         return {"saved": True}
 
     # ---------- 별점 ----------

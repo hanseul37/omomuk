@@ -50,7 +50,7 @@ def filter_candidates(conn: Connection, users: dict[str, dict],
     limits = [w for uid in users if (w := walk_limit((answers or {}).get(uid, {}))) is not None]
     rows = conn.execute("SELECT * FROM restaurants WHERE is_active = 1 AND walk_min <= ? ORDER BY id",
                         (min(limits, default=10**6),))
-    closed = closed_on(conn, day) if day else set()  # 정기 휴무 요일·그날 휴무 제보
+    closed = closed_on(conn, day) if day else set()  # 정기 휴무 요일
     restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in rows if r["id"] not in closed})
     # 하드 제약은 식당 기본 태그로 거른다 (메뉴판은 빠진 메뉴가 있을 수 있다). 호불호 음식만 메뉴판 예외를 둔다.
     # 오늘 피하고 싶다고 고른 음식도 도보 제한처럼 뺀다 (감점만 하면 다수가 원할 때 그대로 정해진다).
