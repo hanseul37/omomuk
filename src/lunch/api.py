@@ -6,7 +6,8 @@
          GET /negotiations/{id}/detail (화면용 전체), /messages?after=N, /events (SSE)
   사람   GET /users, POST /users, GET·PUT /users/{id}/profile, GET /users/{id}/past-inputs?before=날짜
   하루   GET /days/{날짜} (입력·참여자·결과), PUT /days/{날짜}/inputs/{user}, POST /notes/parse
-  식당   GET /restaurants, GET /menus, POST /restaurants/{id}/menus
+  식당   GET /restaurants, GET /menus, POST /restaurants/{id}/menus,
+         PUT /restaurants/{id}/closed-weekdays, POST /restaurants/{id}/closures (그날 휴무 제보)
   별점   GET /feedback/pending?user=, POST /feedback
 """
 import asyncio
@@ -19,10 +20,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from lunch import worker
-from lunch.daily import participants
-from lunch.storage.db import (add_menu_item, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
+from lunch.daily import participants, today
+from lunch.storage.db import (add_menu_item, closed_on, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
                               load_profile, menus_by_restaurant, negotiation_on, past_inputs, pending_feedback,
-                              save_daily_input, save_feedback, save_profile, seed)
+                              report_closure, save_daily_input, save_feedback, save_profile, seed,
+                              set_closed_weekdays)
 
 FINAL = ("agreed", "decided", "failed")
 
@@ -48,6 +50,15 @@ class NoteIn(BaseModel):
 class MenuIn(BaseModel):
     name: str
     price: int | None = None
+    user_id: str | None = None
+
+
+class WeekdaysIn(BaseModel):
+    weekdays: list[int]  # 0=월 ~ 6=일
+
+
+class ClosureIn(BaseModel):
+    date: str | None = None  # 없으면 오늘
     user_id: str | None = None
 
 
@@ -208,8 +219,11 @@ def create_app() -> FastAPI:
     @app.get("/restaurants")
     def restaurants():
         with db() as conn:
-            return [dict(r, tags=json.loads(r["tags"])) for r in conn.execute(
-                "SELECT id, name, category, walk_min, tags, is_active FROM restaurants ORDER BY walk_min, name")]
+            closed = closed_on(conn, today())
+            return [dict(r, tags=json.loads(r["tags"]), closed_weekdays=json.loads(r["closed_weekdays"]),
+                         closed_today=r["id"] in closed) for r in conn.execute(
+                "SELECT id, name, category, walk_min, tags, is_active, closed_weekdays FROM restaurants "
+                "ORDER BY walk_min, name")]
 
     @app.get("/menus")
     def menus():
@@ -223,6 +237,27 @@ def create_app() -> FastAPI:
                 return {"id": add_menu_item(conn, rid, m.name, m.price, m.user_id)}
             except ValueError as e:
                 raise HTTPException(422, str(e))
+
+    @app.put("/restaurants/{rid}/closed-weekdays")
+    def put_closed_weekdays(rid: str, w: WeekdaysIn):
+        with db() as conn:
+            try:
+                set_closed_weekdays(conn, rid, w.weekdays)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+        return {"saved": True}
+
+    @app.post("/restaurants/{rid}/closures")
+    def post_closure(rid: str, c: ClosureIn):
+        import psycopg
+        with db() as conn:
+            try:
+                report_closure(conn, rid, c.date or today(), c.user_id)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+            except psycopg.errors.ForeignKeyViolation:
+                raise HTTPException(404, "없는 식당이나 사람이에요")
+        return {"saved": True}
 
     # ---------- 별점 ----------
     @app.get("/feedback/pending")

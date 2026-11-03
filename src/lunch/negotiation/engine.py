@@ -10,7 +10,7 @@ from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
 from lunch.preferences import CHARACTER_STYLE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
 from lunch.ml.features import FEATURE_VERSION, FeatureBuilder, dump_row
-from lunch.storage.db import attach_menus, rating_details, ts
+from lunch.storage.db import attach_menus, closed_on, rating_details, ts
 from lunch.storage.pg import PgConnection as Connection
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
@@ -45,12 +45,13 @@ def violates(user: dict, restaurant: dict) -> bool:
 
 
 def filter_candidates(conn: Connection, users: dict[str, dict],
-                      answers: dict[str, dict] | None = None) -> list[dict]:
+                      answers: dict[str, dict] | None = None, day: str | None = None) -> list[dict]:
     # 거리는 오늘 입력한 사람 중 가장 짧은 값. 아무도 입력하지 않으면 제한 없음.
     limits = [w for uid in users if (w := walk_limit((answers or {}).get(uid, {}))) is not None]
     rows = conn.execute("SELECT * FROM restaurants WHERE is_active = 1 AND walk_min <= ? ORDER BY id",
                         (min(limits, default=10**6),))
-    restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in rows})
+    closed = closed_on(conn, day) if day else set()  # 정기 휴무 요일·그날 휴무 제보
+    restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in rows if r["id"] not in closed})
     # 하드 제약은 식당 기본 태그로 거른다 (메뉴판은 빠진 메뉴가 있을 수 있다). 호불호 음식만 메뉴판 예외를 둔다.
     # 오늘 피하고 싶다고 고른 음식도 도보 제한처럼 뺀다 (감점만 하면 다수가 원할 때 그대로 정해진다).
     today = answers or {}
@@ -179,7 +180,7 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
             on_message(msg, s)
 
     try:
-        candidates = filter_candidates(conn, users, answers)
+        candidates = filter_candidates(conn, users, answers, context.get("date"))
         if not candidates:
             raise ValueError("거리·하드 제약을 만족하는 식당이 없다")
         preds = predictor.predict(user_ids, [r["id"] for r in candidates],

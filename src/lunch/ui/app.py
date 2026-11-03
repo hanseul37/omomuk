@@ -178,7 +178,12 @@ with tab_result:
     if st.session_state.pop("celebrate", False):
         st.balloons()
     if done:
-        ui.transcript(api.negotiation(done), names, me=me)
+        data = api.negotiation(done)
+        ui.transcript(data, names, me=me)
+        if (rid := data["negotiation"]["result_restaurant_id"]) and st.button(
+                "🚪 가 보니 문을 닫았어요", help="오늘 휴무로 남겨서 다음 협상 후보에서 뺍니다. 다른 후보로 가 보세요."):
+            api.report_closure(rid, day, me)
+            st.success("오늘 휴무로 남겼어요. 위의 다른 후보로 가 보세요.")
     else:
         n = len(today_info["participants"])
         st.info(f"아직 오늘 협상 전이에요. {RUN_AT}에 자동으로 돌아요. (지금 참여 {n}명)")
@@ -233,7 +238,7 @@ with tab_fb:
                             st.rerun()
 
         # 먹은 날이 아니어도 아는 메뉴를 넣을 수 있다. 메뉴판이 가 본 곳에만 쌓이는 쏠림을 줄인다.
-        with st.expander("🍽️ 아는 식당 메뉴 추가하기"):
+        with st.expander("🍽️ 아는 식당 메뉴·휴무 추가하기"):
             rows = [r for r in api.restaurants() if r["is_active"]]
             rid = st.selectbox("식당", [r["id"] for r in rows], index=None, placeholder="식당 이름으로 검색",
                                format_func=lambda i: next(f"{r['name']} · {r['category']} · 도보 {r['walk_min']}분"
@@ -249,6 +254,14 @@ with tab_fb:
                             st.warning(str(e))
                         else:
                             st.success(f"{name} 추가했어요.")
+                r = next(r for r in rows if r["id"] == rid)
+                with st.form("closed_weekdays"):
+                    days = st.multiselect("정기 휴무", range(7), default=r["closed_weekdays"],
+                                          format_func=lambda d: "월화수목금토일"[d] + "요일",
+                                          help="그 요일에는 협상 후보에서 빠져요")
+                    if st.form_submit_button("휴무 저장"):
+                        api.set_closed_weekdays(rid, days)
+                        st.success("저장했어요.")
 
 with tab_profile:
     if not me:

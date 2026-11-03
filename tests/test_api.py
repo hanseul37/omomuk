@@ -97,3 +97,22 @@ def test_screen_endpoints(db, inline_queue):
     assert full["messages"][0]["raw"] and full["candidates"] and len(full["predictions"][0]) == 3
     assert c.get("/negotiations").json()[0]["id"] == nid
     assert c.post("/feedback", json={"negotiation_id": nid, "user_id": "u_sua", "satisfaction": 6}).status_code == 422
+
+
+def test_closed_restaurant_is_not_a_candidate_that_day(db, inline_queue):
+    from lunch.storage.db import closed_on
+    c = client()
+    first = c.get(f"/jobs/{c.post('/negotiations', json={'users': ALL, 'date': '2026-11-02'}).json()['job_id']}").json()
+    rid = c.get(f"/negotiations/{first['negotiation_id']}/detail").json()["negotiation"]["result_restaurant_id"]
+    assert c.post(f"/restaurants/{rid}/closures", json={"date": "2026-11-03", "user_id": "u_sua"}).json()["saved"]
+    assert c.put("/restaurants/r_002/closed-weekdays", json={"weekdays": [2]}).json()["saved"]  # 매주 수요일
+    conn = connect()
+    assert closed_on(conn, "2026-11-03") == {rid} and closed_on(conn, "2026-11-04") == {"r_002"}
+    second = c.get(f"/jobs/{c.post('/negotiations', json={'users': ALL, 'date': '2026-11-03'}).json()['job_id']}").json()
+    candidates = {r["restaurant_id"] for r in conn.execute(
+        "SELECT restaurant_id FROM predictions WHERE negotiation_id = ?", (second["negotiation_id"],))}
+    conn.close()
+    assert candidates and rid not in candidates
+    assert next(r for r in c.get("/restaurants").json() if r["id"] == "r_002")["closed_weekdays"] == [2]
+    assert c.put("/restaurants/r_002/closed-weekdays", json={"weekdays": [9]}).status_code == 422
+    assert c.post("/restaurants/nope/closures", json={"date": "2026-11-03"}).status_code == 404

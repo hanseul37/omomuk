@@ -156,6 +156,34 @@ def add_menu_item(conn: Connection, restaurant_id: str, name: str, price: int | 
                         (restaurant_id, name)).fetchone()[0]
 
 
+def set_closed_weekdays(conn: Connection, restaurant_id: str, weekdays: list[int]) -> None:
+    """정기 휴무 요일 (0=월 ~ 6=일). 빈 목록이면 휴무 없음."""
+    if any(not 0 <= d <= 6 for d in weekdays):
+        raise ValueError("요일은 0(월)~6(일)이에요.")
+    with conn:
+        n = conn.execute("UPDATE restaurants SET closed_weekdays = ? WHERE id = ?",
+                         (json.dumps(sorted(set(weekdays))), restaurant_id)).rowcount
+    if not n:
+        raise ValueError(f"없는 식당이에요: {restaurant_id}")
+
+
+def report_closure(conn: Connection, restaurant_id: str, day: str, user_id: str | None = None) -> None:
+    """그날 문을 닫았다는 제보 (임시 휴무·재료 소진 등). 그날 협상 후보에서 빠진다."""
+    datetime.strptime(day, "%Y-%m-%d")  # 형식이 틀리면 ValueError
+    with conn:
+        conn.execute("INSERT INTO restaurant_closures (restaurant_id, date, reported_by) VALUES (?, ?, ?) "
+                     "ON CONFLICT (restaurant_id, date) DO NOTHING", (restaurant_id, day, user_id))
+
+
+def closed_on(conn: Connection, day: str) -> set[str]:
+    """그날 문 닫는 식당: 정기 휴무 요일이거나 그날 휴무 제보가 있는 곳."""
+    weekday = datetime.strptime(day, "%Y-%m-%d").weekday()
+    regular = {r["id"] for r in conn.execute("SELECT id, closed_weekdays FROM restaurants WHERE closed_weekdays <> '[]'")
+               if weekday in json.loads(r["closed_weekdays"])}
+    return regular | {r["restaurant_id"] for r in conn.execute(
+        "SELECT restaurant_id FROM restaurant_closures WHERE date = ?", (day,))}
+
+
 def menus_by_restaurant(conn: Connection) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {}
     for r in conn.execute("SELECT * FROM menu_items ORDER BY restaurant_id, name"):

@@ -77,6 +77,14 @@ def add_menu(rid: str, name: str, price: int | None, uid: str) -> int:
     return call("POST", f"/restaurants/{rid}/menus", json={"name": name, "price": price, "user_id": uid})["id"]
 
 
+def set_closed_weekdays(rid: str, weekdays: list[int]) -> None:
+    call("PUT", f"/restaurants/{rid}/closed-weekdays", json={"weekdays": weekdays})
+
+
+def report_closure(rid: str, day: str, uid: str | None) -> None:
+    call("POST", f"/restaurants/{rid}/closures", json={"date": day, "user_id": uid})
+
+
 def pending_feedback(uid: str) -> list[dict]:
     return call("GET", "/feedback/pending", params={"user": uid})
 

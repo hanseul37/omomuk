@@ -10,7 +10,7 @@ Postgres를 씁니다. 스키마의 원본은 `src/lunch/storage/migrations`이�
   private (json: 비공개 정보), updated_at
 
 ## restaurants
-- id, name, category, walk_min, tags (json), is_active, address, place_url
+- id, name, category, walk_min, tags (json), is_active, address, place_url, closed_weekdays (json: 정기 휴무 요일, 0=월~6=일)
 - 카카오 로컬 API로 가져옵니다 (id는 `k_<카카오 장소 id>`). **DB가 원본**입니다. `data/restaurants.json`은 빈 DB를 처음 채우는 초기값입니다.
 - 매주 월요일 06:00 동기화(`restaurants-sync`)가 카카오 목록과 맞춥니다. 새 가게는 추가, 목록에서 사라진 가게는 지우지 않고 `is_active=0`(지난 별점·예측이 참조), 다시 나타나면 `is_active=1`, 이름·분류·거리 등은 갱신합니다. 태그는 직접 고쳤을 수 있어 기존 가게는 유지합니다.
 - 한 번에 활성 가게의 10%가 넘게 사라지면 카카오 응답 이상으로 보고 반영하지 않습니다.
@@ -59,6 +59,12 @@ Postgres를 씁니다. 스키마의 원본은 `src/lunch/storage/migrations`이�
 ## restaurant_changes: 식당 동기화 기록
 - id, synced_at, restaurant_id, change (added | closed | reopened | updated), before (json), after (json)
 - updated는 바뀐 칸만 before/after에 남깁니다. "이 가게가 언제 문 닫았나", "지난 동기화에서 뭐가 바뀌었나"를 여기서 봅니다.
+
+## restaurant_closures: 그날 휴무 제보
+카카오 API는 영업시간을 주지 않아서, 휴무는 팀원이 쌓습니다.
+- restaurant_id, date (YYYY-MM-DD), reported_by, created_at. PK (restaurant_id, date)
+- 협상 후보는 그날 제보가 있거나 정기 휴무 요일(`restaurants.closed_weekdays`)인 식당을 뺍니다.
+- 화면: 오늘 결과 아래 "가 보니 문을 닫았어요", 별점 탭의 "아는 식당 메뉴·휴무 추가하기"에서 정기 휴무.
 
 ## concessions
 - user_id, negotiation_id, points, created_at
