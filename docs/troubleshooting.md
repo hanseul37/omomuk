@@ -20,7 +20,6 @@
 | 14 | 테스트마다 템플릿 DB 복사가 실패 | 커넥션 풀이 연결을 붙잡음 |
 | 15 | Langfuse에 최상위 trace가 사라짐 | 짧게 사는 워커 프로세스와 flush 순서 |
 | 16 | SQLite → Postgres 전환에서 걸린 것들 | `lastrowid`, `Decimal`, IPv6 `localhost` 등 |
-| 17 | 실험용 Prefect 서버가 뜨지 않음 | 다른 프로젝트와 공유하던 로컬 DB를 다른 버전이 마이그레이션 |
 
 ---
 
@@ -313,21 +312,3 @@
 | `datetime()`, `json_extract()` 없음 | SQLite 전용 함수 | 날짜 계산은 파이썬, JSON 조건은 파이썬에서 거름 |
 | Evidently import 실패 | pandas 3과 호환 안 됨 | `pandas>=2.2,<3` |
 | Docker `COPY` 실패 | Windows에서 만든 빈 파일이 ReparsePoint(링크 속성) | 일반 파일로 다시 생성 |
-
----
-
-## 17. 실험용 Prefect 서버가 뜨지 않음
-
-**문제**: 드리프트 비교 실험이 시작하자마자 `Timed out while attempting to connect to ephemeral Prefect API server`로 실패했습니다. 전날까지는 같은 명령이 잘 돌았습니다.
-
-**원인**
-- 재학습 파이프라인은 Prefect flow라서, 실험을 돌리면 프로세스마다 임시 Prefect 서버가 뜹니다. 이 서버는 실행 기록을 `~/.prefect/prefect.db`(SQLite)에 씁니다.
-- 로그를 따라가 보니 서버가 뜨다가 `Can't locate revision identified by '27d8f4e1a6c9'`로 죽고 있었습니다. DB의 마이그레이션 버전을 이 프로젝트의 Prefect(3.9.0)가 모른다는 뜻입니다.
-- 전날 같은 PC에서 다른 Prefect 실습을 했는데, 그쪽의 다른 버전 Prefect가 **사용자 홈의 공용 DB 파일을 자기 버전으로 마이그레이션**해 버렸습니다.
-- compose의 Prefect 서버는 Postgres에 따로 DB가 있어서 영향이 없었습니다. 확인해 보니 마이그레이션 버전이 컨테이너가 아는 최신 버전과 같았습니다.
-
-**해결**
-- 망가진 `~/.prefect/prefect.db`를 치워, 이 프로젝트의 Prefect가 새로 만들게 했습니다.
-- `lunch monitor experiment|compare`는 자동으로 저장소 안의 상태 폴더(`PREFECT_HOME=.prefect`)와 임시 Prefect 서버를 씁니다. 다른 프로젝트와 상태 파일을 공유하지 않고, 실험 실행 수백 건이 운영 Prefect 서버(11:00·02:00 예약)의 기록과 섞이지도 않습니다.
-
-**배운 점**: 라이브러리 버전은 `uv.lock`으로 고정해도, 도구가 사용자 홈에 두는 상태 파일(DB, 설정)은 프로젝트끼리 공유될 수 있습니다. 실험 환경을 재현하려면 이런 상태 경로도 프로젝트별로 격리해야 합니다.
