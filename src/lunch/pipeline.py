@@ -138,10 +138,47 @@ def shadow_review(db: str, source: str, min_labels: int = SHADOW_MIN, margin: fl
     client.set_model_version_tag(name, version, "shadow_review", json.dumps(result))
     client.delete_registered_model_alias(name, "shadow")
     if won:
-        client.set_registered_model_alias(name, CHAMPION, version)
+        promote_champion(source, version)
     print(f"shadow v{version}: 실제 별점 {len(rows)}건, MAE {mae_shadow:.3f} vs champion {mae_serve:.3f} → "
           f"{'champion 승격' if won else '내림'}")
     return result
+
+
+def promote_champion(source: str, version: str) -> None:
+    """champion을 바꾸면서 직전 champion을 새 버전 태그(previous_champion)에 남긴다. 롤백이 이걸 따라간다."""
+    client, name = MlflowClient(), model_name(source)
+    try:
+        previous = str(client.get_model_version_by_alias(name, CHAMPION).version)
+    except Exception:
+        previous = None  # 첫 champion
+    if previous and previous != str(version):
+        client.set_model_version_tag(name, version, "previous_champion", previous)
+    client.set_registered_model_alias(name, CHAMPION, version)
+
+
+def rollback(source: str, to: str | None = None) -> tuple[str, str]:
+    """champion을 직전 champion(또는 to 버전)으로 되돌리고 (지금 버전, 바뀐 버전)을 돌려준다.
+    예측 서비스는 30초 안에 바뀐 별칭을 읽는다."""
+    from datetime import datetime, timezone
+    mlflow.set_tracking_uri(tracking_uri())
+    client, name = MlflowClient(), model_name(source)
+    try:
+        current = client.get_model_version_by_alias(name, CHAMPION)
+    except Exception:
+        raise ValueError(f"{name}에 champion이 없어요")
+    version = str(current.version)
+    target = to or current.tags.get("previous_champion")
+    if not target:
+        raise ValueError(f"v{version} 앞의 champion 기록이 없어요. --to로 버전을 지정해 주세요")
+    if target == version:
+        raise ValueError(f"v{target}가 이미 champion이에요")
+    try:
+        client.get_model_version(name, target)
+    except Exception:
+        raise ValueError(f"{name} v{target}가 없어요")
+    client.set_model_version_tag(name, version, "rolled_back", datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    client.set_registered_model_alias(name, CHAMPION, target)
+    return version, target
 
 
 def champion_exists(source: str) -> bool:
@@ -156,7 +193,9 @@ def champion_exists(source: str) -> bool:
 def record(source: str, version: str, result: dict, promote: bool, alias: str = CHAMPION) -> None:
     client = MlflowClient()
     client.set_model_version_tag(model_name(source), version, "gate", json.dumps(result, ensure_ascii=False))
-    if promote:
+    if promote and alias == CHAMPION:
+        promote_champion(source, version)
+    elif promote:
         client.set_registered_model_alias(model_name(source), alias, version)
 
 

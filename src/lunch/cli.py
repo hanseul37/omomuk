@@ -65,6 +65,10 @@ def main(argv=None) -> None:
     dbp.add_argument("action", choices=["upgrade", "current", "revision", "backup"],
                      help="backup: pg_dump → MinIO, 임시 DB에 되살려 확인 (pg_dump가 있는 컨테이너에서)")
     dbp.add_argument("-m", "--message", help="revision: 마이그레이션 설명")
+    md = sub.add_parser("model", help="모델 레지스트리 조작")
+    md.add_argument("action", choices=["rollback"], help="rollback: champion을 직전 champion으로 되돌린다")
+    md.add_argument("--source", choices=["sim", "real"], default="real")
+    md.add_argument("--to", help="되돌릴 버전 (기본: 지금 champion의 previous_champion 태그)")
     sv = sub.add_parser("serve", help="예측 서비스(FastAPI)를 띄운다. 협상 쪽은 LUNCH_PREDICTOR=remote")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8600)
@@ -141,6 +145,17 @@ def main(argv=None) -> None:
                 sys.exit(f"백업 실패: {e}")
             return print(f"백업: {', '.join(r['uploaded'])} (복원 확인 표 {len(r['rows'])}개), 지운 백업 {len(r['deleted'])}개")
         return getattr(migrate, args.action)()
+    if args.cmd == "model":
+        import os
+        os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+        from lunch.notify import notify
+        from lunch.pipeline import rollback
+        try:
+            old, new = rollback(args.source, args.to)
+        except ValueError as e:
+            sys.exit(f"롤백 실패: {e}")
+        notify("ops", f"↩️ lunch-{args.source} 롤백", [f"champion v{old} → v{new}"], level="warn")
+        return print(f"lunch-{args.source} champion: v{old} → v{new}. 예측 서비스는 30초 안에 바꿔 씁니다.")
     if args.cmd == "schedule":
         import os
         os.environ.setdefault("PREFECT_SERVER_ANALYTICS_ENABLED", "false")
