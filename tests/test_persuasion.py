@@ -1,7 +1,7 @@
 import pytest
 
 from lunch.negotiation import agents
-from lunch.negotiation.persuasion import persuasion, verify
+from lunch.negotiation.persuasion import compromise, objectors, persuasion, swayed, verify
 from lunch.negotiation.protocol import Argument, Message, State
 
 USERS = {"a": {"name": "지훈", "private": {}, "negotiation_style": "stubborn", "preferences": {}},
@@ -62,6 +62,74 @@ def test_argument_aimed_at_myself_is_dropped_not_rejected():
     m = say("a", 1, "propose", "x", [Argument(kind="menu", to="a", menu="돈까스")], reason="돈까스가 있어서 좋아요")
     agents.make_check("a", 1, s)(m)
     assert m.arguments == []
+
+
+def test_generic_menu_word_and_copied_history_tail_are_dropped_not_rejected():
+    s = state()
+    # '면'은 메뉴가 아니라 성격 단어: 거짓 메뉴로 다시 쓰게 하지 않고 근거만 뺀다
+    m = say("a", 1, "propose", "x", [Argument(kind="menu", to="b", menu="면")],
+            reason="면 요리도 있어서 수아님도 드실 수 있어요. [근거: menu→b 면, group]")
+    agents.make_check("a", 1, s)(m)
+    assert m.arguments == [] and m.reason == "면 요리도 있어서 수아님도 드실 수 있어요."  # 기록 꼬리는 떼어 낸다
+
+
+def test_group_counts_once_and_not_for_objector_and_attrition_is_not_persuasion():
+    s = state()
+    s.history = [say("a", 1, "propose", "x"), say("b", 1, "propose", "y"),
+                 say("a", 2, "support", "x", [Argument(kind="group")]), say("b", 2, "object", "x"),
+                 say("a", 3, "support", "x", [Argument(kind="group")])]
+    users = dict(USERS, c={"name": "민호", "private": {}, "negotiation_style": "stubborn", "preferences": {}})
+    s3 = State(users, REST, {**state().preds, ("c", "x"): 4.0, ("c", "y"): 4.5}, {}, {},
+               shortlist=["x", "y"], history=[say("a", 1, "propose", "x"), say("b", 1, "propose", "x"),
+                                              say("c", 1, "propose", "y"),
+                                              say("a", 2, "support", "x", [Argument(kind="group")]),
+                                              say("b", 2, "support", "x", [Argument(kind="group")])])
+    assert persuasion(s3, "c", 3)[3] == pytest.approx(0.3 + 0.15 + 0.2)  # 두 사람이 말해도 '무난함'은 한 번
+    ok, reasons, gap, tol = persuasion(s, "b", 4)  # 수아는 x에 반대했으니 '무난함'은 답이 아니다
+    assert not ok and reasons == [] and tol == pytest.approx(0.6)
+    ok, reasons, _, _ = persuasion(s, "b", 8)  # 라운드가 길어져 받아들이는 건 설득이 아니라 양보
+    assert ok and reasons == []
+    assert agents.rule_message("b", 8, s).persuaded_by is None
+
+
+def test_objection_brings_compromise_and_echoing_a_supporter_is_rejected():
+    s = state()
+    s.history = [say("a", 1, "propose", "x"), say("b", 1, "propose", "x"), say("a", 2, "support", "x"), say("b", 2, "object", "x")]
+    assert [m.agent for m in objectors(s, 3)] == ["b"]
+    assert compromise(s) == "x"  # 가장 덜 만족하는 사람 기준: x는 3.6, y는 2.0
+    s.history = [say("a", 1, "propose", "x"), say("b", 1, "support", "x", reason="찬성해요")]
+    with pytest.raises(ValueError, match="찬성했을 뿐"):
+        agents.make_check("a", 2, s)(say("a", 2, "support", "x", reason="수아님 말씀처럼 가쯔미는 돈까스가 좋아요"))
+
+
+def test_fairer_counter_proposal_wins_over_sticky_leader():
+    """선두가 끝까지 가지 않는다: 모두에게 고른 절충안이 나오면 손해가 작은 사람은 옮겨 간다."""
+    users = dict(USERS, c={"name": "민호", "private": {}, "negotiation_style": "peacemaker", "preferences": {}})
+    preds = {("a", "x"): 4.7, ("a", "y"): 3.6, ("b", "x"): 4.4, ("b", "y"): 4.6, ("c", "x"): 4.5, ("c", "y"): 4.4}
+    s = State(users, REST, preds, {}, {}, answers={"b": {"kinds": ["면"]}}, shortlist=["x", "y"],
+              history=[say("a", 1, "propose", "x"), say("b", 1, "propose", "y"), say("c", 1, "propose", "y"),
+                       say("a", 2, "counter_propose", "x", [Argument(kind="menu", to="b", menu="우동")]),
+                       say("b", 2, "support", "y"), say("c", 2, "support", "y")])
+    assert s.leader(3) == "y"
+    alt, why = swayed(s, "b", 3)
+    assert alt == "x" and any("우동" in w for w in why) and "3.6 → 4.4" in why[-1]
+    assert agents.rule_message("b", 3, s).target_restaurant_id == "x"
+    with pytest.raises(ValueError, match="절충안"):  # 선두를 계속 미는 발언은 다시 쓰게 한다
+        agents.make_check("b", 3, s)(say("b", 3, "support", "y", reason="저는 샐러디가 좋아요"))
+    agents.make_check("b", 3, s)(say("b", 3, "support", "x", reason="지훈님 말대로 우동이 있으면 저도 괜찮아요"))
+    assert swayed(s, "a", 3) == (None, [])  # 자기 절충안을 미는 사람은 옮겨 갈 곳이 없다
+
+
+def test_near_repeat_rejected_and_overused_phrases_listed():
+    s = state()
+    s.history = [say("a", 1, "propose", "x", reason="오늘은 밥이 간절하거든요. 가쯔미는 돈까스에 밥이 잘 어울려요."),
+                 say("b", 1, "propose", "y", reason="샐러디는 가벼워서 다 같이 가요."),
+                 say("b", 2, "support", "y", reason="다 같이 가요, 샐러디 좋아요."),
+                 say("a", 2, "support", "x", reason="다 같이 가요. 돈까스 좋아요.")]
+    with pytest.raises(ValueError, match="그대로 반복"):
+        agents.make_check("a", 3, s)(say("a", 3, "support", "x", reason="오늘은 밥이 정말 간절하거든요. 가쯔미는 돈까스에 밥이 잘 어울려요."))
+    agents.make_check("a", 3, s)(say("a", 3, "support", "x", reason="수아님, 샐러드도 좋지만 든든하게 돈까스 어때요?"))
+    assert agents.overused(s) == "'다 같이', '같이 가요'"
 
 
 def test_argument_target_by_name_is_resolved_and_unverifiable_dropped():

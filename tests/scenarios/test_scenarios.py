@@ -119,7 +119,7 @@ def test_9_no_endless_repeats(conn):
     with pytest.raises(ValueError, match="이미 반대"):          # 협상가는 반대 한 번만
         agents.make_check("u_sua", 3, s)(obj("u_sua", 3))
     s.history = [say("u_jihoon", 2, "object", "r_001")]
-    agents.make_check("u_jihoon", 3, s)(obj("u_jihoon", 3, "다른 이유가 있어요"))  # 고집쟁이는 3라운드까지 허용
+    agents.make_check("u_jihoon", 3, s)(obj("u_jihoon", 3, "A는 오늘 너무 멀어요"))  # 고집쟁이는 3라운드까지 허용
     with pytest.raises(ValueError, match="이미 반대"):
         agents.make_check("u_jihoon", 4, s)(obj("u_jihoon", 4))
     s.history = [say("u_minho", 2, "counter_propose", "r_003")]
@@ -139,6 +139,14 @@ def test_10_falls_back_to_rule_when_llm_keeps_failing(conn, monkeypatch):
     monkeypatch.setattr(agents, "chat_json", broken)
     res = engine.run_negotiation(conn, ALL)
     assert res["status"] in ("agreed", "decided") and res["total_tokens"] > 0
+
+    import httpx
+    from openai import APIConnectionError
+
+    def down(*a, **k):  # 백오프 재시도 뒤에도 API가 실패
+        raise APIConnectionError(request=httpx.Request("POST", "https://example.invalid"))
+    monkeypatch.setattr(agents, "chat_json", down)
+    assert engine.run_negotiation(conn, ALL)["status"] in ("agreed", "decided")
 
 
 def test_11_reason_must_be_korean():

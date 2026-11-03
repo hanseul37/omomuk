@@ -3,6 +3,8 @@
 선두 식당이 내 최선보다 덜 좋은 정도(차이)가 허용 폭 이하가 되면 설득된 것이다.
 허용 폭 = 태도 기본값 + 라운드마다 조금씩 + 지난 라운드에 나를 향해 나온 '확인된' 근거들.
 """
+import re
+
 from lunch.kakao import text_tags
 from lunch.negotiation.protocol import Argument, Message, State
 from lunch.preferences import wanted_tags
@@ -14,7 +16,7 @@ BACKING = ("propose", "support", "counter_propose", "concede")  # 이미 그곳�
 # 메뉴 이름이 아닌 성격 태그. '면'이 '짜장면'에 들어 있다고 짜장면이 있는 걸로 치면 안 된다.
 GENERIC = {"국물", "해장", "면", "밥", "빵", "고기", "해산물", "해산물메뉴", "매운맛", "샐러드", "가벼움", "저칼로리",
            "담백", "기름진", "든든", "가성비", "호불호", "저녁", "마라", "내장", "날것", "양고기", "한식", "중식", "일식",
-           "양식", "분식", "육류", "중국요리"}
+           "양식", "분식", "육류", "중국요리", "찌개", "탕", "국"}
 
 
 def josa(word: str, pair: str) -> str:
@@ -63,6 +65,8 @@ def verify(s: State, speaker: str, rid: str, a: Argument) -> str | None:
         if a.to not in s.users or a.to == speaker:
             return "메뉴 근거의 to는 나 말고 다른 참여자의 user_id여야 한다"
         r = s.candidates[rid]
+        if a.menu in GENERIC:  # 거짓 메뉴가 아니라 성격 단어다. 근거로 치지 않고 빼기만 한다 (다시 쓰게 하지 않는다)
+            return f"'{a.menu}'는 메뉴 이름이 아니라 성격이라 메뉴 근거가 되지 않는다"
         found = [(n, t) for n, t in named_options(r) if a.menu and (a.menu in n or (len(n) >= 2 and n in a.menu))]
         if not found:
             return f"{r['name']}에 '{a.menu}' 메뉴가 있다는 근거가 없다 (후보 목록의 메뉴·태그만 말한다)"
@@ -84,29 +88,112 @@ def describe(s: State, speaker: str, a: Argument) -> str:
     return f"{who}님: " + ("지난번 양보를 더 많이 했음" if a.kind == "fairness" else "다 같이 보면 가장 무난함")
 
 
-def persuasion(s: State, uid: str, rnd: int) -> tuple[bool, list[str], float, float]:
-    """(설득됐나, 설득한 근거들, 차이, 허용 폭). 선두가 이미 내 최선이면 차이 0이라 설득될 필요가 없다."""
-    leader = s.leader(rnd)
-    gap = max(s.preds[(uid, r)] for r in s.shortlist) - s.preds[(uid, leader)]
+def objected(s: State, uid: str, rid: str) -> bool:
+    """그 식당에 반대한 적이 있나. 반대한 사람에게 '다 같이 무난하다'는 반대 이유에 대한 답이 아니다."""
+    return any(m.agent == uid and m.action == "object" and m.target_restaurant_id == rid for m in s.history)
+
+
+def heard(s: State, uid: str, rnd: int, rid: str) -> tuple[float, list[str]]:
+    """지난 라운드에 rid를 밀며 나에게 나온 확인된 근거: (허용 폭 보너스, 설명들)."""
     reasons, bonus, seen = [], 0.0, set()
     for m in s.history:
-        if m.round != rnd - 1 or m.agent == uid or m.target_restaurant_id != leader:
+        if m.round != rnd - 1 or m.agent == uid or m.target_restaurant_id != rid:
             continue
         for a in m.arguments:
             if (a.kind == "menu" and a.to != uid) or (a.kind == "fairness" and a.to not in (None, uid)):
                 continue
-            if (m.agent, a.kind) in seen or verify(s, m.agent, leader, a):
+            # '다 같이 무난함'은 누가 말해도 같은 사실 하나라 한 번만 센다
+            key = ("*", a.kind) if a.kind == "group" else (m.agent, a.kind)
+            if key in seen or verify(s, m.agent, rid, a):
                 continue
             if a.kind == "fairness" and s.points.get(m.agent, 0) <= s.points.get(uid, 0):
                 continue
-            seen.add((m.agent, a.kind))
+            if a.kind == "group" and objected(s, uid, rid):
+                continue
+            seen.add(key)
             bonus += BONUS[a.kind]
             reasons.append(describe(s, m.agent, a))
-    tol = BASE_TOLERANCE[s.users[uid]["negotiation_style"]] + PER_ROUND * max(0, rnd - 2) + bonus
+    return bonus, reasons
+
+
+def base_tolerance(s: State, uid: str, rnd: int) -> float:
+    return BASE_TOLERANCE[s.users[uid]["negotiation_style"]] + PER_ROUND * max(0, rnd - 2)
+
+
+def last_said(s: State, uid: str) -> Message | None:
+    return next((m for m in reversed(s.history) if m.agent == uid), None)
+
+
+def worst(s: State, rid: str) -> float:
+    return min(s.preds[(u, rid)] for u in s.users)
+
+
+def persuasion(s: State, uid: str, rnd: int) -> tuple[bool, list[str], float, float]:
+    """(받아들이나, 설득한 근거들, 차이, 허용 폭). 선두가 이미 내 최선이면 차이 0이라 받아들일 필요가 없다.
+    근거들은 근거가 있어야 받아들인 경우(설득)에만 돌려준다. 라운드가 길어져 받아들인 건 설득이 아니라 양보다."""
+    leader = s.leader(rnd)
+    gap = max(s.preds[(uid, r)] for r in s.shortlist) - s.preds[(uid, leader)]
+    bonus, reasons = heard(s, uid, rnd, leader)
+    base = base_tolerance(s, uid, rnd)
+    tol = base + bonus
     # 이미 선두를 밀고 있었다면 설득된 게 아니다 (자기 제안을 계속 지지하는 경우)
-    prev = next((m for m in reversed(s.history) if m.agent == uid), None)
+    prev = last_said(s, uid)
     backing = prev is not None and prev.target_restaurant_id == leader and prev.action in BACKING
-    return 0 < gap <= tol and not backing, reasons, gap, tol
+    return 0 < gap <= tol and not backing, reasons if gap > base else [], gap, tol
+
+
+FAIRER = 0.2  # 절충안이 '더 공평하다'고 볼 최소 차이: 가장 덜 만족하는 사람의 예상 만족도
+
+
+def swayed(s: State, uid: str, rnd: int) -> tuple[str | None, list[str]]:
+    """선두가 한 번 정해지면 끝까지 가지 않게: 지난 라운드에 나온 절충안이 선두보다 더 공평하고
+    (가장 덜 만족하는 사람이 FAIRER 이상 나음) 나에게 손해가 허용 폭 안이면 그쪽으로 옮겨 간다. (절충안, 이유들)"""
+    leader, prev = s.leader(rnd), last_said(s, uid)
+    alts = list(dict.fromkeys(m.target_restaurant_id for m in s.history if m.round == rnd - 1 and m.agent != uid
+                              and m.action == "counter_propose" and m.target_restaurant_id != leader))
+    best = None
+    for rid in alts:
+        if prev is not None and prev.target_restaurant_id == rid and prev.action in BACKING:
+            continue  # 이미 그쪽을 밀고 있다
+        if worst(s, rid) < worst(s, leader) + FAIRER:
+            continue
+        bonus, reasons = heard(s, uid, rnd, rid)
+        loss = s.preds[(uid, leader)] - s.preds[(uid, rid)]
+        if loss <= base_tolerance(s, uid, rnd) + bonus and (best is None or worst(s, rid) > worst(s, best[0])):
+            best = (rid, reasons + [f"다 같이 보면 더 공평함 (가장 아쉬운 사람 {worst(s, leader):.1f} → {worst(s, rid):.1f})"])
+    return best or (None, [])
+
+
+def compromise(s: State) -> str:
+    """절충안: 가장 덜 만족하는 사람의 예상 만족도가 가장 높은 후보 (동점이면 그룹 점수)."""
+    return max(s.candidates, key=lambda r: (min(s.preds[(u, r)] for u in s.users), s.group_score(r)))
+
+
+def objectors(s: State, rnd: int) -> list[Message]:
+    """선두에 맞서고 있는 사람들의 마지막 발언: 선두에 반대했거나 다른 곳을 절충안으로 낸 경우."""
+    leader, last = s.leader(rnd), {}
+    for m in s.history:
+        if m.round < rnd:
+            last[m.agent] = m
+    return [m for m in last.values() if (m.action == "object" and m.target_restaurant_id == leader)
+            or (m.action == "counter_propose" and m.target_restaurant_id != leader)]
+
+
+def echoed_supporter(s: State, uid: str, m: Message) -> str | None:
+    """'○○님 말씀처럼'으로 인용한 사람이 사실 내 제안에 찬성만 했다면 그 이름. 찬성은 새 근거가 아니다."""
+    for name in re.findall(r"([가-힣]{1,4})님(?:의)? ?(?:말씀|말|의견|얘기)(?:처럼|대로|에 동의|에 공감)", m.reason):
+        cited = resolve_to(s, name)
+        said = [i for i, h in enumerate(s.history) if h.agent == cited]
+        if cited == uid or cited not in s.users or not said:
+            continue
+        i = said[-1]
+        h = s.history[i]
+        mine_before = any(x.agent == uid and x.target_restaurant_id == h.target_restaurant_id and x.action in BACKING
+                          for x in s.history[:i])
+        new_for_me = any(a.kind == "menu" and a.to == uid for a in h.arguments)
+        if h.action in BACKING and h.target_restaurant_id == m.target_restaurant_id and mine_before and not new_for_me:
+            return s.users[cited]["name"]
+    return None
 
 
 def auto_arguments(s: State, speaker: str, rid: str) -> list[Argument]:

@@ -4,10 +4,14 @@ import json
 import re
 import sys
 import zlib
+from collections import Counter
 from string import Template
 
+from openai import APIError
+
 from lunch.llm.client import LLMFormatError, chat_json
-from lunch.negotiation.persuasion import auto_arguments, josa, missing_menu, persuasion, resolve_to, verify
+from lunch.negotiation.persuasion import (auto_arguments, compromise, echoed_supporter, josa, missing_menu, objectors,
+                                          persuasion, resolve_to, swayed, verify)
 from lunch.negotiation.protocol import Message, State
 from lunch.preferences import CHARACTERS, OPTIONS_BY_ID, describe, walk_limit, wanted_tags
 from lunch.storage.db import ROOT
@@ -22,7 +26,7 @@ STYLES = {
 MAX_REASON = 110  # 발언 최대 글자 수 (화면 말풍선이 길어지지 않게)
 STUBBORN_UNTIL = 3  # 고집쟁이는 이 라운드까지 반대한다
 FOREIGN = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # 모델이 가끔 섞는 일본어·한자
-STOCK = re.compile(r"태그|예상 만족도|취향에 (딱|잘) 맞|당기거든요")  # 모든 에이전트가 똑같이 쓰던 상투어
+STOCK = re.compile(r"태그|예상 만족도|압축 후보|취향(에|과|이랑) (딱|잘) 맞|당기(거든요|네요|는 날)|다 같이 가기 (괜찮|무난)")  # 모든 에이전트가 똑같이 쓰던 상투어
 SELF_HONOR = re.compile(r"드시|드셔|원하시|싶으시|하시고|계시")
 POLITE_END = ("요", "니다", "죠", "니까")  # 동료끼리는 항상 존댓말 (~요, ~습니다)
 # 각자 준 별점은 비공개 (예상 만족도에만 반영된다). "별 한 개 드린 곳" 같은 말을 막는다. '별로'는 막지 않는다.
@@ -81,6 +85,9 @@ def candidate_lines(s: State, rids, uid=None) -> str:
     return "\n".join(lines)
 
 
+HISTORY_TAIL = re.compile(r"\s*(\[근거:[^\]]*\]|/ 양보 조건:.*)\s*$")
+
+
 def history_lines(s: State) -> str:
     if not s.history:
         return "(아직 없음)"
@@ -124,17 +131,23 @@ def rule_message(uid: str, rnd: int, s: State) -> Message:
                                             f"{n} 어떠세요?"))
     leader = s.leader(rnd)
     n = name(leader)
+    alt, _ = swayed(s, uid, rnd)
+    if alt:
+        a = name(alt)
+        return msg("support", alt, pick(f"듣고 보니 {josa(a, '이/가')} 다 같이 가기 더 낫겠네요.",
+                                        f"좋아요, 저도 {josa(a, '으로/로')} 옮길게요."), reasons=False)
     prev = next((m for m in reversed(s.history) if m.agent == uid), None)
     if prev and prev.action in ("support", "concede") and prev.target_restaurant_id == leader:
         return msg("support", leader, pick("네, 저는 그대로 좋아요.", f"저도 {josa(n, '으로/로')} 가는 걸로 할게요.",
                                            "아까 말씀드린 대로 저는 괜찮아요."), reasons=False)
     if leader in mine[:2]:
         return msg("support", leader, pick(f"{n} 좋아요.", f"저도 {n}에 한 표요.", f"{josa(n, '이면/면')} 저도 좋아요."))
-    if persuasion(s, uid, rnd)[0]:
+    accepts, by, _, _ = persuasion(s, uid, rnd)
+    if accepts:
         menus = [a.menu for m in s.history if m.round == rnd - 1 and m.target_restaurant_id == leader
                  for a in m.arguments if a.kind == "menu" and a.to == uid]
         return msg("concede", leader, f"{menus[0]}도 있다니 저도 {josa(n, '으로/로')} 할게요." if menus else
-                   f"말씀 듣고 보니 {josa(n, '이/가')} 낫겠네요.")
+                   f"말씀 듣고 보니 {josa(n, '이/가')} 낫겠네요." if by else f"이번엔 {josa(n, '으로/로')} 맞출게요.")
     style = s.users[uid]["negotiation_style"]
     if style == "negotiator":
         alt = max(s.shortlist, key=lambda r: s.preds[(uid, r)] + s.group_score(r))
@@ -215,8 +228,26 @@ def copies_others(uid: str, reason: str, s: State) -> bool:
                for h in s.history if h.agent != uid)
 
 
+def repeats_myself(uid: str, reason: str, s: State) -> bool:
+    """지난 내 발언과 거의 같은 문장 (단어 몇 개만 바꾼 되풀이)."""
+    return any(difflib.SequenceMatcher(None, reason, h.reason).ratio() > 0.65
+               for h in s.history if h.agent == uid)
+
+
+def overused(s: State, top: int = 8) -> str:
+    """이번 대화에서 세 발언 이상에 나온 두 어절 표현. LLM에게 피하라고 알려 준다."""
+    seen = Counter()
+    for m in s.history:
+        words = re.sub(r"[.,!?…]", " ", m.reason).split()
+        seen.update(list(dict.fromkeys(" ".join(p) for p in zip(words, words[1:]))))  # 발언당 한 번, 순서 유지
+    common = [p for p, n in seen.most_common(top) if n >= 3]
+    return ", ".join(f"'{p}'" for p in common) or "(아직 없음)"
+
+
 def make_check(uid: str, rnd: int, s: State):
     def check(m: Message) -> None:
+        # 대화 기록 줄의 꼬리('[근거: group]', '/ 양보 조건: ...')를 발언에 따라 붙이는 경우: 떼어 내면 된다
+        m.reason = HISTORY_TAIL.sub("", m.reason).strip()
         allowed = list(s.candidates) if rnd == 1 else s.shortlist
         if m.target_restaurant_id not in allowed:
             raise ValueError(f"target_restaurant_id는 {allowed} 중 하나여야 한다")
@@ -238,10 +269,15 @@ def make_check(uid: str, rnd: int, s: State):
                 kept.append(a)
         m.arguments = kept
         if rnd > 1:
+            alt, why_alt = swayed(s, uid, rnd)
+            if alt and (m.action not in ("support", "counter_propose") or m.target_restaurant_id != alt):
+                raise ValueError(f"절충안 {alt}이(가) 더 공평하고 나에게도 손해가 크지 않다 ({'; '.join(why_alt)}). "
+                                 f"{alt}에 support 하고 왜 옮기는지 말해라")
             persuaded, reasons, _, _ = persuasion(s, uid, rnd)
-            if persuaded and (m.action not in ("support", "concede") or m.target_restaurant_id != s.leader(rnd)):
-                raise ValueError(f"이번 라운드에 설득됐다 (근거: {'; '.join(reasons) or '차이가 작음'}). "
-                                 f"선두 {s.leader(rnd)}에 support 또는 concede 하고, 무엇에 설득됐는지 말해라")
+            if not alt and persuaded and (m.action not in ("support", "concede") or m.target_restaurant_id != s.leader(rnd)):
+                raise ValueError(f"이번 라운드에 설득됐다 (근거: {'; '.join(reasons)}). "
+                                 f"선두 {s.leader(rnd)}에 support 또는 concede 하고, 무엇에 설득됐는지 말해라" if reasons else
+                                 f"선두 {s.leader(rnd)}와 내 최선의 차이가 받아들일 만하다. support 또는 concede 해라")
         mine = [h for h in s.history if h.agent == uid]
         # 예상 만족도와 어긋나는 반대·절충안은 LLM의 논리 실수다. 점수는 코드가 계산하므로 코드가 막는다.
         mine_score = lambda r: s.preds[(uid, r)]
@@ -257,13 +293,16 @@ def make_check(uid: str, rnd: int, s: State):
         if (m.action == "counter_propose" and m.target_restaurant_id in pushed and m.target_restaurant_id != s.leader(rnd)
                 and not (s.users[uid]["negotiation_style"] == "stubborn" and rnd <= STUBBORN_UNTIL)):
             raise ValueError("같은 절충안을 이미 냈다. 다른 절충안을 내거나 support·concede 해라")
-        if mine and m.reason == mine[-1].reason:
-            raise ValueError("직전 발언을 그대로 반복하지 마라. 새 근거나 새 제안을 말해라")
+        if repeats_myself(uid, m.reason, s):
+            raise ValueError("지난 내 발언을 그대로 반복하지 마라. 문장 틀부터 바꿔 새 근거나 앞사람에 대한 반응으로 말해라")
         check_text(m.reason)
         if len(m.reason) > MAX_REASON:
             raise ValueError(f"reason이 {len(m.reason)}자다. 핵심 근거 하나로 {MAX_REASON}자 안에 줄여라")
         if word := claims_unpicked(m.reason, s.answers.get(uid, {})):
             raise ValueError(f"오늘 '{word}'을(를) 고르지 않았다. 오늘의 취향에 적힌 것만 내 취향으로 말해라")
+        if who := echoed_supporter(s, uid, m):
+            raise ValueError(f"{who}님은 내 제안에 찬성했을 뿐 새 근거를 낸 게 아니다. '{who}님 말씀처럼'으로 인용하지 말고 "
+                             "내 근거로 말하거나, 반대하는 사람의 걱정에 답해라")
         if copies_others(uid, m.reason, s):
             raise ValueError("다른 사람 발언을 따라 하지 말고 내 취향·내 근거로 새로 말해라")
         if wrong := wrong_honorific(m.reason, s.users[uid]["name"]):
@@ -301,10 +340,24 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
                        + ", ".join(f"{i}위 {s.candidates[r]['name']}"
                                    for i, r in enumerate(sorted(s.shortlist, key=s.group_score, reverse=True), 1)))
         persuaded, reasons, gap, tol = persuasion(s, uid, rnd)
-        instruction += ("\n당신은 이번 라운드에 설득됐다 (근거: " + ("; ".join(reasons) or "선두와 내 최선의 차이가 작음")
-                        + "). 선두에 support 또는 concede 하고, 어떤 근거에 설득됐는지 말한다." if persuaded else
+        alt, why_alt = swayed(s, uid, rnd)
+        instruction += (f"\n지난 라운드에 나온 절충안 {s.candidates[alt]['name'] if alt else ''}이(가) 선두보다 더 공평하고 "
+                        f"나에게도 손해가 크지 않다 (근거: {'; '.join(why_alt)}). 그 절충안에 support 하고, "
+                        "누구의 어떤 말에 마음이 움직였는지 말한다. 점수 숫자는 말하지 않는다." if alt else
+                        "\n당신은 이번 라운드에 설득됐다 (근거: " + "; ".join(reasons)
+                        + "). 선두에 support 또는 concede 하고, 어떤 근거에 설득됐는지 말한다." if persuaded and reasons else
+                        "\n선두가 내 최선과 크게 다르지 않아 받아들일 만하다. 선두에 support 또는 concede 한다. "
+                        "설득됐다고 말하지 말고, 이번엔 맞추겠다는 정도로 말한다." if persuaded else
                         f"\n아직 설득되지 않았다 (선두가 내 최선보다 {gap:.1f}점 낮고, 받아들일 수 있는 차이는 {tol:.1f}). "
                         "다른 곳을 내세우거나 지지할 때는 다른 사람을 설득할 근거를 arguments로 함께 낸다.")
+        against = [o for o in objectors(s, rnd) if o.agent != uid]
+        if against and not alt and uid not in {o.agent for o in objectors(s, rnd)}:
+            fair = compromise(s)
+            instruction += ("\n" + ", ".join(f"{s.users[o.agent]['name']}님('{o.reason}')" for o in against)
+                            + "이(가) 선두에 맞서고 있다. '순위 1위라 무난하다', '다수가 좋아한다'는 그 반대에 대한 답이 아니다. "
+                            "그 사람이 오늘 원하는 메뉴가 선두에 있으면(메뉴별로 맞는 사람 목록) menu 근거로 걱정을 풀어 주고, "
+                            f"없으면 모두가 덜 아쉬운 절충안 {s.candidates[fair]['name']}"
+                            + ("(압축 후보에 있음)" if fair in s.shortlist else "") + "을(를) 검토한다.")
     walk = walk_limit(s.answers.get(uid, {}))
     prompt = render(
         "agent.md", user_id=uid, name=u["name"], style=STYLES[u["negotiation_style"]],
@@ -316,6 +369,7 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         points=s.points.get(uid, 0),
         today=describe(s.answers.get(uid, {}) | ({"note": s.notes[uid]} if s.notes.get(uid) else {})),
         candidates=candidate_lines(s, rids, uid), fits=menu_fit_lines(s, rids), history=history_lines(s),
+        avoid=overused(s),
         round=rnd, instruction=instruction, actions=actions, allowed=", ".join(rids))
     msgs = [{"role": "system", "content": prompt},
             {"role": "user", "content": f"{rnd}라운드 {u['name']}의 발언을 JSON 하나로 출력해."}]
@@ -326,8 +380,14 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
     except LLMFormatError as e:  # 재시도해도 규칙을 못 지키면 협상을 멈추지 않고 규칙 기반 발언으로 대신한다
         obj, usage = rule, e.usage
         print(f"[규칙 대체] {uid} R{rnd}: {e}", file=sys.stderr)  # 운영 로그에서 LLM이 어떤 규칙을 자주 어기는지 본다
+    except APIError as e:  # 백오프 재시도 뒤에도 API가 실패하면 그 차례만 규칙 발언으로 (협상은 멈추지 않는다)
+        obj, usage = rule, {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": "api-error"}
+        print(f"[규칙 대체] {uid} R{rnd}: API 실패 {e}", file=sys.stderr)
     persuaded, reasons, _, _ = persuasion(s, uid, rnd) if rnd > 1 else (False, [], 0, 0)
+    alt, why_alt = swayed(s, uid, rnd) if rnd > 1 else (None, [])
+    if alt:  # 절충안으로 옮겨 간 것도 설득이다
+        persuaded, reasons = obj.target_restaurant_id == alt, why_alt
     # score는 LLM이 적은 값 대신 코드가 계산한 그 사람의 예상 만족도(1~5)로 둔다.
     return obj.model_copy(update={"agent": uid, "round": rnd,
                                   "score": round(s.preds[(uid, obj.target_restaurant_id)], 1),
-                                  "persuaded_by": ("; ".join(reasons) or "차이가 작아 받아들임") if persuaded else None}), usage
+                                  "persuaded_by": "; ".join(reasons) if persuaded and reasons else None}), usage

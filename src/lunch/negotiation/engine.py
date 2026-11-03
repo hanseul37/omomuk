@@ -5,6 +5,7 @@ from lunch.llm import tracing
 from lunch.llm.client import model_name, provider
 from lunch.negotiation.agents import agent_message, prompt_version
 from lunch.negotiation.mediator import decide
+from lunch.negotiation.persuasion import compromise, objectors
 from lunch.negotiation.protocol import Message, State
 from lunch.predictor.interface import Predictor, get_predictor
 from lunch.preferences import CHARACTER_STYLE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
@@ -192,6 +193,8 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
         s.shortlist = sorted(s.candidates, key=s.group_score, reverse=True)[:SHORTLIST]
 
         for rnd in range(1, MAX_ROUNDS + 2):
+            if rnd > 1 and objectors(s, rnd):  # 반대가 남아 있으면 모두가 덜 아쉬운 곳도 검토할 수 있게 한다
+                s.shortlist = list(dict.fromkeys(s.shortlist + [compromise(s)]))
             said = []
             for uid in user_ids:
                 msg, usage = agent_message(uid, rnd, s)
