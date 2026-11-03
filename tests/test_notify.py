@@ -35,7 +35,9 @@ def test_negotiation_result_goes_to_team_but_test_runs_do_not(database, monkeypa
     monkeypatch.setattr("rq.get_current_job", lambda: None)
     users = ["u_jihoon", "u_sua", "u_minho"]
     worker.negotiate(users, "2026-10-30", force=True)
-    assert calls == []  # 테스트 협상은 팀에 알리지 않는다
+    (to, title, _), = calls
+    assert to == "ops" and "테스트 협상" in title  # 테스트 협상은 팀이 아니라 운영 채널로
+    calls.clear()
     worker.negotiate(users, "2026-10-31")
     (to, title, lines), = calls
     assert to == "team" and "2026-10-31 점심" in title and "라운드" in lines[0]
