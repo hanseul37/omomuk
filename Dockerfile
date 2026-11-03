@@ -1,8 +1,8 @@
 # 앱 이미지 하나: ui, api, worker, predictor, scheduler, mlflow, prefect-server가 실행 명령만 다르게 쓴다.
 FROM python:3.13-slim
 
-# LightGBM이 OpenMP(libgomp)를 쓴다
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 curl && rm -rf /var/lib/apt/lists/*
+# LightGBM이 OpenMP(libgomp)를 쓴다. postgresql-client는 DB 백업(pg_dump·pg_restore, 서버와 같은 17)
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 curl postgresql-client-17     && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /uvx /bin/
 
 WORKDIR /app

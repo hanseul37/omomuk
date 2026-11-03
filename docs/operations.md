@@ -62,6 +62,17 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
   4. `docker compose up -d --build`를 실행하면 migrate가 새 버전을 적용합니다.
 - 지금 버전 확인: `docker compose run --rm migrate lunch db current`
 
+### 백업과 복원
+- 바로 백업: `docker compose exec scheduler lunch db backup`
+- 백업 목록은 MinIO 콘솔(http://localhost:9001) → `backups` 버킷. 파일 이름은 `{DB}/{UTC 시각}.dump`입니다.
+- 되살리기 (앱을 멈추고, 받은 파일이 `lunch.dump`일 때)
+  ```
+  docker compose stop ui api worker scheduler predictor
+  docker compose cp lunch.dump postgres:/tmp/lunch.dump
+  docker compose exec postgres pg_restore -U lunch -d lunch --clean --if-exists --no-owner /tmp/lunch.dump
+  docker compose up -d
+  ```
+
 ## 4. 처음 한 번
 - 화면에서 각자 "내 프로필"을 만듭니다. 회사 근처 음식점 576곳은 처음 뜰 때 `data/restaurants.json`으로 DB에 들어갑니다.
 - 이후 식당은 매주 월요일 06:00 동기화가 카카오와 맞춥니다. 바로 맞추려면 `docker compose run --rm api lunch import-restaurants`(이미지 다시 빌드 필요 없음).
@@ -71,6 +82,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - **평일 11:00 `lunch-today`**: 그날 참여자로 협상을 큐에 넣습니다.
   프로필이 있으면 입력하지 않아도 모두 참여하고('오늘 빠져요'만 제외), 2명 이상일 때 하루 한 번만 돕니다.
 - **매일 02:00 `lunch-retrain`(real)**: shadow 판정 → 드리프트·skew 감시 → 새 별점 50건 이상이거나 드리프트면 재학습 → 관문 → shadow 배포
+- **매일 03:00 `db-backup`**: `lunch`·`mlflow` 데이터베이스를 `pg_dump`로 떠서 MinIO `backups` 버킷에 올립니다. 올리기 전에 앱 DB 백업을 임시 DB(`lunch_restore_check`)에 되살려 표마다 행 수가 같은지 확인하고, 14일 지난 백업은 지웁니다. 실패하면 운영 알림.
 - **매일 09:00 `schedule-check`**: 예약마다 앞으로 잡힌 실행이 있는지 봅니다. 예약이 활성이어도 스케줄러가 조용히 실패하면 실행이 안 생기기 때문입니다. 없으면 운영 알림.
 - **월요일 06:00 `restaurants-sync`**: 카카오에서 근처 음식점을 다시 가져와 DB와 맞춥니다(추가·문 닫음·다시 엶·변경). 한 번에 10% 넘게 사라지면 반영하지 않고 실패로 남습니다. `.env`의 `KAKAO_REST_API_KEY`, `COMPANY_ADDRESS`가 필요합니다.
 - Prefect 화면의 Deployments에서 다음 실행 시각을 보고, "Run"으로 바로 실행할 수 있습니다.

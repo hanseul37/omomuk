@@ -71,7 +71,8 @@ Food/                    # 저장소 루트
     service.py           # 예측 서비스 FastAPI (lunch serve)
     api.py               # 앱 API FastAPI (lunch api): 화면이 쓰는 모든 읽기·쓰기, 협상 등록·진행 상황
     worker.py            # 협상 워커 (lunch worker): Redis 큐
-    schedule.py          # Prefect 예약 (lunch schedule): 11:00 협상, 02:00 재학습
+    schedule.py          # Prefect 예약 (lunch schedule): 11:00 협상, 02:00 재학습, 03:00 백업
+    backup.py            # DB 백업 (lunch db backup): pg_dump → MinIO, 복원 확인
     pipeline.py          # 재학습 파이프라인 Prefect flow (lunch pipeline run|serve)
     monitor.py           # 드리프트 감시·주입 실험 (lunch monitor check|experiment)
     evaluate.py          # LLM 평가 (lunch eval): evals/cases.json, 지표·심사위원(prompts/judge.md)·관문

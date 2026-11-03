@@ -67,9 +67,14 @@ services:
     command: lunch serve --host 0.0.0.0 --port 8600 --source real
     depends_on: {<<: *lunch-deps, mlflow: {condition: service_healthy}}
 
-  scheduler:  # 평일 11:00 오늘 협상, 매일 02:00 재학습 (한국 시간)
+  scheduler:  # 평일 11:00 오늘 협상, 매일 02:00 재학습, 03:00 DB 백업 (한국 시간)
     <<: *lunch
     command: lunch schedule
+    environment:
+      <<: *lunch-env
+      BACKUP_S3_ENDPOINT: http://minio:9000  # 백업은 MinIO backups 버킷
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-lunch-minio}
     depends_on: {<<: *lunch-deps, prefect-server: {condition: service_healthy}, mlflow: {condition: service_healthy}}
 
   # ---------- MLOps ----------
@@ -136,11 +141,11 @@ services:
       interval: 3s
       retries: 20
 
-  minio:  # S3 호환 저장소: MLflow 모델 파일(mlflow 버킷), Langfuse 이벤트(langfuse 버킷)
+  minio:  # S3 호환 저장소: MLflow 모델 파일(mlflow), Langfuse 이벤트(langfuse), DB 백업(backups)
     image: cgr.dev/chainguard/minio
     restart: unless-stopped
     entrypoint: sh
-    command: -c 'mkdir -p /data/mlflow /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    command: -c 'mkdir -p /data/mlflow /data/langfuse /data/backups && minio server --address ":9000" --console-address ":9001" /data'
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-lunch-minio}  # CHANGEME

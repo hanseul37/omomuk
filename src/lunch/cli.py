@@ -61,8 +61,9 @@ def main(argv=None) -> None:
     ev.add_argument("--no-judge", action="store_true", help="LLM 심사위원 점수를 빼고 돈다")
     ev.add_argument("--gate", action="store_true", help="evals/baseline.json보다 나빠지면 종료 코드 1")
     ev.add_argument("--save-baseline", action="store_true", help="이번 결과를 기준값으로 저장")
-    dbp = sub.add_parser("db", help="Postgres 스키마 마이그레이션 (Alembic, DATABASE_URL)")
-    dbp.add_argument("action", choices=["upgrade", "current", "revision"])
+    dbp = sub.add_parser("db", help="Postgres 스키마 마이그레이션 (Alembic, DATABASE_URL)·백업")
+    dbp.add_argument("action", choices=["upgrade", "current", "revision", "backup"],
+                     help="backup: pg_dump → MinIO, 임시 DB에 되살려 확인 (pg_dump가 있는 컨테이너에서)")
     dbp.add_argument("-m", "--message", help="revision: 마이그레이션 설명")
     sv = sub.add_parser("serve", help="예측 서비스(FastAPI)를 띄운다. 협상 쪽은 LUNCH_PREDICTOR=remote")
     sv.add_argument("--host", default="127.0.0.1")
@@ -132,6 +133,13 @@ def main(argv=None) -> None:
         from lunch.storage import migrate
         if args.action == "revision":
             return migrate.revision(args.message or "schema change")
+        if args.action == "backup":
+            from lunch.backup import backup
+            try:
+                r = backup()
+            except (RuntimeError, OSError) as e:
+                sys.exit(f"백업 실패: {e}")
+            return print(f"백업: {', '.join(r['uploaded'])} (복원 확인 표 {len(r['rows'])}개), 지운 백업 {len(r['deleted'])}개")
         return getattr(migrate, args.action)()
     if args.cmd == "schedule":
         import os
