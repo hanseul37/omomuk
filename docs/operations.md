@@ -170,9 +170,12 @@ Teams Workflows의 웹훅으로 Adaptive Card를 보냅니다. 주소만 바꾸�
 | 운영 | `LUNCH_NOTIFY_OPS_URL` | 협상 실패, 예약 작업(협상·재학습·식당 동기화·점검) 실패, 예정된 실행 없음, 새 가게·문 닫은 가게 |
 
 **웹훅 주소 만들기**
-1. Teams 왼쪽 앱 목록에서 **Workflows**를 엽니다.
-2. 템플릿에서 **"웹후크 요청이 수신되면 채팅에 게시"**(Post to a chat when a webhook request is received)를 고릅니다. 채널로 받으려면 "채널에 게시" 템플릿을 고릅니다.
-3. 받을 채팅(처음에는 본인과의 채팅이나 Workflows 봇 채팅)을 고르고 만듭니다.
+1. Teams 왼쪽 앱 목록에서 **Workflows**를 엽니다. 보이지 않으면 웹의 make.powerautomate.com에서 만듭니다.
+2. 템플릿에서 **"채팅에 웹후크 알림 보내기"**(Send webhook alerts to a chat)를 고릅니다. 채널로 받으려면 채널용 템플릿을 고릅니다.
+3. **Post card in a chat or channel** 단계(분기 두 곳 모두)에서 게시자 **흐름 봇**, 위치 **흐름 봇과 채팅**, 받는 사람을 고릅니다.
+   **적응형 카드** 칸은 수식 편집기(fx)로 넣어야 합니다. 그냥 입력하면 글자 그대로 들어가 "message body is invalid JSON"으로 실패합니다.
+   - 반복(For each) 안: `items('For_each')?['content']`
+   - 반복 밖: `string(triggerBody())`
 4. 만들어진 **HTTP POST URL**을 복사해 `.env`의 `LUNCH_NOTIFY_OPS_URL`과 `LUNCH_NOTIFY_TEAM_URL`에 넣습니다(처음엔 둘 다 같은 주소여도 됩니다).
 5. `docker compose up -d`로 다시 띄웁니다.
 
