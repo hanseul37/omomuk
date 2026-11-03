@@ -11,7 +11,9 @@ Postgres를 씁니다. 스키마의 원본은 `src/lunch/storage/migrations`이�
 
 ## restaurants
 - id, name, category, walk_min, tags (json), is_active, address, place_url
-- 카카오 로컬 API로 가져옵니다 (`lunch import-restaurants`, id는 `k_<카카오 장소 id>`).
+- 카카오 로컬 API로 가져옵니다 (id는 `k_<카카오 장소 id>`). **DB가 원본**입니다. `data/restaurants.json`은 빈 DB를 처음 채우는 초기값입니다.
+- 매주 월요일 06:00 동기화(`restaurants-sync`)가 카카오 목록과 맞춥니다. 새 가게는 추가, 목록에서 사라진 가게는 지우지 않고 `is_active=0`(지난 별점·예측이 참조), 다시 나타나면 `is_active=1`, 이름·분류·거리 등은 갱신합니다. 태그는 직접 고쳤을 수 있어 기존 가게는 유지합니다.
+- 한 번에 활성 가게의 10%가 넘게 사라지면 카카오 응답 이상으로 보고 반영하지 않습니다.
 - 태그는 카테고리·가게 이름으로 자동 추정합니다 (`kakao.TAG_RULES`).
 - **호불호 음식**(마라·내장·날것·양고기)에는 `호불호` 태그가 함께 붙습니다.
   - 프로필에서 좋아요면 선호 태그로, 싫어요면 하드 제약(never)으로 저장합니다. 모름이면 그런 식당의 예상 만족도가 -1입니다.
@@ -53,6 +55,10 @@ Postgres를 씁니다. 스키마의 원본은 `src/lunch/storage/migrations`이�
   - 점수는 식당 기본 태그와 메뉴별 태그 중 **가장 잘 맞는 한 끼**를 기준으로 계산합니다. 메뉴가 많다고 점수가 부풀지 않습니다.
   - 하드 제약(알레르기 등)과 피할 음식은 식당 기본 태그로만 거릅니다.
   - 가격은 메뉴 가격의 중간값을 화면에 보여 주고 ML 피처로도 씁니다.
+
+## restaurant_changes: 식당 동기화 기록
+- id, synced_at, restaurant_id, change (added | closed | reopened | updated), before (json), after (json)
+- updated는 바뀐 칸만 before/after에 남깁니다. "이 가게가 언제 문 닫았나", "지난 동기화에서 뭐가 바뀌었나"를 여기서 봅니다.
 
 ## concessions
 - user_id, negotiation_id, points, created_at

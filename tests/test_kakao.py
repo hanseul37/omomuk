@@ -125,3 +125,40 @@ def test_dinner_places():
 def test_jjamppong_has_seafood_menu():
     tags = kakao.auto_tags("음식점 > 중식 > 중국요리", "해남짬뽕")
     assert "해산물메뉴" in tags and "해산물" not in tags  # 짜장면도 있으니 빼지 않고 표시만
+
+
+def test_sync_adds_closes_reopens_updates_and_logs():
+    """DB가 원본: 새 가게 추가, 사라진 가게는 지우지 않고 문 닫음, 다시 나타나면 다시 엶, 바뀐 정보는 갱신."""
+    conn = connect()
+    seed(conn)  # 샘플 식당 (tests/data)
+    rows = [dict(r) for r in conn.execute("SELECT id, name, category, walk_min, address, place_url, dishes, tags "
+                                          "FROM restaurants WHERE is_active = 1 ORDER BY id")]
+    fetched = [dict(r, dishes=json.loads(r["dishes"]), tags=json.loads(r["tags"])) for r in rows]
+    gone, moved = fetched[0]["id"], fetched[1]["id"]
+    fetched = fetched[1:]                                   # 한 곳이 목록에서 사라짐
+    fetched[0] = fetched[0] | {"walk_min": 99, "tags": ["바뀐태그"]}  # 거리가 바뀜 (태그는 직접 고쳤을 수 있어 유지)
+    fetched.append({"id": "k_new", "name": "새가게", "category": "한식", "walk_min": 3, "tags": ["국물"],
+                    "dishes": [], "address": "어딘가", "place_url": None})
+    c = kakao.sync(conn, fetched, max_close_ratio=0.5)
+    assert c | {"total": 0} == {"added": 1, "closed": 1, "reopened": 0, "updated": 1, "total": 0}
+    r = {x["id"]: x for x in conn.execute("SELECT id, is_active, walk_min, tags FROM restaurants")}
+    assert r[gone]["is_active"] == 0 and r["k_new"]["is_active"] == 1
+    assert r[moved]["walk_min"] == 99 and "바뀐태그" not in r[moved]["tags"]
+    log = conn.execute("SELECT restaurant_id, change, before, after FROM restaurant_changes ORDER BY id").fetchall()
+    assert {(x["restaurant_id"], x["change"]) for x in log} == {("k_new", "added"), (gone, "closed"), (moved, "updated")}
+    assert json.loads(next(x for x in log if x["change"] == "updated")["after"]) == {"walk_min": 99}
+
+    c = kakao.sync(conn, fetched + [{**rows[0], "dishes": json.loads(rows[0]["dishes"]), "tags": []}], max_close_ratio=0.5)
+    assert c["reopened"] == 1 and conn.execute("SELECT is_active FROM restaurants WHERE id = ?", (gone,)).fetchone()[0] == 1
+    assert kakao.sync(conn, fetched + [{**rows[0], "dishes": json.loads(rows[0]["dishes"])}], max_close_ratio=0.5) == \
+        {"added": 0, "closed": 0, "reopened": 0, "updated": 0, "total": len(fetched) + 1}  # 다시 돌려도 변화 없음
+
+
+def test_sync_refuses_mass_closing():
+    conn = connect()
+    seed(conn)
+    before = conn.execute("SELECT COUNT(*) FROM restaurants WHERE is_active = 1").fetchone()[0]
+    with pytest.raises(kakao.SyncError, match="반영하지 않았어요"):
+        kakao.sync(conn, [])  # 카카오가 빈 목록을 주면 전부 문 닫은 것으로 보이지만 반영하지 않는다
+    assert conn.execute("SELECT COUNT(*) FROM restaurants WHERE is_active = 1").fetchone()[0] == before
+    assert conn.execute("SELECT COUNT(*) FROM restaurant_changes").fetchone()[0] == 0

@@ -6,7 +6,7 @@ import httpx
 
 from lunch.daily import run_today
 from lunch.negotiation.engine import run_negotiation
-from lunch.kakao import KakaoError, import_to, settings
+from lunch.kakao import KakaoError, SyncError, import_to, settings, sync
 from lunch.storage.db import connect, data_dir, init_db, seed
 
 
@@ -246,11 +246,14 @@ def import_restaurants(args) -> None:
         if args.radius:
             cfg["radius_m"] = args.radius
         restaurants = import_to(path, retag=args.retag, **cfg)
-    except (KakaoError, httpx.HTTPError, ValueError, OSError) as e:
+        conn = connect()
+        init_db(conn)
+        # 빈 DB면 파일로 채우고, 이미 있으면 주간 예약과 같은 동기화로 맞춘다 (DB가 원본)
+        seed(conn)
+        c = sync(conn, restaurants)
+    except (KakaoError, SyncError, httpx.HTTPError, ValueError, OSError) as e:
         sys.exit(f"가져오기 실패: {e}")
-    conn = connect()
-    init_db(conn)
-    seed(conn)
+    print(f"DB 동기화: 새로 {c['added']}, 문 닫음 {c['closed']}, 다시 엶 {c['reopened']}, 바뀜 {c['updated']}")
     by_cat = {}
     for r in restaurants:
         by_cat[r["category"]] = by_cat.get(r["category"], 0) + 1

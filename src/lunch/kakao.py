@@ -210,6 +210,56 @@ def import_to(path, api_key: str, radius_m: int, address: str | None = None,
     return restaurants
 
 
+SYNC_FIELDS = ("name", "category", "walk_min", "address", "place_url", "dishes")
+MAX_CLOSE_RATIO = 0.1  # 한 번에 이보다 많이 사라지면 API 이상으로 보고 반영하지 않는다
+
+
+class SyncError(RuntimeError):
+    pass
+
+
+def sync(conn, fetched: list[dict], max_close_ratio: float = MAX_CLOSE_RATIO) -> dict:
+    """카카오에서 새로 가져온 목록을 DB 식당과 맞춘다 (DB가 원본). 바뀐 것은 restaurant_changes에 남긴다.
+    새 가게는 추가, 목록에서 사라진 가게는 지우지 않고 is_active=0 (지난 별점·예측이 참조한다),
+    다시 나타나면 is_active=1, 이름·분류·거리 등이 바뀌면 갱신. 태그는 직접 고쳤을 수 있어 기존 가게는 그대로 둔다."""
+    dump = lambda v: json.dumps(v, ensure_ascii=False)
+    rows = {r["id"]: dict(r, dishes=json.loads(r["dishes"])) for r in conn.execute(
+        f"SELECT id, is_active, {', '.join(SYNC_FIELDS)} FROM restaurants")}
+    new = {r["id"]: r for r in fetched}
+    active = [i for i, r in rows.items() if r["is_active"]]
+    closed = [i for i in active if i not in new]
+    if active and len(closed) > max_close_ratio * len(active):
+        raise SyncError(f"한 번에 {len(closed)}/{len(active)}곳이 사라졌어요. 카카오 응답 이상일 수 있어 반영하지 않았어요")
+    log, counts = [], {"added": 0, "closed": 0, "reopened": 0, "updated": 0}
+    with conn:
+        for i, r in new.items():
+            if i not in rows:
+                conn.execute(
+                    "INSERT INTO restaurants (id, name, category, walk_min, tags, is_active, address, place_url, dishes) "
+                    "VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)",
+                    (i, r["name"], r["category"], r["walk_min"], dump(r["tags"]), r.get("address"),
+                     r.get("place_url"), dump(r.get("dishes", []))))
+                log.append((i, "added", None, dump({k: r.get(k) for k in SYNC_FIELDS})))
+                continue
+            old = rows[i]
+            now = {k: r.get(k, [] if k == "dishes" else None) for k in SYNC_FIELDS}
+            diff = {k: (old[k], now[k]) for k in SYNC_FIELDS if old[k] != now[k]}
+            if diff:
+                conn.execute(f"UPDATE restaurants SET {', '.join(f'{k} = ?' for k in diff)} WHERE id = ?",
+                             [dump(v[1]) if k == "dishes" else v[1] for k, v in diff.items()] + [i])
+                log.append((i, "updated", dump({k: v[0] for k, v in diff.items()}), dump({k: v[1] for k, v in diff.items()})))
+            if not old["is_active"]:
+                conn.execute("UPDATE restaurants SET is_active = 1 WHERE id = ?", (i,))
+                log.append((i, "reopened", None, None))
+        for i in closed:
+            conn.execute("UPDATE restaurants SET is_active = 0 WHERE id = ?", (i,))
+            log.append((i, "closed", None, None))
+        conn.executemany("INSERT INTO restaurant_changes (restaurant_id, change, before, after) VALUES (?, ?, ?, ?)", log)
+    for _, change, _, _ in log:
+        counts[change] += 1
+    return counts | {"total": len(new)}
+
+
 def settings() -> dict:
     """환경 변수에서 가져오기 설정을 읽는다."""
     key = os.environ.get("KAKAO_REST_API_KEY")

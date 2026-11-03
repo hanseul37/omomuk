@@ -110,7 +110,8 @@ def seed(conn: Connection, data_dir_=None) -> None:
                 "VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING",
                 (p["id"], dump(p["hard_constraints"]), dump(p["preferences"]), dump(p["private"])),
             )
-        if restaurants is None:
+        # 식당은 DB가 원본이다. 파일은 빈 DB를 처음 채우는 초기값이고, 이후 변경은 주기 동기화(kakao.sync)가 맡는다.
+        if restaurants is None or conn.execute("SELECT 1 FROM restaurants LIMIT 1").fetchone():
             return
         for r in restaurants:
             conn.execute(

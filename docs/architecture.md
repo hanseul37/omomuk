@@ -55,7 +55,7 @@ flowchart TB
 | `api` | 화면이 쓰는 모든 경로 (사람·프로필, 오늘의 취향, 한마디 해석, 식당·메뉴, 별점, 협상 기록) + `POST /negotiations` → Redis 큐, `GET /jobs/{id}`, SSE `/events` |
 | `worker` | RQ 워커. 큐에서 협상을 꺼내 엔진을 돌리고, 협상 id가 생기면 바로 작업 정보에 적어 API가 따라올 수 있게 합니다 |
 | `predictor` | 예측 서비스 (champion·shadow) |
-| `scheduler` | Prefect 예약 두 개: `lunch-today`(평일 11:00, 큐에 넣기), `lunch-retrain`(매일 02:00) |
+| `scheduler` | Prefect 예약 세 개: `lunch-today`(평일 11:00, 큐에 넣기), `lunch-retrain`(매일 02:00), `restaurants-sync`(월요일 06:00, 카카오와 식당 동기화) |
 | `mlflow` | 레지스트리 서버. 메타데이터는 Postgres, 모델 파일은 MinIO (`--serve-artifacts`라 클라이언트에 S3 키가 필요 없음) |
 | `prefect-server` | 예약·실행 기록 |
 | `postgres` | `lunch`, `mlflow`, `prefect`, `langfuse` DB |

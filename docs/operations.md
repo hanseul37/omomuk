@@ -62,14 +62,15 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - 지금 버전 확인: `docker compose run --rm migrate lunch db current`
 
 ## 4. 처음 한 번
-- 화면에서 각자 "내 프로필"을 만듭니다. 회사 근처 음식점 576곳은 이미지에 들어 있습니다.
-- 음식점을 다시 가져오려면 `docker compose run --rm api lunch import-restaurants`를 실행하고 이미지를 다시 빌드합니다.
-  결과는 `data/restaurants.json`에 저장됩니다. 알레르기 관련 태그는 꼭 직접 확인하세요.
+- 화면에서 각자 "내 프로필"을 만듭니다. 회사 근처 음식점 576곳은 처음 뜰 때 `data/restaurants.json`으로 DB에 들어갑니다.
+- 이후 식당은 매주 월요일 06:00 동기화가 카카오와 맞춥니다. 바로 맞추려면 `docker compose run --rm api lunch import-restaurants`(이미지 다시 빌드 필요 없음).
+  바뀐 내용은 `restaurant_changes` 테이블에 남습니다. 새로 들어온 가게의 알레르기 관련 태그는 꼭 직접 확인하세요.
 
 ## 5. 예약 실행 (Prefect)
 - **평일 11:00 `lunch-today`**: 그날 참여자로 협상을 큐에 넣습니다.
   프로필이 있으면 입력하지 않아도 모두 참여하고('오늘 빠져요'만 제외), 2명 이상일 때 하루 한 번만 돕니다.
 - **매일 02:00 `lunch-retrain`(real)**: shadow 판정 → 드리프트·skew 감시 → 새 별점 50건 이상이거나 드리프트면 재학습 → 관문 → shadow 배포
+- **월요일 06:00 `restaurants-sync`**: 카카오에서 근처 음식점을 다시 가져와 DB와 맞춥니다(추가·문 닫음·다시 엶·변경). 한 번에 10% 넘게 사라지면 반영하지 않고 실패로 남습니다. `.env`의 `KAKAO_REST_API_KEY`, `COMPANY_ADDRESS`가 필요합니다.
 - Prefect 화면의 Deployments에서 다음 실행 시각을 보고, "Run"으로 바로 실행할 수 있습니다.
 - 시각을 바꾸려면 `src/lunch/schedule.py`의 cron을 고치고 `docker compose up -d --build scheduler`를 실행합니다.
 
@@ -113,7 +114,8 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
   - 안전 위반이 1건이라도 있음
   - 규칙 대체율 +5%p 초과, 그룹 만족도 -0.1 초과, 심사 점수 -0.3 초과
 - 프롬프트를 고쳐서 나아졌으면 `--save-baseline`으로 기준값을 갱신하고 함께 커밋합니다.
-- **CI**: `prompts/`, `src/lunch/negotiation/`, `src/lunch/llm/`, `evals/`가 바뀐 커밋에서 `--runs 2 --gate`를 돌립니다.
+- **판정 불가**(종료 코드 3): API 한도·장애로 발언 차례의 10% 넘게 규칙 발언이 대신 나갔거나(`api_error_rate`), `--timeout`(초)을 넘겨 케이스를 다 못 돌면 관문을 판정하지 않고 기준값도 갱신하지 않습니다. 프롬프트 탓이 아니라 API 사정이라 실패(종료 코드 1)와 구분합니다.
+- **CI**: `prompts/`, `src/lunch/negotiation/`, `src/lunch/llm/`, `evals/`가 바뀐 커밋에서 `--runs 2 --gate --timeout 3600`을 돌립니다. 판정 불가는 경고로만 남고, 작업은 90분이면 끊깁니다.
   GitLab CI 변수 `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL`이 필요합니다.
 
 ## 9. 로컬 개발 (Docker 없이)
