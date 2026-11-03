@@ -55,12 +55,12 @@ flowchart TB
 | `api` | 화면이 쓰는 모든 경로 (사람·프로필, 오늘의 취향, 한마디 해석, 식당·메뉴, 별점, 협상 기록) + `POST /negotiations` → Redis 큐, `GET /jobs/{id}`, SSE `/events` |
 | `worker` | RQ 워커. 큐에서 협상을 꺼내 엔진을 돌리고, 협상 id가 생기면 바로 작업 정보에 적어 API가 따라올 수 있게 합니다 |
 | `predictor` | 예측 서비스 (champion·shadow) |
-| `scheduler` | Prefect 예약 세 개: `lunch-today`(평일 11:00, 큐에 넣기), `lunch-retrain`(매일 02:00), `restaurants-sync`(월요일 06:00, 카카오와 식당 동기화) |
+| `scheduler` | Prefect 예약: `lunch-today`(평일 11:00, 큐에 넣기), `lunch-retrain`(매일 02:00), `db-backup`(매일 03:00), `schedule-check`(매일 09:00), `restaurants-sync`(월요일 06:00, 카카오와 식당 동기화), `cleanup`(일요일 05:00) |
 | `mlflow` | 레지스트리 서버. 메타데이터는 Postgres, 모델 파일은 MinIO (`--serve-artifacts`라 클라이언트에 S3 키가 필요 없음) |
 | `prefect-server` | 예약·실행 기록 |
 | `postgres` | `lunch`, `mlflow`, `prefect`, `langfuse` DB |
 | `redis` | 협상 큐, LLM 속도 제한(공용), Langfuse 큐 |
-| `minio` | S3 호환 저장소 |
+| `minio` | S3 호환 저장소: 모델 파일(`mlflow`), Langfuse 이벤트(`langfuse`), DB 백업(`backups`) |
 | `langfuse-web`, `langfuse-worker`, `clickhouse` | LLM 추적 (profile `langfuse`) |
 
 화면을 닫거나 새로고침해도 협상은 워커에서 끝까지 진행됩니다.
@@ -81,8 +81,10 @@ flowchart TB
 | 예측 | `predictor/` | 사람·식당·상황 | 예상 만족도 1~5 | `{(user, restaurant): score}` |
 | 예측 서비스 | `service.py` | `POST /predict` | champion 모델을 30초마다 확인해 교체 | 점수 + model_version |
 | 학습 | `ml/` | 별점이 달린 협상 | 피처 생성, LightGBM 학습, MLflow 등록 | 모델 버전 |
-| 재학습 파이프라인 | `pipeline.py` | DB, 레지스트리 | 감시 → 학습 → 관문 → 승격 | champion 별칭 |
-| 드리프트 감시 | `monitor.py` | 예측과 실제 별점 | 최근 구간과 기준 구간 비교, HTML 리포트 | 재학습 필요 여부 |
+| 재학습 파이프라인 | `pipeline.py` | DB, 레지스트리 | 감시 → 학습 → 관문 → 승격, 롤백(`lunch model rollback`) | champion 별칭 |
+| 감시 | `monitor.py` | 예측과 실제 별점, 발언 기록 | 드리프트: 최근 구간과 기준 구간 비교, HTML 리포트. LLM: 운영 협상의 규칙 대체율·API 실패율 | 재학습 필요 여부, 운영 알림 |
+| 알림 | `notify.py` | 협상 결과, 실패·이상 | Teams 웹훅으로 Adaptive Card (팀용·운영용 주소 따로) | 보냈는지 여부 |
+| 백업·정리 | `backup.py`, `cleanup.py` | `lunch`·`mlflow` DB | pg_dump → MinIO, 임시 DB에 복원해 행 수 확인, 오래된 백업·리포트·남은 임시 DB 삭제 | 백업 파일 목록 |
 | 시뮬레이터 | `simulate.py` | seed, 일수 | 숨은 취향을 가진 가상 팀으로 협상·별점 생성 (LLM 0회) | `lunch_sim` DB (source=sim) |
 
 ## 에이전트란
@@ -217,6 +219,7 @@ flowchart LR
 
 - LLM 클라이언트가 호출마다 시도 횟수와 걸린 검사를 모으고(`llm.client.CALLS`), 평가는 검사 오류 문구를 위반 종류별로 나눕니다.
 - 심사위원은 중재자 모델이 맡아, `prompts/judge.md` 기준으로 협상 대화를 1~5점으로 매깁니다.
+- 운영 협상도 같은 지표를 봅니다. 발언마다 시도 횟수와 규칙 발언 대체 이유(`messages.attempts`, `fallback`)가 남고, 협상이 끝날 때 기준을 넘으면 운영 알림이 갑니다 (`lunch monitor llm`).
 
 ## 시뮬레이터
 
@@ -230,6 +233,7 @@ flowchart LR
 
 - **Postgres 하나**를 쓰고, 서버 안에서 데이터베이스를 용도별로 나눕니다.
   - `lunch`(운영), `lunch_sim`(가상 팀), `lunch_gate_*`(재학습 관문, 쓰고 지움), `mlflow`, `prefect`, `langfuse`
+- `lunch`·`mlflow`는 매일 MinIO `backups` 버킷에 백업하고, 올리기 전에 임시 DB에 되살려 행 수를 확인합니다. 14일치를 남깁니다.
 - 테스트도 Postgres에서 돌고, 테스트마다 템플릿을 복사한 새 데이터베이스를 씁니다.
 - `storage/pg.py`가 `?` 자리표시, `row["col"]`·`row[0]`, `with conn:`(트랜잭션)을 맞춰 줍니다. 날짜 계산은 파이썬(`ts()`)에서 합니다.
 - 스키마의 원본은 Alembic 마이그레이션(`storage/migrations`)뿐이고, compose의 `migrate` 컨테이너가 적용합니다.

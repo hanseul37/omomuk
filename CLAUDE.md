@@ -74,10 +74,12 @@ Food/                    # 저장소 루트
     schedule.py          # Prefect 예약 (lunch schedule): 11:00 협상, 02:00 재학습, 03:00 백업
     backup.py            # DB 백업 (lunch db backup): pg_dump → MinIO, 복원 확인
     cleanup.py           # 정리 (일요일 예약): 오래된 리포트·남은 임시 DB
+    notify.py            # Teams 알림 (팀용·운영용 웹훅)
+    kakao.py             # 카카오 로컬 API 음식점 가져오기·주간 동기화
     pipeline.py          # 재학습 파이프라인 Prefect flow (lunch pipeline run|serve)
     monitor.py           # 드리프트 감시·주입 실험 (lunch monitor check|experiment)
     evaluate.py          # LLM 평가 (lunch eval): evals/cases.json, 지표·심사위원(prompts/judge.md)·관문
-    cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train / serve / pipeline / monitor / api / worker / schedule
+    cli.py               # lunch negotiate / run-today / import-restaurants / simulate / train / serve / pipeline / monitor / api / worker / schedule / eval / db / model
   tests/
     scenarios/           # 시나리오 회귀 테스트
   Dockerfile, docker-compose.yml, docker/
