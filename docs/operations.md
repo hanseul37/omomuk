@@ -104,6 +104,11 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - mock 협상(가상 팀 시뮬레이션)은 남기지 않습니다.
 - 프롬프트에 팀원 취향·비공개 메모가 들어가므로, 직접 띄운 로컬 Langfuse에만 보냅니다.
 
+### 운영 LLM 품질
+- 발언마다 LLM 시도 횟수와 규칙 발언 대체 이유(`messages.attempts`, `fallback`)를 남깁니다. 평가(`lunch eval`)와 같은 지표를 실제 협상으로 봅니다.
+- 협상이 끝날 때 그 협상의 규칙 대체율이 15%, API 실패율이 10%를 넘으면 운영 알림이 갑니다. 평가 기준값의 대체율은 1% 안팎이라, 넘으면 모델이 바뀌었거나 프롬프트가 깨졌다는 뜻입니다.
+- 최근 품질: `docker compose exec api lunch monitor llm --days 7`
+
 ## 8. LLM 평가 (`lunch eval`)
 프롬프트·모델·에이전트 코드를 바꿨을 때 나아졌는지 숫자로 비교하고, 나빠졌으면 막습니다.
 

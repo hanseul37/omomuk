@@ -41,14 +41,15 @@ def main(argv=None) -> None:
     pl.add_argument("--min-new", type=int, default=50, help="champion 이후 새 만족도가 이만큼 쌓여야 재학습")
     pl.add_argument("--cron", default="0 2 * * *", help="serve 일정, 한국 시간 (기본 매일 02:00)")
     mo = sub.add_parser("monitor", help="예측 오차·입력 분포 드리프트 감시 (Evidently)")
-    mo.add_argument("action", choices=["check", "experiment", "compare"],
+    mo.add_argument("action", choices=["check", "experiment", "compare", "llm"],
                     help="check: 지금 DB 점검, experiment: 드리프트 주입 → 감지 → 재학습 → 복구 실험, "
-                         "compare: 드리프트 대응 정책 비교 (seed마다 baseline·drift_aware)")
+                         "compare: 드리프트 대응 정책 비교 (seed마다 baseline·drift_aware), "
+                         "llm: 운영 협상의 LLM 발언 품질 (최근 --days일)")
     mo.add_argument("--seeds", default="3,5,7,11,13", help="compare: 쉼표로 구분한 seed")
     mo.add_argument("--every", type=int, default=20, help="compare: 재학습 파이프라인을 며칠마다 돌릴지")
     mo.add_argument("--db", default="lunch_sim", help="데이터베이스 이름 또는 주소")
     mo.add_argument("--source", choices=["sim", "real"], default="sim")
-    mo.add_argument("--days", type=int, default=400, help="experiment: 시뮬레이션할 평일 수")
+    mo.add_argument("--days", type=int, help="experiment: 시뮬레이션할 평일 수 (기본 400), llm: 최근 며칠 (기본 7)")
     mo.add_argument("--drift-at", type=int, default=220, help="experiment: 숨은 취향을 바꾸는 날(순번)")
     ap = sub.add_parser("api", help="앱 API(FastAPI): 협상 등록·진행 상황. 실행은 lunch worker가 한다")
     ap.add_argument("--host", default="0.0.0.0")
@@ -106,6 +107,17 @@ def main(argv=None) -> None:
             os.environ.setdefault("PREFECT_PROFILE", "ephemeral")
             os.environ.setdefault("PREFECT_HOME", str(ROOT / ".prefect"))
         from lunch import monitor
+        if args.action == "llm":
+            from lunch.storage.db import ts
+            conn = connect(args.db if args.db != "lunch_sim" else None)
+            q = monitor.llm_quality(conn, ts(days=-(args.days or 7)))
+            conn.close()
+            if not q["turns"]:
+                return print("실제 LLM으로 돈 운영 협상이 없어요")
+            print(f"발언 {q['turns']}차례: 규칙 대체 {q['fallback_rate']:.1%}, API 실패 {q['api_error_rate']:.1%}, "
+                  f"첫 시도 통과 {q['first_pass_rate']:.1%}, 평균 시도 {q['avg_attempts']:.2f}, "
+                  f"토큰 {q['tokens']:,}, 지연 중간값 {q['latency_ms']}ms")
+            return print("기준 넘음: " + "; ".join(bad) if (bad := monitor.llm_alerts(q)) else "기준 안")
         if args.action == "check":
             r = monitor.check(args.db, args.source)
             if r["status"] != "checked":
@@ -118,7 +130,7 @@ def main(argv=None) -> None:
             s = monitor.compare([int(x) for x in args.seeds.split(",")], every=args.every)
             print(monitor.compare_table(s))
             return print("결과: experiments/drift_compare/summary.md (MLflow 실험 lunch-drift-compare)")
-        r = monitor.experiment(days=args.days, drift_at=args.drift_at)
+        r = monitor.experiment(days=args.days or 400, drift_at=args.drift_at)
         for c in r["checks"]:
             mae = f"{c['mae_current']:.3f}/{c['mae_reference']:.3f}" if c["mae_current"] is not None else "-"
             print(f"{c['day']} 오차 {mae} 감지 {c['retrain']} → {c['status']} {c['version'] or ''}")

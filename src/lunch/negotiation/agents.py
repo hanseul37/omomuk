@@ -378,10 +378,11 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         obj, usage = chat_json("agent", msgs, Message, mock_obj=rule, check=make_check(uid, rnd, s),
                                name=f"{s.users[uid]['name']} R{rnd}")
     except LLMFormatError as e:  # 재시도해도 규칙을 못 지키면 협상을 멈추지 않고 규칙 기반 발언으로 대신한다
-        obj, usage = rule, e.usage
+        obj, usage = rule, e.usage | {"fallback": "format"}
         print(f"[규칙 대체] {uid} R{rnd}: {e}", file=sys.stderr)  # 운영 로그에서 LLM이 어떤 규칙을 자주 어기는지 본다
     except APIError as e:  # 백오프 재시도 뒤에도 API가 실패하면 그 차례만 규칙 발언으로 (협상은 멈추지 않는다)
-        obj, usage = rule, {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": "api-error"}
+        obj, usage = rule, {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": "api-error", "attempts": 0,
+                            "fallback": "api"}
         print(f"[규칙 대체] {uid} R{rnd}: API 실패 {e}", file=sys.stderr)
     persuaded, reasons, _, _ = persuasion(s, uid, rnd) if rnd > 1 else (False, [], 0, 0)
     alt, why_alt = swayed(s, uid, rnd) if rnd > 1 else (None, [])

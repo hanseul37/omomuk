@@ -130,6 +130,7 @@ def _chat_json(role, messages, model_cls, check, client):
                 if check:
                     check(obj)
                 tracing.update(gen, output=text, usage_details=tokens)
+                usage["attempts"] = attempt
                 return obj, usage
             except ValueError as e:  # pydantic ValidationError도 ValueError다
                 error = e
@@ -138,4 +139,5 @@ def _chat_json(role, messages, model_cls, check, client):
                 tracing.update(gen, output=text, usage_details=tokens, level="WARNING", status_message=str(e)[:500])
                 messages += [{"role": "assistant", "content": text},
                              {"role": "user", "content": f"형식 오류: {e}\n스키마에 맞는 JSON 객체 하나만 다시 출력해."}]
+    usage["attempts"] = FORMAT_RETRIES + 1
     raise LLMFormatError(f"{FORMAT_RETRIES + 1}회 시도 후에도 형식 오류: {error}", usage)

@@ -294,3 +294,32 @@ def plot(df: pd.DataFrame, result: dict, path: Path) -> None:
     fig.tight_layout()
     fig.savefig(path, dpi=120)
     plt.close(fig)
+
+
+# ---------- 운영 LLM 품질 ----------
+LLM_ALERT = {"fallback_rate": 0.15, "api_error_rate": 0.1}  # 넘으면 운영 알림 (평가 기준값의 대체율은 약 1%)
+
+
+def llm_quality(conn, since: str = "", negotiation_id: int | None = None) -> dict:
+    """운영 협상(source=real)에서 실제 LLM이 쓴 발언 차례의 품질. 오프라인 평가(lunch eval)와 같은 지표를 실데이터로 본다.
+    {turns, fallback_rate(형식), api_error_rate, first_pass_rate, avg_attempts, tokens, latency_ms}"""
+    rows = conn.execute(
+        "SELECT m.attempts, m.fallback, m.tokens_in + m.tokens_out AS tokens, m.latency_ms FROM messages m "
+        "JOIN negotiations n ON n.id = m.negotiation_id WHERE n.source = 'real' AND m.attempts IS NOT NULL "
+        "AND m.created_at >= ?" + (" AND m.negotiation_id = ?" if negotiation_id else ""),
+        (since, negotiation_id) if negotiation_id else (since,)).fetchall()
+    n = len(rows)
+    if not n:
+        return {"turns": 0}
+    llm = [r for r in rows if r["fallback"] != "api"]  # API 실패는 LLM 품질과 따로 센다
+    return {"turns": n,
+            "fallback_rate": sum(r["fallback"] == "format" for r in llm) / max(1, len(llm)),
+            "api_error_rate": (n - len(llm)) / n,
+            "first_pass_rate": sum(r["attempts"] == 1 and not r["fallback"] for r in llm) / max(1, len(llm)),
+            "avg_attempts": sum(r["attempts"] for r in llm) / max(1, len(llm)),
+            "tokens": sum(r["tokens"] for r in rows),
+            "latency_ms": sorted(r["latency_ms"] for r in rows)[n // 2]}
+
+
+def llm_alerts(q: dict) -> list[str]:
+    return [f"{k} {q[k]:.0%} (기준 {v:.0%})" for k, v in LLM_ALERT.items() if q.get("turns") and q[k] > v]

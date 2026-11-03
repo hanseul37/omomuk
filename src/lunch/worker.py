@@ -74,6 +74,9 @@ def negotiate(users: list[str] | None, day: str | None, force: bool = False) -> 
         except Exception as e:
             notify("ops", "⚠️ 협상 실패", [f"{day} · 참여 {len(people)}명", f"{type(e).__name__}: {e}"[:500]], level="error")
             raise
+        from lunch.monitor import llm_alerts, llm_quality
+        if bad := llm_alerts(q := llm_quality(conn, negotiation_id=res["id"])):  # 프롬프트·모델 이상은 운영 채널로
+            notify("ops", "⚠️ LLM 발언 품질", [f"협상 #{res['id']} · 발언 {q['turns']}차례", *bad], level="warn")
         if not force:  # 테스트 협상(force)은 팀에 알리지 않는다
             notify("team", f"🍱 {day} 점심: {res['restaurant']['name']}", result_lines(res, len(people)), level="good")
         return res["id"]

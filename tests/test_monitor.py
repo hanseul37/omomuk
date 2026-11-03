@@ -54,3 +54,23 @@ def test_drift_metrics_and_compare_table():
     table = compare_table({"commit": "abc", "ran_at": "x", "every": 20, "seeds": [1],
                            "rows": [{"policy": "baseline", "seed": 1, **never}, {"policy": "drift_aware", "seed": 1, **m}]})
     assert "교체 안 됨 → 42" in table and "교체 1/1" in table
+
+
+def test_llm_quality_counts_real_llm_turns_only(database, monkeypatch):
+    from lunch.monitor import llm_alerts, llm_quality
+    from lunch.negotiation.engine import run_negotiation
+    from lunch.storage.db import seed
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    conn = connect()
+    seed(conn)
+    nid = run_negotiation(conn, ["u_jihoon", "u_sua", "u_minho"], context={"date": "2026-11-02"})["id"]
+    assert llm_quality(conn)["turns"] == 0  # mock 발언은 LLM 품질에 넣지 않는다
+    ids = [r["id"] for r in conn.execute("SELECT id FROM messages WHERE negotiation_id = ? ORDER BY id", (nid,))][:5]
+    with conn:  # 실제 LLM이었다고 치고: 첫 시도 통과 2, 재시도 1, 형식 실패 1, API 실패 1
+        for mid, (attempts, fallback) in zip(ids, [(1, None), (1, None), (3, None), (5, "format"), (0, "api")]):
+            conn.execute("UPDATE messages SET attempts = ?, fallback = ? WHERE id = ?", (attempts, fallback, mid))
+    q = llm_quality(conn, negotiation_id=nid)
+    conn.close()
+    assert q["turns"] == 5 and q["fallback_rate"] == 0.25 and q["api_error_rate"] == 0.2
+    assert q["first_pass_rate"] == 0.5 and q["avg_attempts"] == 2.5
+    assert len(llm_alerts(q)) == 2  # 대체 25% > 15%, API 실패 20% > 10%

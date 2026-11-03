@@ -172,10 +172,11 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
         with conn:
             conn.execute(
                 "INSERT INTO messages (negotiation_id, round, agent, action, target_restaurant_id, score, reason, "
-                "concession, raw, tokens_in, tokens_out, latency_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "concession, raw, tokens_in, tokens_out, latency_ms, attempts, fallback) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (nid, msg.round, msg.agent, msg.action, msg.target_restaurant_id, msg.score, msg.reason,
                  msg.concession, msg.model_dump_json(), usage["tokens_in"], usage["tokens_out"],
-                 usage["latency_ms"]))
+                 usage["latency_ms"], usage.get("attempts"), usage.get("fallback")))  # mock은 attempts가 없다
         if on_message:
             on_message(msg, s)
 
