@@ -20,6 +20,7 @@
 | 14 | 테스트마다 템플릿 DB 복사가 실패 | 커넥션 풀이 연결을 붙잡음 |
 | 15 | Langfuse에 최상위 trace가 사라짐 | 짧게 사는 워커 프로세스와 flush 순서 |
 | 16 | SQLite → Postgres 전환에서 걸린 것들 | `lastrowid`, `Decimal`, IPv6 `localhost` 등 |
+| 17 | 예약이 "활성"인데 나흘 동안 한 번도 실행되지 않음 | 간접 의존성(SQLAlchemy 2.1)이 Prefect 스케줄러를 깨뜨림 |
 
 ---
 
@@ -312,3 +313,28 @@
 | `datetime()`, `json_extract()` 없음 | SQLite 전용 함수 | 날짜 계산은 파이썬, JSON 조건은 파이썬에서 거름 |
 | Evidently import 실패 | pandas 3과 호환 안 됨 | `pandas>=2.2,<3` |
 | Docker `COPY` 실패 | Windows에서 만든 빈 파일이 ReparsePoint(링크 속성) | 일반 파일로 다시 생성 |
+
+---
+
+## 17. 예약이 "활성"인데 나흘 동안 한 번도 실행되지 않음
+
+**문제**
+- Prefect 화면에는 예약 두 개(평일 11:00 협상, 매일 02:00 재학습)가 "active"로 정상처럼 보였습니다.
+- 그런데 Prefect 서버 로그에 SQLAlchemy 오류가 1분에 한 번꼴로 찍히고 있었습니다(`Can't evaluate bulk DML statement`).
+- API로 예약별 실행 기록을 세어 보니 **둘 다 0건**이었습니다. docker compose로 옮긴 뒤 나흘 동안 자동 협상과 재학습이 한 번도 돌지 않았습니다.
+
+**원인**
+- 오류의 traceback을 따라가니 Prefect 서버의 스케줄러 서비스 `schedule_deployments` → `_insert_scheduled_flow_runs`였습니다. 스케줄러는 1분마다 앞으로의 예정 실행을 DB에 대량 insert하는데, 이 단계가 매번 실패해 예정 실행이 하나도 만들어지지 않았습니다.
+- 실패 지점은 SQLAlchemy의 대량 insert가 Prefect 모델의 hybrid 속성을 처리하는 부분이었습니다.
+- Prefect 3.9.0은 SQLAlchemy를 `>=2.0,<3`으로만 정해 두었고, uv가 최신 2.1.6을 골랐습니다. 2.1에서 이 동작이 바뀌어 Prefect와 맞지 않게 된 것입니다. 직접 쓰지 않는 **간접 의존성**이 문제였습니다.
+- 예약 등록과 서버 상태 확인(health check)은 정상이라, 겉으로는 아무 문제가 없어 보였습니다.
+
+**해결**
+- `pyproject.toml`에 `sqlalchemy[asyncio]>=2.0,<2.1`을 명시해 2.0.55로 고정하고, Prefect 서버와 예약 컨테이너를 다시 빌드했습니다.
+
+**결과**
+- 오류가 사라졌고(3분 동안 0건), 예약 실행이 처음으로 만들어졌습니다. 평일 11:00 협상과 매일 02:00 재학습이 다음 날들까지 SCHEDULED 상태로 잡혔습니다.
+
+**배운 점**
+- "예약이 등록됐다"와 "예약이 실행된다"는 다릅니다. 서버 health check는 통과하는데 스케줄러만 조용히 실패할 수 있습니다. 예약별 다음 실행이 실제로 잡혀 있는지를 확인해야 합니다.
+- `uv.lock`으로 버전이 고정돼 있어도, 처음 잠글 때 간접 의존성이 호환되지 않는 최신 버전으로 들어갈 수 있습니다. 핵심 런타임에 영향을 주는 간접 의존성은 범위를 직접 명시합니다.
