@@ -150,8 +150,10 @@ def experiment(out_dir=None, days: int = 400, warmup: int = 120, drift_at: int =
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    # 실제 레지스트리와 섞지 않게 MLflow도 실험 전용 데이터베이스를 쓴다
-    os.environ["MLFLOW_TRACKING_URI"] = recreate_database("mlflow_drift_exp", template="template0").replace(
+    # 실제 레지스트리와 섞지 않게 MLflow도 실험 전용 데이터베이스를 쓴다. 이름을 실험마다 다르게 하는 이유:
+    # MLflow는 주소별로 "테이블 준비됨"을 프로세스 안에 캐시해서, 같은 이름을 지우고 다시 만들면 빈 DB를 못 알아본다 (compare).
+    name = f"mlflow_drift_{seed_}_{'aware' if drift_aware else 'base'}"
+    os.environ["MLFLOW_TRACKING_URI"] = recreate_database(name, template="template0").replace(
         "postgresql://", "postgresql+psycopg://", 1)
     from lunch.pipeline import retrain
     from lunch.predictor.shadow import with_shadow
