@@ -13,3 +13,4 @@ data/*.db-journal
 .uv-cache/
 data/reports/
 evals/results/
+.prefect/

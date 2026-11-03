@@ -93,6 +93,12 @@ def main(argv=None) -> None:
         import os
         os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
         os.environ.setdefault("PREFECT_SERVER_ANALYTICS_ENABLED", "false")
+        if args.action in ("experiment", "compare"):
+            # 실험의 재학습 실행 수백 건은 운영 Prefect 서버가 아니라 임시 서버로, 상태 파일은 저장소 안에 둔다.
+            # 홈의 ~/.prefect는 다른 프로젝트와 공유돼 다른 버전이 DB를 바꿀 수 있다 (docs/troubleshooting.md 17번)
+            from lunch.storage.db import ROOT
+            os.environ.setdefault("PREFECT_PROFILE", "ephemeral")
+            os.environ.setdefault("PREFECT_HOME", str(ROOT / ".prefect"))
         from lunch import monitor
         if args.action == "check":
             r = monitor.check(args.db, args.source)
