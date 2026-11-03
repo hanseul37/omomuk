@@ -73,6 +73,7 @@ Food/                    # 저장소 루트
     worker.py            # 협상 워커 (lunch worker): Redis 큐
     schedule.py          # Prefect 예약 (lunch schedule): 11:00 협상, 02:00 재학습, 03:00 백업
     backup.py            # DB 백업 (lunch db backup): pg_dump → MinIO, 복원 확인
+    cleanup.py           # 정리 (일요일 예약): 오래된 리포트·남은 임시 DB
     pipeline.py          # 재학습 파이프라인 Prefect flow (lunch pipeline run|serve)
     monitor.py           # 드리프트 감시·주입 실험 (lunch monitor check|experiment)
     evaluate.py          # LLM 평가 (lunch eval): evals/cases.json, 지표·심사위원(prompts/judge.md)·관문

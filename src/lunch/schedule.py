@@ -1,5 +1,5 @@
 """예약 실행 (Prefect): 평일 11:00 오늘 협상, 매일 02:00 재학습, 03:00 DB 백업, 월요일 06:00 식당 동기화,
-매일 09:00 예약 점검.
+매일 09:00 예약 점검, 일요일 05:00 정리.
 모두 한국 시간. 실행 기록·다음 실행 시각은 Prefect 화면. 실패하면 운영 알림(notify.py)이 간다.
   uv run lunch schedule      (docker compose에서는 scheduler 컨테이너)
 """
@@ -51,6 +51,15 @@ def db_backup() -> dict:
     return r
 
 
+@flow(name="cleanup", log_prints=True, **ON_FAIL)
+def cleanup_flow() -> dict:
+    """30일 지난 드리프트 리포트와 남은 임시 데이터베이스를 지운다."""
+    from lunch.cleanup import cleanup
+    r = cleanup()
+    print(f"정리: 리포트 {r['reports']}개, 임시 DB {', '.join(r['databases']) or '없음'}")
+    return r
+
+
 @flow(name="schedule-check", log_prints=True, **ON_FAIL)
 def schedule_check() -> list[str]:
     """예약마다 앞으로 잡힌 실행이 있는지 본다. 예약이 '활성'이어도 스케줄러가 조용히 실패하면 실행이 안 생긴다
@@ -78,7 +87,7 @@ def schedule_check() -> list[str]:
 
 
 def run(today_cron: str = "0 11 * * 1-5", retrain_cron: str = "0 2 * * *", sync_cron: str = "0 6 * * 1",
-        check_cron: str = "0 9 * * *", backup_cron: str = "0 3 * * *") -> None:
+        check_cron: str = "0 9 * * *", backup_cron: str = "0 3 * * *", cleanup_cron: str = "0 5 * * 0") -> None:
     db = db_url()
     serve(
         today_negotiation.to_deployment(name="today", schedules=[Cron(today_cron, timezone=TZ)]),
@@ -87,4 +96,5 @@ def run(today_cron: str = "0 11 * * 1-5", retrain_cron: str = "0 2 * * *", sync_
         db_backup.to_deployment(name="nightly", schedules=[Cron(backup_cron, timezone=TZ)]),
         restaurants_sync.to_deployment(name="weekly", schedules=[Cron(sync_cron, timezone=TZ)]),
         schedule_check.to_deployment(name="daily", schedules=[Cron(check_cron, timezone=TZ)]),
+        cleanup_flow.to_deployment(name="weekly", schedules=[Cron(cleanup_cron, timezone=TZ)]),
     )
