@@ -18,6 +18,11 @@ SHADOW_MIN = 30   # shadow를 판정하려면 실제 별점이 이만큼 쌓여�
 TOLERANCE = 0.02  # 시스템 관문: champion보다 이만큼까지 낮아도 같은 것으로 본다 (시뮬레이션 노이즈)
 # 가장 낮은 사람의 평균은 사람별 표본이 적어 크게 흔들린다. 크게 무너진 모델만 막고 최종 판정은 shadow가 실제 별점으로 한다.
 MIN_PERSON_TOLERANCE = 0.3
+# 드리프트가 감지되면 바뀐 뒤 별점이 이만큼 쌓일 때까지 재학습을 미룬다. 앞 절반으로 배우고 뒤 절반으로 champion과 같이 채점한다.
+# 감지 직후(약 20일 치)에 바로 재학습하면 새 분포 데이터가 시험 문제로만 쓰여 배울 것이 없다 (docs/troubleshooting.md 11번).
+DRIFT_MIN_LABELS = 150
+# 드리프트 재학습의 시스템 관문: 가상 팀은 취향이 바뀌지 않았으니 비교가 아니라 큰 붕괴만 막는다.
+DRIFT_TOLERANCE = 0.3
 
 
 @task
@@ -42,8 +47,33 @@ def monitor(db: str, source: str, report_dir=None) -> dict:
 
 
 @task
-def train_challenger(db: str, source: str, artifact_dir=None) -> dict:
-    return train(db, source, artifact_dir=artifact_dir)
+def train_challenger(db: str, source: str, artifact_dir=None, test_from: str | None = None) -> dict:
+    return train(db, source, artifact_dir=artifact_dir, test_from=test_from)
+
+
+def drift_since(source: str) -> str | None:
+    """감지된 드리프트의 시작일. 재학습을 기다리는 동안 레지스트리 모델 태그에 남긴다 (파이프라인은 실행마다 상태가 없다)."""
+    try:
+        return MlflowClient().get_registered_model(model_name(source)).tags.get("drift_since")
+    except Exception:
+        return None
+
+
+def set_drift_since(source: str, day: str | None) -> None:
+    client = MlflowClient()
+    if day:
+        client.set_registered_model_tag(model_name(source), "drift_since", day)
+    else:
+        client.delete_registered_model_tag(model_name(source), "drift_since")
+
+
+@task
+def post_drift_days(db: str, source: str, since: str) -> list[str]:
+    """바뀐 뒤 별점들의 날짜 (별점 하나에 하나)."""
+    conn = connect(db)
+    days = [r["day"] for r in labeled(conn, source) if r["day"] >= since]
+    conn.close()
+    return days
 
 
 @task
@@ -134,10 +164,11 @@ def record(source: str, version: str, result: dict, promote: bool, alias: str = 
 def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margin: float = 0.0,
             gate_days: int = 120, gate_seed: int = 11, gate_team: int = 6, tolerance: float = TOLERANCE,
             artifact_dir: str | None = None, report_dir: str | None = None, shadow: bool = True,
-            shadow_min: int = SHADOW_MIN) -> dict:
-    """status: skipped(새 데이터 부족, 드리프트 없음) | rejected(관문 탈락) | shadow(관문 통과, 실제 별점으로 판정 대기)
-    | promoted(첫 모델이거나 shadow=False). margin: challenger가 이만큼 더 좋아야 통과.
-    드리프트가 감지되면 새 데이터 양과 상관없이 재학습한다. 먼저 대기 중인 shadow를 판정한다."""
+            shadow_min: int = SHADOW_MIN, drift_aware: bool = True, drift_min: int = DRIFT_MIN_LABELS) -> dict:
+    """status: skipped(새 데이터 부족, 드리프트 없음) | waiting(드리프트 뒤 데이터 모으는 중) | rejected(관문 탈락)
+    | shadow(관문 통과, 실제 별점으로 판정 대기) | promoted(첫 모델이거나 shadow=False). margin: challenger가 이만큼 더 좋아야 통과.
+    드리프트가 감지되면 바뀐 뒤 별점이 drift_min건 쌓일 때 재학습하고, 바뀐 뒤 구간 안에서 학습·채점을 나눈다.
+    drift_aware=False면 예전처럼 감지 즉시 평소 관문으로 재학습한다 (비교 실험용). 먼저 대기 중인 shadow를 판정한다."""
     review = shadow_review(db, source, shadow_min)
     now, before = new_labels(db, source)
     drift = monitor(db, source, report_dir)
@@ -146,20 +177,34 @@ def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margi
               f"분포 변화 {drift['drifted'] or '없음'} → {'재학습 필요' if drift['retrain'] else '정상'}")
     if drift.get("skew", {}).get("skew_rate"):
         print(f"피처 어긋남: 기록값과 다시 계산한 값이 다른 예측 {drift['skew']['skew_rate']:.0%} {drift['skew']['features']}")
-    if before is not None and now - before < min_new and not drift["retrain"]:
+    since = drift_since(source) if drift_aware and before is not None else None
+    if drift_aware and before is not None and drift.get("retrain") and not since:
+        since = drift["current_from"]
+        set_drift_since(source, since)
+    test_from = None
+    if since:
+        days = post_drift_days(db, source, since)
+        if len(days) < drift_min:
+            print(f"드리프트({since}~) 뒤 별점 {len(days)}건 (기준 {drift_min}건) → 새 분포 데이터를 더 모은 뒤 재학습")
+            return {"status": "waiting", "labels": now, "drift_since": since, "monitor": drift,
+                    "shadow_review": review}
+        uniq = sorted(set(days))
+        test_from = uniq[len(uniq) // 2]
+        print(f"드리프트({since}~) 뒤 별점 {len(days)}건: {test_from} 전까지 학습, 이후로 champion과 같이 채점")
+    elif before is not None and now - before < min_new and not drift["retrain"]:
         print(f"새 만족도 {now - before}건 (기준 {min_new}건) → 재학습 안 함")
         return {"status": "skipped", "labels": now, "champion_labels": before, "monitor": drift,
                 "shadow_review": review}
 
-    m = train_challenger(db, source, artifact_dir)
+    m = train_challenger(db, source, artifact_dir, test_from)
     version = m["version"]
     best = min(m["rule_mae"], m.get("champion_mae", float("inf")))
     # 지표가 numpy 값이라 MLflow 태그(JSON)에 넣을 수 있게 파이썬 값으로 바꾼다.
     offline = {"passed": bool(m["mae"] + margin < best), "mae": float(m["mae"]), "rule_mae": float(m["rule_mae"]),
                "champion_mae": None if m.get("champion_mae") is None else float(m["champion_mae"])}
     print(f"오프라인 관문: challenger MAE {m['mae']:.3f} vs 기준 {best:.3f} → {'통과' if offline['passed'] else '탈락'}")
-    system = (system_gate(source, version, gate_days, gate_seed, gate_team, tolerance) if offline["passed"]
-              else {"passed": False, "skipped": "오프라인 관문 탈락"})
+    system = (system_gate(source, version, gate_days, gate_seed, gate_team, DRIFT_TOLERANCE if since else tolerance)
+              if offline["passed"] else {"passed": False, "skipped": "오프라인 관문 탈락"})
     if "challenger" in system:
         print(f"시스템 관문: 평균 {system['challenger']['mean']:.2f} vs {system['baseline']['mean']:.2f}, "
               f"최저 {system['challenger']['min_person']:.2f} vs {system['baseline']['min_person']:.2f} "
@@ -168,8 +213,10 @@ def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margi
     has_champion = review.get("status") == "promoted" or champion_exists(source)
     # champion이 이미 있으면 바로 바꾸지 않고 shadow로 실제 협상에서 먼저 비교한다. 첫 모델은 비교 대상이 없어 바로 올린다.
     alias = "shadow" if shadow and has_champion else CHAMPION
-    result = {"offline": offline, "system": system, "labels": now, "monitor": drift}
+    result = {"offline": offline, "system": system, "labels": now, "monitor": drift} | ({"drift_since": since} if since else {})
     record(source, version, result, passed, alias)
+    if since:  # 한 번 시도했으면 평소 흐름으로. 드리프트가 남아 있으면 감시가 다시 잡는다
+        set_drift_since(source, None)
     status = ("shadow" if alias == "shadow" else "promoted") if passed else "rejected"
     print(f"lunch-{source} v{version} " + {"shadow": "shadow 배포 (실제 별점으로 판정 대기)",
                                             "promoted": "champion 승격", "rejected": "승격 안 함"}[status])

@@ -86,7 +86,9 @@ def rmse(a, b) -> float:
     return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)) / len(a))
 
 
-def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int = 50) -> dict:
+def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int = 50, test_from: str | None = None) -> dict:
+    """test_from: 평가 구간 시작일 (없으면 날짜순 뒤 20%). 드리프트 뒤에는 바뀐 뒤 구간 안에서 나눠야
+    새 분포로 채점된다. 뒤 20%에 옛 분포가 섞이면 새 분포를 잘 배운 모델이 오히려 진다."""
     conn = connect(db)
     init_db(conn)  # 예전 DB에도 메뉴 테이블·컬럼을 만든다
     X, y, days, logged_share = build_dataset(conn, source)
@@ -94,7 +96,7 @@ def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int 
     if len(y) < min_rows:
         raise ValueError(f"만족도 기록이 {len(y)}건이라 학습하지 않았어요 ({min_rows}건 이상 필요).")
     # 날짜순 분할: 뒤 20% 날짜를 평가용으로 남긴다 (같은 날 기록이 학습·평가로 갈라지지 않게).
-    cut = sorted(set(days))[int(len(set(days)) * 0.8)]
+    cut = test_from or sorted(set(days))[int(len(set(days)) * 0.8)]
     train_idx = [i for i, d in enumerate(days) if d < cut]
     test_idx = [i for i, d in enumerate(days) if d >= cut]
     Xtr, Xte = X.iloc[train_idx], X.iloc[test_idx]

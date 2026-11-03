@@ -41,8 +41,11 @@ def main(argv=None) -> None:
     pl.add_argument("--min-new", type=int, default=50, help="champion 이후 새 만족도가 이만큼 쌓여야 재학습")
     pl.add_argument("--cron", default="0 2 * * *", help="serve 일정, 한국 시간 (기본 매일 02:00)")
     mo = sub.add_parser("monitor", help="예측 오차·입력 분포 드리프트 감시 (Evidently)")
-    mo.add_argument("action", choices=["check", "experiment"],
-                    help="check: 지금 DB 점검, experiment: 드리프트 주입 → 감지 → 재학습 → 복구 실험")
+    mo.add_argument("action", choices=["check", "experiment", "compare"],
+                    help="check: 지금 DB 점검, experiment: 드리프트 주입 → 감지 → 재학습 → 복구 실험, "
+                         "compare: 드리프트 대응 정책 비교 (seed마다 baseline·drift_aware)")
+    mo.add_argument("--seeds", default="3,5,7,11,13", help="compare: 쉼표로 구분한 seed")
+    mo.add_argument("--every", type=int, default=20, help="compare: 재학습 파이프라인을 며칠마다 돌릴지")
     mo.add_argument("--db", default="lunch_sim", help="데이터베이스 이름 또는 주소")
     mo.add_argument("--source", choices=["sim", "real"], default="sim")
     mo.add_argument("--days", type=int, default=400, help="experiment: 시뮬레이션할 평일 수")
@@ -99,6 +102,10 @@ def main(argv=None) -> None:
                   f"{', '.join(r['drifted']) or '없음'} → {'재학습 필요' if r['retrain'] else '정상'}")
             print(f"리포트: {r['report']}")
             return
+        if args.action == "compare":
+            s = monitor.compare([int(x) for x in args.seeds.split(",")], every=args.every)
+            print(monitor.compare_table(s))
+            return print("결과: experiments/drift_compare/summary.md (MLflow 실험 lunch-drift-compare)")
         r = monitor.experiment(days=args.days, drift_at=args.drift_at)
         for c in r["checks"]:
             mae = f"{c['mae_current']:.3f}/{c['mae_reference']:.3f}" if c["mae_current"] is not None else "-"

@@ -143,7 +143,7 @@ def check(db, source: str = "sim", current_days: int = 20, reference_days: int =
 
 
 def experiment(out_dir=None, days: int = 400, warmup: int = 120, drift_at: int = 220, every: int = 20,
-               seed_: int = 3, team_size: int = 6) -> dict:
+               seed_: int = 3, team_size: int = 6, drift_aware: bool = True) -> dict:
     """드리프트 주입 실험: 가상 팀을 돌리다 warmup일에 첫 모델을 올리고, drift_at일에 숨은 취향을 바꾼다.
     every일마다 재학습 파이프라인(감시 포함)을 돌려 감지→재학습→복구를 기록한다. MLflow도 실험 폴더에 따로 둔다."""
     out = Path(out_dir or ROOT / "data" / "reports" / "drift_experiment")
@@ -163,7 +163,7 @@ def experiment(out_dir=None, days: int = 400, warmup: int = 120, drift_at: int =
         if i < warmup:
             return None
         res = retrain(db=str(db), source="sim", min_new=10 ** 9, gate_days=60, artifact_dir=str(out / "mlruns"),
-                      report_dir=str(out / "reports"), shadow_min=20)
+                      report_dir=str(out / "reports"), shadow_min=20, drift_aware=drift_aware)
         m, review = res.get("monitor", {}), res.get("shadow_review", {})
         log.append({"i": i, "day": day, "status": res["status"], "version": res.get("version"),
                     "mae_current": m.get("mae_current"), "mae_reference": m.get("mae_reference"),
@@ -183,6 +183,84 @@ def experiment(out_dir=None, days: int = 400, warmup: int = 120, drift_at: int =
     (out / "log.json").write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     plot(df, result, out / "drift_experiment.png")
     return result
+
+
+def drift_metrics(result: dict) -> dict:
+    """실험 하나의 성적: 변화 뒤 평균 오차, 새 모델로 바뀌기까지 걸린 날, 바뀐 뒤 오차, 변화 전 잘못된 경보 수.
+    오차는 감시가 잰 최근 20일 MAE. 바뀐 날은 변화 뒤 처음 champion이 된 날(바로 승격이든 shadow 판정이든)."""
+    from datetime import date
+    dd, checks = result["drift_day"], result["checks"]
+    post = [c for c in checks if c["day"] > dd and c["mae_current"] is not None]
+    swap = next((c["day"] for c in checks if c["day"] >= dd and (
+        c["status"] == "promoted" or (c.get("shadow_review") or {}).get("status") == "promoted")), None)
+    after = [c["mae_current"] for c in post if swap and c["day"] > swap]
+    # 첫 모델을 올린 첫 점검은 비교할 기준이 없어 뺀다
+    before = [c for c in checks[1:] if c["day"] < dd and c["mae_current"] is not None]
+    mean = lambda xs: sum(xs) / len(xs) if xs else None
+    return {"post_mae": mean([c["mae_current"] for c in post]),
+            "days_to_swap": (date.fromisoformat(swap) - date.fromisoformat(dd)).days if swap else None,
+            "after_swap_mae": mean(after), "false_alarms": sum(bool(c["retrain"]) for c in before)}
+
+
+def compare(seeds: list[int], every: int = 20, out_dir=None) -> dict:
+    """드리프트 대응 정책 비교: baseline(감지 즉시 평소 관문으로 재학습) vs drift_aware(바뀐 뒤 데이터가 쌓이면
+    그 안에서 학습·채점). seed마다 둘 다 돌려 MLflow(lunch-drift-compare)에 run 하나씩 남기고,
+    결과표를 experiments/drift_compare/에 쓴다 (커밋해서 근거로 남긴다)."""
+    import subprocess
+    from datetime import datetime
+    from lunch.ml.train import tracking_uri
+    out = Path(out_dir or ROOT / "experiments" / "drift_compare")
+    out.mkdir(parents=True, exist_ok=True)
+    saved_uri = os.environ.get("MLFLOW_TRACKING_URI")  # experiment()가 실험 전용 MLflow로 바꿔 놓는다
+    rows = []
+    for seed in seeds:
+        for policy in ("baseline", "drift_aware"):
+            res = experiment(out_dir=ROOT / "data" / "reports" / "drift_compare" / f"{policy}_{seed}", seed_=seed,
+                             every=every, drift_aware=policy == "drift_aware")
+            rows.append({"policy": policy, "seed": seed, **drift_metrics(res)})
+            if saved_uri is None:
+                os.environ.pop("MLFLOW_TRACKING_URI", None)
+            else:
+                os.environ["MLFLOW_TRACKING_URI"] = saved_uri
+            try:  # MLflow 서버가 없어도 결과 파일은 남긴다
+                mlflow.set_tracking_uri(tracking_uri())
+                mlflow.set_experiment("lunch-drift-compare")
+                with mlflow.start_run(run_name=f"{policy} seed {seed}"):
+                    mlflow.log_params({"policy": policy, "seed": seed, "every": every})
+                    mlflow.log_metrics({k: float(v) for k, v in rows[-1].items()
+                                        if k not in ("policy", "seed") and v is not None})
+            except Exception as e:
+                print(f"MLflow 기록은 건너뛰어요: {e}")
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    dirty = bool(subprocess.run(["git", "status", "--porcelain", "src"], cwd=ROOT, capture_output=True, text=True).stdout)
+    summary = {"commit": commit + ("+수정 중" if dirty else ""), "ran_at": datetime.now().isoformat(timespec="minutes"),
+               "seeds": seeds, "every": every, "rows": rows}
+    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "summary.md").write_text(compare_table(summary), encoding="utf-8")
+    return summary
+
+
+def compare_table(summary: dict) -> str:
+    fmt = lambda v, d=3: "-" if v is None else (f"{v:.{d}f}" if isinstance(v, float) else str(v))
+    by = {(r["policy"], r["seed"]): r for r in summary["rows"]}
+    lines = [f"# 드리프트 대응 정책 비교", "",
+             f"코드 `{summary['commit']}` · {summary['ran_at']} · 재학습 점검 간격 {summary['every']}일 · "
+             f"재현: `uv run lunch monitor compare --seeds {','.join(map(str, summary['seeds']))} --every {summary['every']}`", "",
+             "| seed | 변화 뒤 평균 오차 (baseline → drift_aware) | 교체까지 (일) | 교체된 뒤 오차 | 잘못된 경보 |",
+             "|---|---|---|---|---|"]
+    for s in summary["seeds"]:
+        a, b = by[("baseline", s)], by[("drift_aware", s)]
+        lines.append(f"| {s} | {fmt(a['post_mae'])} → {fmt(b['post_mae'])} | "
+                     f"{fmt(a['days_to_swap']) if a['days_to_swap'] is not None else '교체 안 됨'} → "
+                     f"{fmt(b['days_to_swap']) if b['days_to_swap'] is not None else '교체 안 됨'} | "
+                     f"{fmt(a['after_swap_mae'])} → {fmt(b['after_swap_mae'])} | {a['false_alarms']} → {b['false_alarms']} |")
+    for p in ("baseline", "drift_aware"):
+        rs = [r for r in summary["rows"] if r["policy"] == p]
+        swapped = [r["days_to_swap"] for r in rs if r["days_to_swap"] is not None]
+        lines.append("")
+        lines.append(f"- **{p}**: 변화 뒤 평균 오차 {fmt(sum(r['post_mae'] for r in rs) / len(rs))}, "
+                     f"교체 {len(swapped)}/{len(rs)} (가장 늦게 {max(swapped) if swapped else '-'}일)")
+    return "\n".join(lines) + "\n"
 
 
 def plot(df: pd.DataFrame, result: dict, path: Path) -> None:

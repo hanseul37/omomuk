@@ -41,13 +41,15 @@ def test_first_run_promotes_then_skips_without_new_data(sim_db):
     assert champion() == first["version"]
     gate = json.loads(MlflowClient().get_model_version("lunch-sim", first["version"]).tags["gate"])
     assert gate["offline"]["passed"] and gate["system"]["passed"]
-    assert run(db, tmp)["status"] == "skipped"  # 새 만족도가 없다
+    # 새 만족도가 없다. 작은 가상 팀은 감시가 가끔 잘못 울리는데, 그때도 재학습하지 않고 새 데이터를 기다린다
+    assert run(db, tmp)["status"] in ("skipped", "waiting")
 
 
 def test_worse_challenger_is_rejected(sim_db):
     db, tmp = sim_db
     first = run(db, tmp)
-    second = run(db, tmp, min_new=0, margin=10)  # 기준보다 10점 더 좋아야 하는 불가능한 관문
+    # 기준보다 10점 더 좋아야 하는 불가능한 관문 (드리프트 대기와 상관없이 오프라인 관문만 본다)
+    second = run(db, tmp, min_new=0, margin=10, drift_aware=False)
     assert second["status"] == "rejected" and second["offline"]["champion_mae"] is not None
     assert champion() == first["version"]  # champion은 그대로
 
@@ -62,14 +64,18 @@ def test_drift_triggers_retrain_without_new_data(sim_db):
                      "ORDER BY created_at DESC LIMIT 1 OFFSET 19))")
     conn.close()
     second = run(db, tmp, min_new=10 ** 9)
-    assert second["monitor"]["retrain"] and second["status"] != "skipped", second
+    # 바뀐 뒤 별점이 아직 적다 → 재학습하지 않고 새 분포 데이터를 모은다 (시작일은 레지스트리 태그에)
+    assert second["monitor"]["retrain"] and second["status"] == "waiting" and second["drift_since"], second
+    third = run(db, tmp, min_new=10 ** 9, drift_min=10)  # 충분히 쌓였다 → 바뀐 뒤 구간 안에서 학습·채점
+    assert third["status"] in ("shadow", "rejected") and third["drift_since"] == second["drift_since"], third
+    assert "drift_since" not in MlflowClient().get_registered_model("lunch-sim").tags  # 한 번 시도하면 평소 흐름으로
 
 
 def test_challenger_goes_to_shadow_then_wins_on_real_ratings(sim_db):
     from lunch.pipeline import shadow_review
     db, tmp = sim_db
     first = run(db, tmp)
-    second = run(db, tmp, min_new=0, margin=-10)  # 관문은 무조건 통과
+    second = run(db, tmp, min_new=0, margin=-10, drift_aware=False)  # 관문은 무조건 통과
     assert second["status"] == "shadow" and champion() == first["version"]  # champion은 아직 그대로
     v = second["version"]
     conn = connect(db)
