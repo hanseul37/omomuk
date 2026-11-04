@@ -95,6 +95,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
   (가상 팀은 `lunch_sim` 데이터베이스를 쓰고, 관문용 임시 데이터베이스는 쓰고 지웁니다)
 - champion·shadow 별칭은 MLflow 화면 → Models → `lunch-real` / `lunch-sim`에서 봅니다. 관문·shadow 판정 결과는 버전 태그 `gate`, `shadow_review`에 있습니다.
 - 예측 서비스는 별칭을 30초마다 확인해서, 재시작 없이 새 모델로 바꿉니다.
+- 모델 버전마다 학습 데이터의 지문이 남습니다. MLflow 실행의 **Datasets**에 학습·평가 데이터(행 수, 스키마, 지문)가, 모델 버전 태그 `train_data`에 지문과 날짜 범위가 있습니다. 두 버전의 지문이 같으면 같은 데이터로 학습한 것입니다.
 - 새 champion이 이상하면 되돌립니다: `docker compose exec api lunch model rollback` (직전 champion으로, `--to 3`처럼 버전 지정도 가능). 승격할 때 직전 champion을 버전 태그 `previous_champion`에 남기고, 내린 버전에는 `rolled_back` 태그가 붙습니다. 운영 알림도 갑니다.
 
 ## 7. LLM 추적 (Langfuse)

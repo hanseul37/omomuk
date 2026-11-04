@@ -33,6 +33,17 @@ def test_train_logs_metrics_and_registers(trained):
     _, m = trained
     assert int(m["version"]) == 1 and m["test_rows"] > 0
     assert {"mae", "rule_mae", "mean_mae"} <= set(m) and m["importance"]
+    tr, ev = m["data"]["training"], m["data"]["evaluation"]
+    assert tr["rows"] == m["train_rows"] and ev["rows"] == m["test_rows"] and tr["to"] < ev["from"]  # 날짜순 분할
+    run = MlflowClient().get_run(m["run_id"])
+    assert {d.dataset.digest for d in run.inputs.dataset_inputs} == {tr["digest"], ev["digest"]}
+    assert tr["digest"] in MlflowClient().get_model_version("lunch-sim", m["version"]).tags["train_data"]
+
+
+def test_same_data_gives_same_fingerprint(trained, tmp_path):
+    db, m = trained
+    again = ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns")
+    assert again["data"] == m["data"]  # 데이터가 그대로면 지문도 같다: 재학습이 새 데이터를 봤는지 이걸로 안다
 
 
 def test_lgbm_predictor_in_range(trained):

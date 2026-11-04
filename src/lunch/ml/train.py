@@ -126,11 +126,27 @@ def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int 
         mlflow.log_metrics(metrics)
         importance = dict(sorted(zip(FEATURES, map(int, model.feature_importances_)), key=lambda kv: -kv[1]))
         mlflow.log_dict(importance, "feature_importance.json")
+        data = log_datasets(X.assign(satisfaction=y, day=days), train_idx, test_idx, f"{db_name(db)}-{source}")
         info = mlflow.lightgbm.log_model(model, name="model", registered_model_name=model_name(source))
     version = info.registered_model_version
+    # 모델 버전 → 학습 데이터: 지문이 같으면 같은 데이터로 학습한 것이다 (재학습이 실제로 새 데이터를 봤는지, 롤백 근거)
+    MlflowClient().set_model_version_tag(model_name(source), version, "train_data", json.dumps(data["training"]))
     # 다음 재학습 때 "새 데이터가 얼마나 쌓였나"를 이 값과 비교한다.
     MlflowClient().set_model_version_tag(model_name(source), version, "labels", str(len(y)))
-    return metrics | {"version": version, "labels": len(y), "run_id": run.info.run_id, "importance": importance}
+    return metrics | {"version": version, "labels": len(y), "run_id": run.info.run_id, "importance": importance,
+                      "data": data}
+
+
+def log_datasets(df, train_idx: list[int], test_idx: list[int], name: str) -> dict:
+    """학습·평가 데이터를 MLflow 데이터셋으로 남긴다 (지문·행 수·스키마, 화면의 Datasets).
+    데이터 자체는 Postgres에 있고(매일 백업), 여기엔 어떤 행으로 학습했는지 증명할 지문과 날짜 범위만 둔다."""
+    out = {}
+    for context, idx in (("training", train_idx), ("evaluation", test_idx)):
+        part = df.iloc[idx]
+        ds = mlflow.data.from_pandas(part, name=f"{name}-{context}", targets="satisfaction")
+        mlflow.log_input(ds, context=context)
+        out[context] = {"digest": ds.digest, "rows": len(part), "from": min(part["day"]), "to": max(part["day"])}
+    return out
 
 
 def champion_on(source: str, X) -> tuple[str, list[float]] | None:
