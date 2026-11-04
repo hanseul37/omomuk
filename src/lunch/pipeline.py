@@ -6,12 +6,13 @@
 import json
 import uuid
 
-import mlflow
-from mlflow import MlflowClient
 from prefect import flow, task
 
 from lunch.ml.features import labeled
-from lunch.ml.train import CHAMPION, model_name, tracking_uri, train
+from lunch.ml import registry
+from lunch.ml.registry import (CHAMPION, SHADOW, drift_since, promote_champion, rollback,  # noqa: F401 (cli·테스트)
+                               set_drift_since, version_name)
+from lunch.ml.train import train
 from lunch.storage.db import connect, drop_database, init_db
 
 SHADOW_MIN = 30   # shadow를 판정하려면 실제 별점이 이만큼 쌓여야 한다
@@ -32,12 +33,10 @@ def new_labels(db: str, source: str) -> tuple[int, int | None]:
     init_db(conn)
     now = len(labeled(conn, source))
     conn.close()
-    mlflow.set_tracking_uri(tracking_uri())
     try:
-        mv = MlflowClient().get_model_version_by_alias(model_name(source), CHAMPION)
+        return now, int(registry.version_tags(source, registry.alias_version(source, CHAMPION)).get("labels", 0))
     except Exception:
         return now, None
-    return now, int(mv.tags.get("labels", 0))
 
 
 @task
@@ -49,22 +48,6 @@ def monitor(db: str, source: str, report_dir=None) -> dict:
 @task
 def train_challenger(db: str, source: str, artifact_dir=None, test_from: str | None = None) -> dict:
     return train(db, source, artifact_dir=artifact_dir, test_from=test_from)
-
-
-def drift_since(source: str) -> str | None:
-    """감지된 드리프트의 시작일. 재학습을 기다리는 동안 레지스트리 모델 태그에 남긴다 (파이프라인은 실행마다 상태가 없다)."""
-    try:
-        return MlflowClient().get_registered_model(model_name(source)).tags.get("drift_since")
-    except Exception:
-        return None
-
-
-def set_drift_since(source: str, day: str | None) -> None:
-    client = MlflowClient()
-    if day:
-        client.set_registered_model_tag(model_name(source), "drift_since", day)
-    else:
-        client.delete_registered_model_tag(model_name(source), "drift_since")
 
 
 @task
@@ -83,13 +66,10 @@ def system_gate(source: str, challenger_version: str, days: int, seed: int, team
     real 모델은 숨은 정답 취향이 없어 시뮬레이션할 수 없으므로 건너뛴다."""
     if source != "sim":
         return {"passed": True, "skipped": "real 모델은 시뮬레이션 관문 없음"}
-    from lunch.predictor.lgbm import load_champion
     from lunch.simulate import simulate
-    import mlflow.lightgbm
-    challenger = (mlflow.lightgbm.load_model(f"models:/{model_name(source)}/{challenger_version}"),
-                  f"lgbm-{source}-v{challenger_version}")
+    challenger = registry.load(source, challenger_version)  # 피처 목록 검사도 서빙과 같이
     try:
-        champion = load_champion(source)
+        champion = registry.load_alias(source, CHAMPION)
     except Exception:
         champion = None  # 없거나 지금 피처와 맞지 않으면 규칙 기반과 비교
     tag = uuid.uuid4().hex[:8]  # 임시 데이터베이스 두 개에서 같은 가상 팀으로 돌리고 지운다
@@ -112,10 +92,8 @@ def system_gate(source: str, challenger_version: str, days: int, seed: int, team
 def shadow_review(db: str, source: str, min_labels: int = SHADOW_MIN, margin: float = 0.0) -> dict:
     """shadow 모델이 실제 협상에서 champion보다 별점을 더 잘 맞혔나. 같은 협상·사람·결과 식당의 두 점수를 비교한다.
     이기면 champion으로 승격, 지면 shadow를 내린다. 별점이 덜 쌓였으면 기다린다."""
-    mlflow.set_tracking_uri(tracking_uri())
-    client, name = MlflowClient(), model_name(source)
     try:
-        version = client.get_model_version_by_alias(name, "shadow").version
+        version = registry.alias_version(source, SHADOW)
     except Exception:
         return {"status": "none"}
     conn = connect(db)
@@ -125,7 +103,7 @@ def shadow_review(db: str, source: str, min_labels: int = SHADOW_MIN, margin: fl
         "AND c.restaurant_id = s.restaurant_id AND c.role = 'serve' "
         "JOIN negotiations n ON n.id = s.negotiation_id AND n.result_restaurant_id = s.restaurant_id "
         "JOIN feedback f ON f.negotiation_id = s.negotiation_id AND f.user_id = s.user_id "
-        "WHERE s.role = 'shadow' AND s.model_version = ?", (f"lgbm-{source}-v{version}",)).fetchall()
+        "WHERE s.role = 'shadow' AND s.model_version = ?", (version_name(source, version),)).fetchall()
     conn.close()
     if len(rows) < min_labels:
         print(f"shadow v{version}: 실제 별점 {len(rows)}건 (판정에 {min_labels}건 필요) → 기다림")
@@ -135,8 +113,8 @@ def shadow_review(db: str, source: str, min_labels: int = SHADOW_MIN, margin: fl
     won = mae_shadow + margin < mae_serve
     result = {"status": "promoted" if won else "dropped", "version": version, "labels": len(rows),
               "mae_shadow": mae_shadow, "mae_champion": mae_serve}
-    client.set_model_version_tag(name, version, "shadow_review", json.dumps(result))
-    client.delete_registered_model_alias(name, "shadow")
+    registry.tag(source, version, "shadow_review", json.dumps(result))
+    registry.drop_alias(source, SHADOW)
     if won:
         promote_champion(source, version)
     print(f"shadow v{version}: 실제 별점 {len(rows)}건, MAE {mae_shadow:.3f} vs champion {mae_serve:.3f} → "
@@ -144,59 +122,17 @@ def shadow_review(db: str, source: str, min_labels: int = SHADOW_MIN, margin: fl
     return result
 
 
-def promote_champion(source: str, version: str) -> None:
-    """champion을 바꾸면서 직전 champion을 새 버전 태그(previous_champion)에 남긴다. 롤백이 이걸 따라간다."""
-    client, name = MlflowClient(), model_name(source)
-    try:
-        previous = str(client.get_model_version_by_alias(name, CHAMPION).version)
-    except Exception:
-        previous = None  # 첫 champion
-    if previous and previous != str(version):
-        client.set_model_version_tag(name, version, "previous_champion", previous)
-    client.set_registered_model_alias(name, CHAMPION, version)
-
-
-def rollback(source: str, to: str | None = None) -> tuple[str, str]:
-    """champion을 직전 champion(또는 to 버전)으로 되돌리고 (지금 버전, 바뀐 버전)을 돌려준다.
-    예측 서비스는 30초 안에 바뀐 별칭을 읽는다."""
-    from datetime import datetime, timezone
-    mlflow.set_tracking_uri(tracking_uri())
-    client, name = MlflowClient(), model_name(source)
-    try:
-        current = client.get_model_version_by_alias(name, CHAMPION)
-    except Exception:
-        raise ValueError(f"{name}에 champion이 없어요")
-    version = str(current.version)
-    target = to or current.tags.get("previous_champion")
-    if not target:
-        raise ValueError(f"v{version} 앞의 champion 기록이 없어요. --to로 버전을 지정해 주세요")
-    if target == version:
-        raise ValueError(f"v{target}가 이미 champion이에요")
-    try:
-        client.get_model_version(name, target)
-    except Exception:
-        raise ValueError(f"{name} v{target}가 없어요")
-    client.set_model_version_tag(name, version, "rolled_back", datetime.now(timezone.utc).isoformat(timespec="seconds"))
-    client.set_registered_model_alias(name, CHAMPION, target)
-    return version, target
-
-
 def champion_exists(source: str) -> bool:
-    try:
-        MlflowClient().get_model_version_by_alias(model_name(source), CHAMPION)
-        return True
-    except Exception:
-        return False
+    return registry.has_alias(source, CHAMPION)
 
 
 @task
 def record(source: str, version: str, result: dict, promote: bool, alias: str = CHAMPION) -> None:
-    client = MlflowClient()
-    client.set_model_version_tag(model_name(source), version, "gate", json.dumps(result, ensure_ascii=False))
+    registry.tag(source, version, "gate", json.dumps(result, ensure_ascii=False))
     if promote and alias == CHAMPION:
         promote_champion(source, version)
     elif promote:
-        client.set_registered_model_alias(model_name(source), alias, version)
+        registry.set_alias(source, alias, version)
 
 
 @flow(name="lunch-retrain", log_prints=True)
@@ -251,12 +187,12 @@ def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margi
     passed = offline["passed"] and system["passed"]
     has_champion = review.get("status") == "promoted" or champion_exists(source)
     # champion이 이미 있으면 바로 바꾸지 않고 shadow로 실제 협상에서 먼저 비교한다. 첫 모델은 비교 대상이 없어 바로 올린다.
-    alias = "shadow" if shadow and has_champion else CHAMPION
+    alias = SHADOW if shadow and has_champion else CHAMPION
     result = {"offline": offline, "system": system, "labels": now, "monitor": drift} | ({"drift_since": since} if since else {})
     record(source, version, result, passed, alias)
     if since:  # 한 번 시도했으면 평소 흐름으로. 드리프트가 남아 있으면 감시가 다시 잡는다
         set_drift_since(source, None)
-    status = ("shadow" if alias == "shadow" else "promoted") if passed else "rejected"
+    status = ("shadow" if alias == SHADOW else "promoted") if passed else "rejected"
     print(f"lunch-{source} v{version} " + {"shadow": "shadow 배포 (실제 별점으로 판정 대기)",
                                             "promoted": "champion 승격", "rejected": "승격 안 함"}[status])
     return {"status": status, "version": version, "shadow_review": review} | result

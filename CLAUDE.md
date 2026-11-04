@@ -61,7 +61,7 @@ Food/                    # 저장소 루트
   src/lunch/
     negotiation/         # engine.py, agents.py, mediator.py, protocol.py
     predictor/           # interface.py, rule_based.py, lgbm.py (MLflow champion 모델), remote.py (예측 서비스 호출)
-    ml/                  # features.py (학습·예측 공용 피처), train.py (lunch train)
+    ml/                  # features.py (학습·예측 공용 피처), train.py (lunch train), registry.py (MLflow 별칭·태그·버전 이름은 여기서만)
     llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py, tracing.py (Langfuse)
     storage/             # db.py, pg.py (Postgres 연결), migrate.py + migrations/ (Alembic, 스키마의 원본)
     ui/                  # 화면 전부 (Streamlit): app.py, components.py, api_client.py. 화면은 DB에 붙지 않고 앱 API만 부른다. 엔진은 ui를 import하지 않는다

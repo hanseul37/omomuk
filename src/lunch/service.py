@@ -11,6 +11,7 @@ import time
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from lunch.ml.registry import CHAMPION, SHADOW
 from lunch.predictor.rule_based import RuleBasedPredictor
 from lunch.storage.db import connect, init_db
 
@@ -41,7 +42,7 @@ class PredictOut(BaseModel):
 class ModelHolder:
     """별칭(champion, shadow) 모델을 한 번 읽어 두고, check_every초마다 별칭이 바뀌었는지 본다. 없으면 None."""
 
-    def __init__(self, source: str, check_every: float, alias: str = "champion"):
+    def __init__(self, source: str, check_every: float, alias: str = CHAMPION):
         self.source, self.check_every, self.alias = source, check_every, alias
         self.loaded, self.version, self.rejected, self.checked = None, None, None, -float("inf")
         self.lock = threading.Lock()
@@ -59,7 +60,7 @@ class ModelHolder:
                         self.version = v
                         print(f"{self.alias} 모델 lunch-{self.source} v{v} 로드", file=sys.stderr)
                 except Exception as e:  # 레지스트리를 못 읽거나 쓸 수 없는 모델이면 이전 모델(없으면 규칙 기반)로 계속 답한다
-                    if v is None and self.alias != "champion":  # shadow 별칭이 내려갔으면 더는 shadow 점수를 내지 않는다
+                    if v is None and self.alias != CHAMPION:  # shadow 별칭이 내려갔으면 더는 shadow 점수를 내지 않는다
                         self.loaded, self.version = None, None
                         return None
                     self.rejected = v  # 같은 버전을 매번 다시 읽지 않는다
@@ -71,7 +72,7 @@ class ModelHolder:
 def create_app(source: str | None = None, check_every: float | None = None) -> FastAPI:
     source = source or os.environ.get("LUNCH_MODEL_SOURCE", "real")
     every = float(os.environ.get("LUNCH_MODEL_CHECK_SEC", "30")) if check_every is None else check_every
-    holder, shadow_holder = ModelHolder(source, every), ModelHolder(source, every, alias="shadow")
+    holder, shadow_holder = ModelHolder(source, every), ModelHolder(source, every, alias=SHADOW)
     app = FastAPI(title="lunch predictor")
 
     def predictor(conn):

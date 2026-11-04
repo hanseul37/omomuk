@@ -1,34 +1,12 @@
 
-import mlflow
-import mlflow.lightgbm
-
-from lunch.ml.features import FEATURES, FeatureBuilder, frame
-from lunch.ml.train import CHAMPION, model_name, served_scores, tracking_uri
+from lunch.ml.features import FeatureBuilder, frame
+from lunch.ml.registry import CHAMPION, alias_version, load_alias  # noqa: F401 (service·shadow가 여기서 가져간다)
+from lunch.ml.train import served_scores
 from lunch.storage.pg import PgConnection as Connection
-
-
-def alias_version(source: str, alias: str) -> str:
-    """레지스트리에서 별칭(champion, shadow)이 가리키는 버전 번호. 없으면 MlflowException."""
-    mlflow.set_tracking_uri(tracking_uri())
-    return mlflow.MlflowClient().get_model_version_by_alias(model_name(source), alias).version
-
-
-def champion_version(source: str) -> str:
-    return alias_version(source, CHAMPION)
 
 
 def load_champion(source: str):
     return load_alias(source, CHAMPION)
-
-
-def load_alias(source: str, alias: str):
-    """(모델, 버전 문자열). 별칭이 아니라 버전 번호로 읽어서, 읽는 사이 별칭이 바뀌어도 둘이 어긋나지 않는다."""
-    v = alias_version(source, alias)
-    model = mlflow.lightgbm.load_model(f"models:/{model_name(source)}/{v}")
-    # 피처 코드가 바뀌기 전에 학습한 모델은 입력 컬럼이 달라 예측이 깨진다. 불러올 때 거른다.
-    if list(model.feature_name_) != FEATURES:
-        raise ValueError(f"lunch-{source} v{v}는 지금 피처 코드와 입력이 달라요. 다시 학습하세요 (lunch train).")
-    return model, f"lgbm-{source}-v{v}"
 
 
 class LGBMPredictor:

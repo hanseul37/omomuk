@@ -5,32 +5,23 @@ champion 승격은 여기서 하지 않는다. 재학습 파이프라인(pipelin
 """
 import json
 import math
-import os
 from itertools import groupby
 from pathlib import Path
 
 import lightgbm as lgb
 import mlflow
 import mlflow.lightgbm
-from mlflow import MlflowClient
 
+from lunch.ml import registry
+from lunch.ml.registry import CHAMPION, model_name, tracking_uri  # noqa: F401 (예전 import 경로)
 from lunch.ml.features import FEATURE_VERSION, FEATURES, History, eaten_tags, frame, labeled, load_restaurants, load_row
 from lunch.predictor.rule_based import RuleBasedPredictor
 from lunch.storage.db import ROOT, connect, db_name, init_db
 from lunch.storage.pg import PgConnection as Connection
 
 EXPERIMENT = "lunch-satisfaction"
-CHAMPION = "champion"
 PARAMS = {"n_estimators": 300, "learning_rate": 0.05, "num_leaves": 15, "min_child_samples": 20,
           "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.8, "verbose": -1}
-
-
-def model_name(source: str) -> str:
-    return f"lunch-{source}"
-
-
-def tracking_uri() -> str:
-    return os.environ.get("MLFLOW_TRACKING_URI") or "http://localhost:5050"  # docker compose의 mlflow
 
 
 def day_inputs(conn: Connection, day: str) -> dict[str, dict]:
@@ -141,9 +132,9 @@ def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int 
         info = mlflow.lightgbm.log_model(model, name="model", registered_model_name=model_name(source))
     version = info.registered_model_version
     # 모델 버전 → 학습 데이터: 지문이 같으면 같은 데이터로 학습한 것이다 (재학습이 실제로 새 데이터를 봤는지, 롤백 근거)
-    MlflowClient().set_model_version_tag(model_name(source), version, "train_data", json.dumps(data["training"]))
+    registry.tag(source, version, "train_data", json.dumps(data["training"]))
     # 다음 재학습 때 "새 데이터가 얼마나 쌓였나"를 이 값과 비교한다.
-    MlflowClient().set_model_version_tag(model_name(source), version, "labels", str(len(y)))
+    registry.tag(source, version, "labels", str(len(y)))
     return metrics | {"version": version, "labels": len(y), "run_id": run.info.run_id, "importance": importance,
                       "data": data}
 
@@ -162,9 +153,8 @@ def log_datasets(df, train_idx: list[int], test_idx: list[int], name: str) -> di
 
 def champion_on(source: str, X) -> tuple[str, list[float]] | None:
     """(champion 버전, X에 대한 예측). champion이 없거나 지금 피처와 맞지 않으면 None."""
-    from lunch.predictor.lgbm import load_champion
     try:
-        model, version = load_champion(source)
+        model, version = registry.load_alias(source, CHAMPION)
     except Exception:
         return None
-    return version.rsplit("v", 1)[1], served_scores(model, X)
+    return registry.version_number(version), served_scores(model, X)

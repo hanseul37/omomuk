@@ -251,7 +251,7 @@ def log_mlflow(report: dict) -> None:
     """MLflow(lunch-llm-eval)에 평균 지표. MLflow 서버가 없으면 건너뛴다."""
     try:
         import mlflow
-        from lunch.ml.train import tracking_uri
+        from lunch.ml.registry import tracking_uri
         mlflow.set_tracking_uri(tracking_uri())
         mlflow.set_experiment("lunch-llm-eval")
         with mlflow.start_run(run_name=f"{report['prompt_version']} {report['model'].split('/')[-1]}"):

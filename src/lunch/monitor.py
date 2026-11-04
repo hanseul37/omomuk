@@ -131,7 +131,7 @@ def check(db, source: str = "sim", current_days: int = 20, reference_days: int =
     snapshot.save_html(str(out / f"drift-{source}-{days[-1]}.html"))
     result["report"] = str(out / f"drift-{source}-{days[-1]}.html")
     if log:
-        from lunch.ml.train import tracking_uri
+        from lunch.ml.registry import tracking_uri
         mlflow.set_tracking_uri(tracking_uri())
         mlflow.set_experiment("lunch-monitoring")
         with mlflow.start_run(run_name=f"{source}-{days[-1]}"):
@@ -210,7 +210,7 @@ def compare(seeds: list[int], every: int = 20, out_dir=None) -> dict:
     결과표를 experiments/drift_compare/에 쓴다 (커밋해서 근거로 남긴다)."""
     import subprocess
     from datetime import datetime
-    from lunch.ml.train import tracking_uri
+    from lunch.ml.registry import tracking_uri
     out = Path(out_dir or ROOT / "experiments" / "drift_compare")
     out.mkdir(parents=True, exist_ok=True)
     saved_uri = os.environ.get("MLFLOW_TRACKING_URI")  # experiment()가 실험 전용 MLflow로 바꿔 놓는다

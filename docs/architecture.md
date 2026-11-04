@@ -81,6 +81,7 @@ flowchart TB
 | 예측 | `predictor/` | 사람·식당·상황 | 예상 만족도 1~5 | `{(user, restaurant): score}` |
 | 예측 서비스 | `service.py` | `POST /predict` | champion 모델을 30초마다 확인해 교체 | 점수 + model_version |
 | 학습 | `ml/` | 별점이 달린 협상 | 피처 생성, LightGBM 학습, MLflow 등록 | 모델 버전 |
+| 모델 레지스트리 | `ml/registry.py` | 모델 이름·버전 | champion·shadow 별칭, 버전 태그, 버전 이름, 승격·롤백·드리프트 표시. MLflow 주소도 함수마다 여기서 맞춤 | 모델과 버전 이름 |
 | 재학습 파이프라인 | `pipeline.py` | DB, 레지스트리 | 감시 → 학습 → 관문 → 승격, 롤백(`lunch model rollback`) | champion 별칭 |
 | 감시 | `monitor.py` | 예측과 실제 별점, 발언 기록 | 드리프트: 최근 구간과 기준 구간 비교, HTML 리포트. LLM: 운영 협상의 규칙 대체율·API 실패율 | 재학습 필요 여부, 운영 알림 |
 | 알림 | `notify.py` | 협상 결과, 실패·이상 | Teams 웹훅으로 Adaptive Card (팀용·운영용 주소 따로) | 보냈는지 여부 |

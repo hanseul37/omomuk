@@ -2,6 +2,7 @@
 실제 별점이 쌓이면 재학습 파이프라인(shadow_review)이 둘 중 누가 더 맞혔는지 보고 승격하거나 내린다."""
 import sys
 
+from lunch.ml.registry import SHADOW
 from lunch.predictor.lgbm import LGBMPredictor, load_alias
 
 
@@ -29,6 +30,6 @@ def with_shadow(conn, source: str, champion=None):
     """champion 예측기에, 레지스트리에 shadow 별칭이 있으면 그 모델을 붙인다."""
     serving = LGBMPredictor(conn, source, loaded=champion)
     try:
-        return ShadowPredictor(serving, LGBMPredictor(conn, source, loaded=load_alias(source, "shadow")))
+        return ShadowPredictor(serving, LGBMPredictor(conn, source, loaded=load_alias(source, SHADOW)))
     except Exception:  # shadow가 없거나 지금 피처와 안 맞으면 champion만
         return serving
