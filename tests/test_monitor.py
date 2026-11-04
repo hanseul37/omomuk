@@ -67,10 +67,12 @@ def test_llm_quality_counts_real_llm_turns_only(database, monkeypatch):
     assert llm_quality(conn)["turns"] == 0  # mock 발언은 LLM 품질에 넣지 않는다
     ids = [r["id"] for r in conn.execute("SELECT id FROM messages WHERE negotiation_id = ? ORDER BY id", (nid,))][:5]
     with conn:  # 실제 LLM이었다고 치고: 첫 시도 통과 2, 재시도 1, 형식 실패 1, API 실패 1
-        for mid, (attempts, fallback) in zip(ids, [(1, None), (1, None), (3, None), (5, "format"), (0, "api")]):
-            conn.execute("UPDATE messages SET attempts = ?, fallback = ? WHERE id = ?", (attempts, fallback, mid))
+        for mid, (attempts, fallback, v) in zip(ids, [(1, None, None), (1, None, None), (3, None, None),
+                                                      (5, "format", "repeat"), (0, "api", None)]):
+            conn.execute("UPDATE messages SET attempts = ?, fallback = ?, violation = ? WHERE id = ?",
+                         (attempts, fallback, v, mid))
     q = llm_quality(conn, negotiation_id=nid)
     conn.close()
     assert q["turns"] == 5 and q["fallback_rate"] == 0.25 and q["api_error_rate"] == 0.2
-    assert q["first_pass_rate"] == 0.5 and q["avg_attempts"] == 2.5
+    assert q["first_pass_rate"] == 0.5 and q["avg_attempts"] == 2.5 and q["violations"] == {"repeat": 1}
     assert len(llm_alerts(q)) == 2  # 대체 25% > 15%, API 실패 20% > 10%

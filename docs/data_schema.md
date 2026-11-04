@@ -39,7 +39,8 @@ Postgres를 씁니다. 스키마의 원본은 `src/lunch/storage/migrations`이�
 ## messages
 - id, negotiation_id, round, agent (user_id | mediator), action, target_restaurant_id,
   score, reason, concession, raw (json), tokens_in, tokens_out, latency_ms, created_at
-- attempts (LLM 시도 횟수, mock·규칙 발언은 비어 있음), fallback (규칙 발언으로 대체된 이유: format | api)
+- attempts (LLM 시도 횟수, mock·규칙 발언은 비어 있음), fallback (규칙 발언으로 대체된 이유: format | api),
+  violation (format으로 대체됐을 때 마지막에 걸린 위반 종류: repeat, stock 등)
 
 ## predictions: 모든 예측을 기록
 - id, negotiation_id, user_id, restaurant_id, predicted_score, model_version, created_at

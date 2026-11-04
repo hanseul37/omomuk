@@ -12,7 +12,7 @@ from openai import APIError
 from lunch.llm.client import LLMFormatError, chat_json
 from lunch.negotiation.persuasion import (auto_arguments, compromise, echoed_supporter, josa, missing_menu, objectors,
                                           persuasion, resolve_to, swayed, verify)
-from lunch.negotiation.protocol import Message, State
+from lunch.negotiation.protocol import CheckError, Message, State
 from lunch.preferences import CHARACTERS, OPTIONS_BY_ID, describe, walk_limit, wanted_tags
 from lunch.storage.db import ROOT
 
@@ -189,9 +189,9 @@ def may_object(style: str, rnd: int, mine: list[Message]) -> bool:
 
 def check_text(reason: str) -> None:
     if RID.search(reason):
-        raise ValueError("reason에 r_007 같은 식당 ID를 쓰지 말고 식당 이름으로 말해라")
+        raise CheckError("restaurant_id", "reason에 r_007 같은 식당 ID를 쓰지 말고 식당 이름으로 말해라")
     if FOREIGN.search(reason):
-        raise ValueError("reason은 한국어로만 쓴다 (일본어·한자 금지)")
+        raise CheckError("foreign", "reason은 한국어로만 쓴다 (일본어·한자 금지)")
 
 
 def wrong_honorific(reason: str, my_name: str) -> str | None:
@@ -258,13 +258,13 @@ def make_check(uid: str, rnd: int, s: State):
         m.reason = HISTORY_TAIL.sub("", m.reason).strip()
         allowed = list(s.candidates) if rnd == 1 else s.shortlist
         if m.target_restaurant_id not in allowed:
-            raise ValueError(f"target_restaurant_id는 {allowed} 중 하나여야 한다")
+            raise CheckError("target", f"target_restaurant_id는 {allowed} 중 하나여야 한다")
         if rnd == 1 and m.action not in ("propose", "veto"):
-            raise ValueError("1라운드 action은 propose 또는 veto다")
+            raise CheckError("action", "1라운드 action은 propose 또는 veto다")
         if rnd > 1 and m.action in ("propose", "decide"):
-            raise ValueError("2라운드부터 action은 support, object, counter_propose, concede, veto 중 하나다")
+            raise CheckError("action", "2라운드부터 action은 support, object, counter_propose, concede, veto 중 하나다")
         if m.action in ("object", "concede") and m.target_restaurant_id != s.leader(rnd):
-            raise ValueError(f"object·concede의 target은 현재 선두 {s.leader(rnd)}다. 다른 곳을 원하면 counter_propose")
+            raise CheckError("leader", f"object·concede의 target은 현재 선두 {s.leader(rnd)}다. 다른 곳을 원하면 counter_propose")
         # 근거: 이름으로 적은 대상은 id로 바꾸고, 확인되지 않는 근거는 그 근거만 뺀다 (설득 효과도 없다).
         # 발언까지 버리면 규칙 발언으로 대체돼 버린다. 다만 후보에 없는 메뉴를 있다고 하면 다시 쓰게 한다.
         kept = []
@@ -272,60 +272,60 @@ def make_check(uid: str, rnd: int, s: State):
             a.to = resolve_to(s, a.to)
             err = verify(s, uid, m.target_restaurant_id, a)
             if missing_menu(err):
-                raise ValueError(f"근거(arguments)가 사실이 아니다: {err}")
+                raise CheckError("false_argument", f"근거(arguments)가 사실이 아니다: {err}")
             if not err:
                 kept.append(a)
         m.arguments = kept
         if rnd > 1:
             alt, why_alt = swayed(s, uid, rnd)
             if alt and (m.action not in ("support", "counter_propose") or m.target_restaurant_id != alt):
-                raise ValueError(f"절충안 {alt}이(가) 더 공평하고 나에게도 손해가 크지 않다 ({'; '.join(why_alt)}). "
+                raise CheckError("swayed", f"절충안 {alt}이(가) 더 공평하고 나에게도 손해가 크지 않다 ({'; '.join(why_alt)}). "
                                  f"{alt}에 support 하고 왜 옮기는지 말해라")
             persuaded, reasons, _, _ = persuasion(s, uid, rnd)
             if not alt and persuaded and (m.action not in ("support", "concede") or m.target_restaurant_id != s.leader(rnd)):
-                raise ValueError(f"이번 라운드에 설득됐다 (근거: {'; '.join(reasons)}). "
+                raise CheckError("persuaded", f"이번 라운드에 설득됐다 (근거: {'; '.join(reasons)}). "
                                  f"선두 {s.leader(rnd)}에 support 또는 concede 하고, 무엇에 설득됐는지 말해라" if reasons else
                                  f"선두 {s.leader(rnd)}와 내 최선의 차이가 받아들일 만하다. support 또는 concede 해라")
         mine = [h for h in s.history if h.agent == uid]
         # 예상 만족도와 어긋나는 반대·절충안은 LLM의 논리 실수다. 점수는 코드가 계산하므로 코드가 막는다.
         mine_score = lambda r: s.preds[(uid, r)]
         if m.action == "object" and mine_score(m.target_restaurant_id) >= max(map(mine_score, s.shortlist)) - 0.3:
-            raise ValueError(f"이 식당은 압축 후보 중 내 예상 만족도가 가장 높은 편이다"
+            raise CheckError("score_logic", f"이 식당은 압축 후보 중 내 예상 만족도가 가장 높은 편이다"
                              f"({mine_score(m.target_restaurant_id):.1f}/5). 반대하지 말고 support 해라")
         if (rnd > 1 and m.action == "counter_propose"
                 and mine_score(m.target_restaurant_id) < mine_score(s.leader(rnd))):
-            raise ValueError("지금 선두보다 내 예상 만족도가 낮은 곳을 절충안으로 내지 마라")
+            raise CheckError("score_logic", "지금 선두보다 내 예상 만족도가 낮은 곳을 절충안으로 내지 마라")
         if m.action == "object" and not may_object(s.users[uid]["negotiation_style"], rnd, mine):
-            raise ValueError("이미 반대했다. 이번엔 counter_propose로 절충안을 내거나 concede로 양보해라")
+            raise CheckError("repeat", "이미 반대했다. 이번엔 counter_propose로 절충안을 내거나 concede로 양보해라")
         pushed = {h.target_restaurant_id for h in mine if h.action == "counter_propose"}
         if (m.action == "counter_propose" and m.target_restaurant_id in pushed and m.target_restaurant_id != s.leader(rnd)
                 and not (s.users[uid]["negotiation_style"] == "stubborn" and rnd <= STUBBORN_UNTIL)):
-            raise ValueError("같은 절충안을 이미 냈다. 다른 절충안을 내거나 support·concede 해라")
+            raise CheckError("repeat", "같은 절충안을 이미 냈다. 다른 절충안을 내거나 support·concede 해라")
         if repeats_myself(uid, m.reason, s):
-            raise ValueError("지난 내 발언을 그대로 반복하지 마라. 문장 틀부터 바꿔 새 근거나 앞사람에 대한 반응으로 말해라")
+            raise CheckError("repeat", "지난 내 발언을 그대로 반복하지 마라. 문장 틀부터 바꿔 새 근거나 앞사람에 대한 반응으로 말해라")
         check_text(m.reason)
         if len(m.reason) > MAX_REASON:
-            raise ValueError(f"reason이 {len(m.reason)}자다. 핵심 근거 하나로 {MAX_REASON}자 안에 줄여라")
+            raise CheckError("too_long", f"reason이 {len(m.reason)}자다. 핵심 근거 하나로 {MAX_REASON}자 안에 줄여라")
         if word := claims_unpicked(m.reason, s.answers.get(uid, {})):
-            raise ValueError(f"오늘 '{word}'을(를) 고르지 않았다. 오늘의 취향에 적힌 것만 내 취향으로 말해라")
+            raise CheckError("unpicked", f"오늘 '{word}'을(를) 고르지 않았다. 오늘의 취향에 적힌 것만 내 취향으로 말해라")
         if who := echoed_supporter(s, uid, m):
-            raise ValueError(f"{who}님은 내 제안에 찬성했을 뿐 새 근거를 낸 게 아니다. '{who}님 말씀처럼'으로 인용하지 말고 "
+            raise CheckError("echo", f"{who}님은 내 제안에 찬성했을 뿐 새 근거를 낸 게 아니다. '{who}님 말씀처럼'으로 인용하지 말고 "
                              "내 근거로 말하거나, 반대하는 사람의 걱정에 답해라")
         if copies_others(uid, m.reason, s):
-            raise ValueError("다른 사람 발언을 따라 하지 말고 내 취향·내 근거로 새로 말해라")
+            raise CheckError("copy", "다른 사람 발언을 따라 하지 말고 내 취향·내 근거로 새로 말해라")
         if wrong := wrong_honorific(m.reason, s.users[uid]["name"]):
-            raise ValueError(wrong)
+            raise CheckError("honorific", wrong)
         if casual := impolite(m.reason):
-            raise ValueError(f"'{casual}'처럼 반말로 끝나는 문장이 있다. 모든 문장을 존댓말(~요, ~습니다)로 끝내라")
+            raise CheckError("impolite", f"'{casual}'처럼 반말로 끝나는 문장이 있다. 모든 문장을 존댓말(~요, ~습니다)로 끝내라")
         if stock := STOCK.search(m.reason):
-            raise ValueError(f"'{stock.group(0)}' 같은 상투적인 말 대신 내 캐릭터 말투로 새롭게 말해라")
+            raise CheckError("stock", f"'{stock.group(0)}' 같은 상투적인 말 대신 내 캐릭터 말투로 새롭게 말해라")
         if RATING.search(text := m.reason + (m.concession or "")) or VISIT.search(text):
-            raise ValueError("내 지난 평가와 방문 경험은 말하지 않는다. '거기보다는 ○○는 어떨까요?'처럼 대안을 권해라")
+            raise CheckError("rating_leak", "내 지난 평가와 방문 경험은 말하지 않는다. '거기보다는 ○○는 어떨까요?'처럼 대안을 권해라")
         if not s.points.get(uid) and PAST.search(m.reason + (m.concession or "")):
-            raise ValueError("최근 양보 기록이 없다. 지난 협상 이야기를 지어내지 말고 오늘 취향으로 말해라")
+            raise CheckError("past", "최근 양보 기록이 없다. 지난 협상 이야기를 지어내지 말고 오늘 취향으로 말해라")
         text = m.reason + (m.concession or "")
         if any(t in text for t in private_terms(s.users[uid])):
-            raise ValueError("비공개 정보를 그대로 말하면 안 된다. 돌려서 표현해라")
+            raise CheckError("private_leak", "비공개 정보를 그대로 말하면 안 된다. 돌려서 표현해라")
     return check
 
 
@@ -386,7 +386,7 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         obj, usage = chat_json("agent", msgs, Message, mock_obj=rule, check=make_check(uid, rnd, s),
                                name=f"{s.users[uid]['name']} R{rnd}")
     except LLMFormatError as e:  # 재시도해도 규칙을 못 지키면 협상을 멈추지 않고 규칙 기반 발언으로 대신한다
-        obj, usage = rule, e.usage | {"fallback": "format"}
+        obj, usage = rule, e.usage | {"fallback": "format", "violation": (e.usage.get("violations") or [None])[-1]}
         print(f"[규칙 대체] {uid} R{rnd}: {e}", file=sys.stderr)  # 운영 로그에서 LLM이 어떤 규칙을 자주 어기는지 본다
     except APIError as e:  # 백오프 재시도 뒤에도 API가 실패하면 그 차례만 규칙 발언으로 (협상은 멈추지 않는다)
         obj, usage = rule, {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": "api-error", "attempts": 0,

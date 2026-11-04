@@ -221,7 +221,7 @@ flowchart LR
 | 관문 | 오프라인 → 시스템 → shadow | `evals/baseline.json` 대비 (`--gate`), 프롬프트가 바뀐 커밋마다 CI에서 |
 | 기록 | MLflow `lunch-satisfaction`·레지스트리 | MLflow `lunch-llm-eval`, Langfuse 데이터셋 `lunch-eval`·trace |
 
-- LLM 클라이언트가 호출마다 시도 횟수와 걸린 검사를 모으고(`llm.client.CALLS`), 평가는 검사 오류 문구를 위반 종류별로 나눕니다.
+- 검사는 걸리면 위반 종류를 붙여 다시 쓰게 합니다(`CheckError(kind, 지시문)`). LLM 클라이언트가 호출마다 시도 횟수와 위반 종류를 모으고(`llm.client.CALLS`), 평가는 그 종류를 그대로 셉니다. 실제 협상에서 규칙 발언으로 대체되면 마지막 위반 종류가 `messages.violation`에 남습니다.
 - 심사위원은 중재자 모델이 맡아, `prompts/judge.md` 기준으로 협상 대화를 1~5점으로 매깁니다.
 - 운영 협상도 같은 지표를 봅니다. 발언마다 시도 횟수와 규칙 발언 대체 이유(`messages.attempts`, `fallback`)가 남고, 협상이 끝날 때 기준을 넘으면 운영 알림이 갑니다 (`lunch monitor llm`).
 

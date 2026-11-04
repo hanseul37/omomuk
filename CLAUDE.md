@@ -5,6 +5,7 @@
 식당별 "예상 만족도"는 우리가 직접 학습하는 ML 모델이 계산하고, 이 모델은 MLOps 파이프라인으로 계속 재학습된다.
 
 ## 상세 문서 (작업 전 관련 문서를 먼저 읽을 것)
+- GLOSSARY.md : 도메인 용어 (발언, 검사, 위반 종류, 규칙 발언 대체)
 - docs/architecture.md : 구성요소, 데이터 흐름, 두 종류의 모델
 - docs/negotiation_protocol.md : 협상 라운드, 메시지 형식, 거부권, 양보 포인트
 - docs/data_schema.md : 테이블 설계

@@ -6,6 +6,14 @@ from pydantic import BaseModel, Field
 Action = Literal["propose", "support", "object", "counter_propose", "concede", "veto", "decide"]
 
 
+class CheckError(ValueError):
+    """LLM 발언이 검사에 걸림: 위반 종류(kind)와 다시 쓰게 할 지시문. 평가·운영 기록은 kind로 센다."""
+
+    def __init__(self, kind: str, message: str):
+        super().__init__(message)
+        self.kind = kind
+
+
 class Argument(BaseModel):
     """다른 사람을 설득하는 근거. 코드가 사실인지 확인한다 (negotiation/persuasion.py)."""
 

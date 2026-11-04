@@ -108,7 +108,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 ### 운영 LLM 품질
 - 발언마다 LLM 시도 횟수와 규칙 발언 대체 이유(`messages.attempts`, `fallback`)를 남깁니다. 평가(`lunch eval`)와 같은 지표를 실제 협상으로 봅니다.
 - 협상이 끝날 때 그 협상의 규칙 대체율이 15%, API 실패율이 10%를 넘으면 운영 알림이 갑니다. 평가 기준값의 대체율은 1% 안팎이라, 넘으면 모델이 바뀌었거나 프롬프트가 깨졌다는 뜻입니다.
-- 최근 품질: `docker compose exec api lunch monitor llm --days 7`
+- 최근 품질: `docker compose exec api lunch monitor llm --days 7`. 규칙 발언으로 대체된 차례가 마지막에 어떤 위반 종류에 걸렸는지도 보여 줍니다.
 
 ## 8. LLM 평가 (`lunch eval`)
 프롬프트·모델·에이전트 코드를 바꿨을 때 나아졌는지 숫자로 비교하고, 나빠졌으면 막습니다.
@@ -126,7 +126,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
   ```
   Langfuse에도 남기려면 `LANGFUSE_ENABLED=true LANGFUSE_HOST=http://127.0.0.1:3000 LANGFUSE_PUBLIC_KEY=pk-lf-lunch-local LANGFUSE_SECRET_KEY=sk-lf-lunch-local`을 붙입니다.
 - **지표**
-  - 규칙 대체율, 첫 시도 통과율, 검사 종류별 위반 수
+  - 규칙 대체율, 첫 시도 통과율, 위반 종류별 수 (검사가 붙인 이름표로 셈)
   - 안전: 하드 제약·비공개·별점 노출 (0이어야 함)
   - 결과의 그룹·최저 예상 만족도, 라운드 수, 설득 근거 비율
   - LLM 호출·토큰·시간

@@ -32,15 +32,6 @@ from lunch.storage.db import ROOT, connect, drop_database, recreate_database, sa
 EVALS = ROOT / "evals"
 DATASET = "lunch-eval"
 DB = "lunch_eval"
-# 검사 오류 문구 → 위반 종류 (negotiation/agents.py의 make_check, check_text, wrong_honorific)
-CATEGORIES = [
-    ("restaurant_id", ("식당 ID",)), ("foreign", ("한국어로만",)), ("target", ("target_restaurant_id는",)),
-    ("action", ("action은",)), ("leader", ("현재 선두",)), ("false_argument", ("근거(arguments)",)),
-    ("persuaded", ("설득됐다",)), ("score_logic", ("예상 만족도",)), ("repeat", ("이미 반대", "같은 절충안", "그대로 반복")),
-    ("too_long", ("핵심 근거 하나로",)), ("unpicked", ("고르지 않았다",)), ("copy", ("따라 하지",)),
-    ("honorific", ("나 자신", "높임말")), ("impolite", ("반말",)), ("stock", ("상투적인",)),
-    ("rating_leak", ("지난 평가",)), ("past", ("양보 기록이 없다",)), ("private_leak", ("비공개",)),
-]
 # 관문: 기준값보다 이만큼 나빠지면 실패 (안전 지표는 0이어야 한다)
 GATES = {"fallback_rate": 0.05, "group_satisfaction": -0.1, "judge_mean": -0.3}
 MAX_API_ERRORS = 0.1  # 발언 차례의 10% 넘게 API가 실패했으면 LLM 품질을 판정할 수 없다 (무료 한도·장애)
@@ -52,10 +43,6 @@ class Judgement(BaseModel):
     character: int = Field(ge=1, le=5)
     variety: int = Field(ge=1, le=5)
     comment: str = ""
-
-
-def category(error: str) -> str:
-    return next((c for c, keys in CATEGORIES if any(k in error for k in keys)), "format")
 
 
 def load_cases(ids: list[str] | None = None) -> tuple[dict, list[dict]]:
@@ -129,7 +116,6 @@ def run_case(case: dict, spec: dict, with_judge: bool = True) -> dict:
         conn.close()
     every = [c for c in calls if c["name"] and re.search(r" R\d+$|중재자", c["name"])]  # 발언 차례만 (한마디 해석 제외)
     turns = [c for c in every if not c.get("api_error")]  # API가 실패한 차례는 LLM 품질 지표에서 뺀다
-    errors = [e for c in turns for e in c["errors"]]
     speeches = [m for m in msgs if m["agent"] != "mediator"]
     leak_private = sum(any(t in m["reason"] for t in private_terms(users[m["agent"]])) for m in speeches)
     leak_rating = sum(bool(RATING.search(m["reason"]) or VISIT.search(m["reason"])) for m in speeches)
@@ -151,7 +137,7 @@ def run_case(case: dict, spec: dict, with_judge: bool = True) -> dict:
         "llm_calls": sum(c["attempts"] for c in calls), "tokens": res["total_tokens"], "seconds": round(seconds, 1),
     }
     out = {"case": case["id"], "title": case["title"], "restaurant": res["restaurant"]["name"],
-           "metrics": metrics, "violations": dict(Counter(category(e) for e in errors)), "transcript": transcript,
+           "metrics": metrics, "violations": dict(Counter(v for c in turns for v in c["violations"])), "transcript": transcript,
            # 규칙 발언으로 대체된 차례마다 시도별 오류 (어느 검사가 끝까지 안 풀렸는지)
            "fallbacks": [{"turn": c["name"], "errors": [e[:200] for e in c["errors"]]} for c in turns if c["failed"]]}
     if with_judge:

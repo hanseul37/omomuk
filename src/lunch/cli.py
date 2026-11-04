@@ -117,6 +117,8 @@ def main(argv=None) -> None:
             print(f"발언 {q['turns']}차례: 규칙 대체 {q['fallback_rate']:.1%}, API 실패 {q['api_error_rate']:.1%}, "
                   f"첫 시도 통과 {q['first_pass_rate']:.1%}, 평균 시도 {q['avg_attempts']:.2f}, "
                   f"토큰 {q['tokens']:,}, 지연 중간값 {q['latency_ms']}ms")
+            if q["violations"]:
+                print("규칙 발언 대체의 마지막 위반: " + ", ".join(f"{k} {n}" for k, n in q["violations"].items()))
             return print("기준 넘음: " + "; ".join(bad) if (bad := monitor.llm_alerts(q)) else "기준 안")
         if args.action == "check":
             r = monitor.check(args.db, args.source)

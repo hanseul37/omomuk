@@ -57,6 +57,17 @@ def test_check_failure_counts_as_format_error(nvidia):
     assert obj.x == 2
 
 
+def test_violation_kind_comes_from_the_check_not_its_wording(nvidia):
+    from lunch.negotiation.protocol import CheckError
+
+    def check(obj):  # 문장에 '예상 만족도'가 있어도 검사가 붙인 꼬리표(stock)로 센다
+        if obj.x == 1:
+            raise CheckError("stock", "'예상 만족도' 같은 상투적인 말 대신 내 캐릭터 말투로 새롭게 말해라")
+    fake = FakeClient(["말만 함", '{"x": 1}', '{"x": 2}'])
+    _, usage = llm.chat_json("agent", [], Out, check=check, client=fake)
+    assert usage["violations"] == ["format", "stock"] and usage["attempts"] == 3
+
+
 def test_gives_up_after_all_attempts(nvidia):
     fake = FakeClient(["bad"] * (llm.FORMAT_RETRIES + 1))
     with pytest.raises(llm.LLMFormatError):

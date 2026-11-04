@@ -14,7 +14,7 @@ PROVIDERS = ("mock", "nvidia")
 
 _client = None
 _limiter = None
-CALLS: list[dict] | None = None  # 평가(lunch eval)가 켜면 호출마다 {name, role, attempts, errors, failed}를 모은다
+CALLS: list[dict] | None = None  # 평가(lunch eval)가 켜면 호출마다 {name, role, attempts, errors, violations, failed}를 모은다
 
 
 class LLMFormatError(RuntimeError):
@@ -76,7 +76,7 @@ def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=N
     """
     if provider() == "mock":
         if CALLS is not None:
-            CALLS.append({"name": name, "role": role, "attempts": 1, "errors": [], "failed": False})
+            CALLS.append({"name": name, "role": role, "attempts": 1, "errors": [], "violations": [], "failed": False})
         return mock.respond(mock_obj)
     with tracing.observe(name or role, metadata={"role": role}) as turn:
         try:
@@ -85,17 +85,18 @@ def chat_json(role, messages, model_cls: type[BaseModel], mock_obj=None, check=N
             tracing.update(turn, level="ERROR", status_message=str(e))
             if CALLS is not None:
                 CALLS.append({"name": name, "role": role, "attempts": FORMAT_RETRIES + 1,
-                              "errors": e.usage.get("errors", []), "failed": True})
+                              "errors": e.usage.get("errors", []), "violations": e.usage.get("violations", []),
+                              "failed": True})
             raise
         except APIError as e:  # 백오프 재시도 뒤에도 API 실패 (한도·장애): LLM 품질과 따로 센다
             tracing.update(turn, level="ERROR", status_message=f"API 실패: {e}")
             if CALLS is not None:
-                CALLS.append({"name": name, "role": role, "attempts": 0, "errors": [], "failed": False,
+                CALLS.append({"name": name, "role": role, "attempts": 0, "errors": [], "violations": [], "failed": False,
                               "api_error": True})
             raise
         if CALLS is not None:
             CALLS.append({"name": name, "role": role, "attempts": len(usage["errors"]) + 1, "errors": usage["errors"],
-                          "failed": False})
+                          "violations": usage["violations"], "failed": False})
         tracing.update(turn, output=obj.model_dump(mode="json"), metadata={"role": role, **usage})
         return obj, usage
 
@@ -108,7 +109,7 @@ def _chat_json(role, messages, model_cls, check, client):
     kwargs = {"extra_body": {"guided_json": model_cls.model_json_schema(),
                              "chat_template_kwargs": {"enable_thinking": False}}}
     messages = list(messages)
-    usage = {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": model, "errors": []}
+    usage = {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": model, "errors": [], "violations": []}
     error = None
     temperature = 0.9 if role == "agent" else 0.7  # 에이전트 발언은 말투가 다양하도록 조금 더 높게
     for attempt in range(1, FORMAT_RETRIES + 2):
@@ -135,6 +136,8 @@ def _chat_json(role, messages, model_cls, check, client):
             except ValueError as e:  # pydantic ValidationError도 ValueError다
                 error = e
                 usage["errors"].append(str(e))
+                # 위반 종류는 검사가 붙여 보낸 꼬리표(CheckError.kind). JSON·스키마 오류처럼 꼬리표가 없으면 format
+                usage["violations"].append(getattr(e, "kind", "format"))
                 # 어떤 검사에 걸려 다시 쓰게 했는지 남긴다 (프롬프트를 고칠 때 가장 많이 보는 정보)
                 tracing.update(gen, output=text, usage_details=tokens, level="WARNING", status_message=str(e)[:500])
                 messages += [{"role": "assistant", "content": text},
