@@ -39,15 +39,15 @@
 <rect x="276" y="399" width="392" height="92" rx="12" fill="#fff" stroke="#16A34A" stroke-width="1.6"/>
 <rect x="276" y="399" width="5" height="92" rx="2" fill="#16A34A"/>
 <text x="292" y="423" font-size="15" font-weight="700" fill="#0F172A">scheduler</text>
-<text x="292" y="443" font-size="12" fill="#475569">11:00 오늘 협상</text>
-<text x="292" y="459" font-size="12" fill="#475569">02:00 재학습 파이프라인</text>
+<text x="292" y="443" font-size="12" fill="#475569">11:00 오늘 협상 · 02:00 재학습</text>
+<text x="292" y="459" font-size="12" fill="#475569">03:00 백업 · 주간 식당 동기화</text>
 <rect x="292" y="469" width="60" height="16" rx="8" fill="#024DFD1A"/><circle cx="300" cy="477" r="3" fill="#024DFD"/><text x="306" y="481" font-size="10.5" font-weight="600" fill="#024DFD">Prefect</text>
 <rect x="358.2" y="469" width="73" height="16" rx="8" fill="#7B61FF1A"/><circle cx="366.2" cy="477" r="3" fill="#7B61FF"/><text x="372.2" y="481" font-size="10.5" font-weight="600" fill="#7B61FF">Evidently</text>
 <rect x="704" y="399" width="178" height="92" rx="12" fill="#fff" stroke="#16A34A" stroke-width="1.6"/>
 <rect x="704" y="399" width="5" height="92" rx="2" fill="#16A34A"/>
 <text x="720" y="423" font-size="15" font-weight="700" fill="#0F172A">mlflow</text>
-<text x="720" y="443" font-size="12" fill="#475569">실험·레지스트리</text>
-<text x="720" y="459" font-size="12" fill="#475569">champion·shadow 별칭</text>
+<text x="720" y="443" font-size="12" fill="#475569">실험·레지스트리·데이터 지문</text>
+<text x="720" y="459" font-size="12" fill="#475569">champion·shadow·롤백</text>
 <rect x="720" y="469" width="54" height="16" rx="8" fill="#0194E21A"/><circle cx="728" cy="477" r="3" fill="#0194E2"/><text x="734" y="481" font-size="10.5" font-weight="600" fill="#0194E2">MLflow</text>
 <rect x="918" y="399" width="178" height="92" rx="12" fill="#fff" stroke="#16A34A" stroke-width="1.6"/>
 <rect x="918" y="399" width="5" height="92" rx="2" fill="#16A34A"/>
@@ -69,6 +69,12 @@
 <text x="934" y="648" font-size="12" fill="#475569">협상 = trace 하나</text>
 <text x="934" y="664" font-size="12" fill="#475569">재시도 이유까지 기록</text>
 <rect x="934" y="674" width="67" height="16" rx="8" fill="#E11D481A"/><circle cx="942" cy="682" r="3" fill="#E11D48"/><text x="948" y="686" font-size="10.5" font-weight="600" fill="#E11D48">Langfuse</text>
+<rect x="1376" y="604" width="190" height="92" rx="12" fill="#fff" stroke="#334155" stroke-width="1.6"/>
+<rect x="1376" y="604" width="5" height="92" rx="2" fill="#334155"/>
+<text x="1392" y="628" font-size="15" font-weight="700" fill="#0F172A">Teams</text>
+<text x="1392" y="648" font-size="12" fill="#475569">협상 결과는 팀에</text>
+<text x="1392" y="664" font-size="12" fill="#475569">실패·이상은 운영자에게</text>
+<rect x="1392" y="674" width="47" height="16" rx="8" fill="#5B5FC71A"/><circle cx="1400" cy="682" r="3" fill="#5B5FC7"/><text x="1406" y="686" font-size="10.5" font-weight="600" fill="#5B5FC7">Teams</text>
 <rect x="276" y="804" width="606" height="92" rx="12" fill="#fff" stroke="#64748B" stroke-width="1.6"/>
 <rect x="276" y="804" width="5" height="92" rx="2" fill="#64748B"/>
 <text x="292" y="828" font-size="15" font-weight="700" fill="#0F172A">postgres</text>
@@ -78,7 +84,7 @@
 <rect x="918" y="804" width="178" height="92" rx="12" fill="#fff" stroke="#64748B" stroke-width="1.6"/>
 <rect x="918" y="804" width="5" height="92" rx="2" fill="#64748B"/>
 <text x="934" y="828" font-size="15" font-weight="700" fill="#0F172A">minio</text>
-<text x="934" y="848" font-size="12" fill="#475569">모델 파일</text>
+<text x="934" y="848" font-size="12" fill="#475569">모델 파일 · DB 백업</text>
 <text x="934" y="864" font-size="12" fill="#475569">Langfuse 원본 이벤트</text>
 <rect x="934" y="874" width="47" height="16" rx="8" fill="#C72E491A"/><circle cx="942" cy="882" r="3" fill="#C72E49"/><text x="948" y="886" font-size="10.5" font-weight="600" fill="#C72E49">MinIO</text>
 <rect x="1132" y="804" width="150" height="92" rx="12" fill="#fff" stroke="#64748B" stroke-width="1.6"/>

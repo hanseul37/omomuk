@@ -22,7 +22,7 @@ COL = [276, 490, 704, 918]  # 카드 x (띠 안 4칸)
 TECH = {  # 기술 태그 색
     "Streamlit": "#FF4B4B", "FastAPI": "#009688", "Redis": "#DC382D", "Python": "#3776AB", "LightGBM": "#2E7D32",
     "Prefect": "#024DFD", "Evidently": "#7B61FF", "MLflow": "#0194E2", "Langfuse": "#E11D48", "PostgreSQL": "#336791",
-    "MinIO": "#C72E49", "ClickHouse": "#E3B505", "NVIDIA Build": "#76B900", "GitLab CI": "#FC6D26",
+    "MinIO": "#C72E49", "ClickHouse": "#E3B505", "NVIDIA Build": "#76B900", "GitLab CI": "#FC6D26", "Teams": "#5B5FC7",
 }
 
 
@@ -38,14 +38,15 @@ CARDS = [
     ("api", "live", COL[1], "api", "협상 등록·진행 조회\nSSE 실시간 스트림", ["FastAPI"], CW),
     ("redis", "live", COL[2], "redis", "협상 작업 큐\n(재시도·워커 여러 개)", ["Redis"], CW),
     ("worker", "live", COL[3], "worker", "후보 선정·라운드 진행\n설득 근거 사실 확인", ["Python"], CW),
-    ("scheduler", "ml", COL[0], "scheduler", "11:00 오늘 협상\n02:00 재학습 파이프라인", ["Prefect", "Evidently"], 392),
-    ("mlflow", "ml", COL[2], "mlflow", "실험·레지스트리\nchampion·shadow 별칭", ["MLflow"], CW),
+    ("scheduler", "ml", COL[0], "scheduler", "11:00 오늘 협상 · 02:00 재학습\n03:00 백업 · 주간 식당 동기화", ["Prefect", "Evidently"], 392),
+    ("mlflow", "ml", COL[2], "mlflow", "실험·레지스트리·데이터 지문\nchampion·shadow·롤백", ["MLflow"], CW),
     ("predictor", "ml", COL[3], "predictor", "예상 만족도 1~5\nshadow 점수는 기록만", ["FastAPI", "LightGBM"], CW),
     ("eval", "llm", COL[0], "lunch eval", "고정 케이스 12개 협상\n규칙 대체·안전·심사 점수", ["Python", "GitLab CI"], 392),
     ("langfuse", "llm", COL[3], "langfuse", "협상 = trace 하나\n재시도 이유까지 기록", ["Langfuse"], CW),
+    ("teams", None, 1376, "Teams", "협상 결과는 팀에\n실패·이상은 운영자에게", ["Teams"], 190),
     ("postgres", "data", COL[0], "postgres", "lunch(운영) · lunch_sim(가상 팀) · lunch_eval\nmlflow · prefect · langfuse",
      ["PostgreSQL"], 606),
-    ("minio", "data", COL[3], "minio", "모델 파일\nLangfuse 원본 이벤트", ["MinIO"], CW),
+    ("minio", "data", COL[3], "minio", "모델 파일 · DB 백업\nLangfuse 원본 이벤트", ["MinIO"], CW),
     ("clickhouse", "data", 1132, "clickhouse", "Langfuse 조회용\n이벤트 저장", ["ClickHouse"], 150),
     ("nvidia", None, 1376, "NVIDIA Build", "에이전트 발언·한마디 해석\n중재자·심사위원", ["NVIDIA Build"], 190),
 ]
@@ -54,7 +55,7 @@ POS = {}
 
 def card(cid, lane, x, name, desc, techs, w) -> str:
     color = LANES[lane][0] if lane else "#334155"
-    y = lane_y(lane) if lane else (lane_y("live") if cid == "user" else lane_y("live"))
+    y = lane_y(lane) if lane else (lane_y("llm") if cid == "teams" else lane_y("live"))
     POS[cid] = (x, y, w, CH)
     out = [f'<rect x="{x}" y="{y}" width="{w}" height="{CH}" rx="12" fill="#fff" stroke="{color}" stroke-width="1.6"/>',
            f'<rect x="{x}" y="{y}" width="5" height="{CH}" rx="2" fill="{color}"/>',
