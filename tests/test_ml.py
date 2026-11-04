@@ -46,6 +46,17 @@ def test_same_data_gives_same_fingerprint(trained, tmp_path):
     assert again["data"] == m["data"]  # 데이터가 그대로면 지문도 같다: 재학습이 새 데이터를 봤는지 이걸로 안다
 
 
+def test_gate_scores_like_serving():
+    import pandas as pd
+
+    class Model:  # 모델은 늘 4.9, 범위 밖이면 잘린다
+        def predict(self, X):
+            return [4.9, 7.0, 4.9]
+    X = pd.DataFrame({"rule_score": [2.0, 3.0, 3.5], "u_n": [3, 12, 10]})
+    # 기록 3건인 사람은 협상에서 규칙 점수를 쓰므로 관문도 규칙 점수(2.0)로 채점한다
+    assert ml_train.served_scores(Model(), X) == [2.0, 5.0, 4.9]
+
+
 def test_lgbm_predictor_in_range(trained):
     from lunch.predictor.lgbm import LGBMPredictor
     db, _ = trained

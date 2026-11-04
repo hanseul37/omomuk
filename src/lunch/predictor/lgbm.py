@@ -3,10 +3,8 @@ import mlflow
 import mlflow.lightgbm
 
 from lunch.ml.features import FEATURES, FeatureBuilder, frame
-from lunch.ml.train import CHAMPION, model_name, tracking_uri
+from lunch.ml.train import CHAMPION, model_name, served_scores, tracking_uri
 from lunch.storage.pg import PgConnection as Connection
-
-MIN_LABELS = 10  # 만족도 기록이 이보다 적은 사람은 규칙 기반 점수를 쓴다
 
 
 def alias_version(source: str, alias: str) -> str:
@@ -46,7 +44,6 @@ class LGBMPredictor:
         out = self.features.rule.predict(user_ids, restaurant_ids, context)
         keys = [(u, r) for u in user_ids for r in restaurant_ids]
         rows = self.features.rows(user_ids, restaurant_ids, context, rule_scores=out)
-        keys = [k for k in keys if self.features.hist.user_count(k[0]) >= MIN_LABELS]
         if keys:
-            out |= {k: min(5.0, max(1.0, float(p))) for k, p in zip(keys, self.model.predict(frame([rows[k] for k in keys])))}
+            out |= dict(zip(keys, served_scores(self.model, frame([rows[k] for k in keys]))))
         return out

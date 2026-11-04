@@ -78,6 +78,17 @@ def build_dataset(conn: Connection, source: str):
     return frame(rows), ys, days, used / max(1, len(ys))
 
 
+MIN_LABELS = 10  # 만족도 기록이 이보다 적은 사람은 모델 대신 규칙 기반 점수를 쓴다
+
+
+def served_scores(model, X) -> list[float]:
+    """협상에 실제로 쓰는 점수: 모델 점수를 1~5로 자르고, 기록이 MIN_LABELS 미만인 사람은 규칙 점수.
+    예측(LGBMPredictor)과 관문 채점이 같은 함수를 써야 관문이 실제 협상에 쓰일 점수를 잰다."""
+    model_scores = model.predict(X)
+    return [float(rule) if n < MIN_LABELS else min(5.0, max(1.0, float(p)))
+            for p, rule, n in zip(model_scores, X["rule_score"], X["u_n"])]
+
+
 def mae(a, b) -> float:
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
@@ -104,7 +115,7 @@ def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int 
 
     model = lgb.LGBMRegressor(**PARAMS, random_state=0)
     model.fit(Xtr, ytr, categorical_feature=[c for c in FEATURES if str(X[c].dtype) == "category"])
-    pred = [min(5.0, max(1.0, p)) for p in model.predict(Xte)]
+    pred = served_scores(model, Xte)
     rule = list(Xte["rule_score"])
     mean = sum(ytr) / len(ytr)
     metrics = {"mae": mae(pred, yte), "rmse": rmse(pred, yte), "rule_mae": mae(rule, yte),
@@ -156,4 +167,4 @@ def champion_on(source: str, X) -> tuple[str, list[float]] | None:
         model, version = load_champion(source)
     except Exception:
         return None
-    return version.rsplit("v", 1)[1], [min(5.0, max(1.0, p)) for p in model.predict(X)]
+    return version.rsplit("v", 1)[1], served_scores(model, X)
