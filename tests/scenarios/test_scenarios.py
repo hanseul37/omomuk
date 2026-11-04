@@ -71,6 +71,25 @@ def test_3_and_7_deadlock_ends_with_mediator_decision(conn, monkeypatch):
     assert last["agent"] == "mediator" and last["action"] == "decide" and "점수" in last["reason"]
 
 
+def test_mediator_api_failure_still_decides(conn, monkeypatch):
+    import httpx
+    from openai import APIConnectionError
+    from lunch.negotiation import mediator
+
+    def always_object(uid, rnd, s, st=None):
+        target = s.ranked(uid)[0] if rnd == 1 else s.leader()
+        return Message(agent=uid, round=rnd, action="propose" if rnd == 1 else "object", target_restaurant_id=target,
+                       reason="싫어요.")
+
+    def down(*a, **k):
+        raise APIConnectionError(request=httpx.Request("POST", "https://example.invalid"))
+    monkeypatch.setattr(agents, "rule_message", always_object)
+    monkeypatch.setattr(mediator, "chat_json", down)
+    res = engine.run_negotiation(conn, ALL)  # 판정 이유만 규칙 문장으로, 협상은 decided로 끝난다
+    assert res["status"] == "decided"
+    assert messages(conn, res["id"])[-1]["fallback"] == "api"
+
+
 def test_4_all_messages_match_schema(conn):
     res = engine.run_negotiation(conn, ALL)
     for row in messages(conn, res["id"]):

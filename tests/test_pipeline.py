@@ -34,6 +34,15 @@ def champion():
     return MlflowClient().get_model_version_by_alias("lunch-sim", CHAMPION).version
 
 
+def test_too_few_ratings_skips_instead_of_failing(database, mlflow_db, tmp_path):
+    from lunch.storage.db import seed
+    conn = connect()
+    seed(conn)
+    conn.close()
+    r = retrain(db=database, source="real", artifact_dir=str(tmp_path / "mlruns"), report_dir=str(tmp_path / "reports"))
+    assert r["status"] == "skipped" and r["labels"] == 0  # 실사용 초기: 매일 밤 실패 알림 대신 건너뜀
+
+
 def test_first_run_promotes_then_skips_without_new_data(sim_db):
     db, tmp = sim_db
     first = run(db, tmp)

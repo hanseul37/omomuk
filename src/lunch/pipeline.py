@@ -12,7 +12,7 @@ from lunch.ml.features import labeled
 from lunch.ml import registry
 from lunch.ml.registry import (CHAMPION, SHADOW, drift_since, promote_champion, rollback,  # noqa: F401 (cli·테스트)
                                set_drift_since, version_name)
-from lunch.ml.train import train
+from lunch.ml.train import MIN_ROWS, train
 from lunch.storage.db import connect, drop_database, init_db
 
 SHADOW_MIN = 30   # shadow를 판정하려면 실제 별점이 이만큼 쌓여야 한다
@@ -171,6 +171,10 @@ def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margi
         return {"status": "skipped", "labels": now, "champion_labels": before, "monitor": drift,
                 "shadow_review": review}
 
+    if now < MIN_ROWS:  # 실사용 초기: 실패가 아니라 건너뜀 (매일 밤 실패 알림이 진짜 실패를 묻지 않게)
+        print(f"만족도 기록 {now}건 (학습에 {MIN_ROWS}건 필요) → 재학습 안 함")
+        return {"status": "skipped", "labels": now, "champion_labels": before, "monitor": drift,
+                "shadow_review": review}
     m = train_challenger(db, source, artifact_dir, test_from)
     version = m["version"]
     best = min(m["rule_mae"], m.get("champion_mae", float("inf")))

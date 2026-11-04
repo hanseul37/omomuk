@@ -1,3 +1,7 @@
+import sys
+
+from openai import APIError
+
 from lunch.llm.client import LLMFormatError, chat_json
 from lunch.negotiation.agents import check_text, history_lines, render
 from lunch.negotiation.protocol import Message, State
@@ -23,6 +27,10 @@ def decide(s: State, rnd: int) -> tuple[Message, dict]:
                                name="중재자 판정")
     except LLMFormatError as e:
         obj, usage = rule, e.usage | {"fallback": "format", "violation": (e.usage.get("violations") or [None])[-1]}
+    except APIError as e:  # 판정은 코드가 이미 정했다. 이유 문장만 규칙으로 쓰고 협상은 끝낸다
+        obj, usage = rule, {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": "api-error", "attempts": 0,
+                            "fallback": "api"}
+        print(f"[규칙 대체] 중재자: API 실패 {e}", file=sys.stderr)
     # LLM이 다른 식당을 골라도 코드 판정으로 덮어쓴다.
     return obj.model_copy(update={"agent": "mediator", "round": rnd, "action": "decide",
                                   "target_restaurant_id": winner}), usage
