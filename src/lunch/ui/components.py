@@ -317,6 +317,15 @@ def transcript(data: dict, names: dict[str, str], details: bool = False, me: str
     order = json.loads(neg["participants"])
     msgs = [Message.model_validate_json(r["raw"]) for r in data["messages"]]
     shortlist = json.loads(neg["context"]).get("shortlist", [])
+    # 결과가 먼저: 대화는 라운드가 길어 결과가 맨 아래로 밀린다
+    if neg["result_restaurant_id"] and msgs:
+        res = {"status": neg["status"], "rounds": neg["rounds"], "concessions": data["concessions"],
+               "restaurant": data["candidates"][neg["result_restaurant_id"]],
+               "backups": [data["candidates"][r] for r in json.loads(neg["context"]).get("backups", [])
+                           if r in data["candidates"]]}
+        result_card(res, msgs[-1], names)
+    elif neg["status"] == "failed":
+        st.error("이 협상은 중간에 실패했어요.")
     if msgs:
         html(board_html(msgs, data["candidates"], shortlist, names, order, done=bool(neg["result_restaurant_id"])))
     with st.expander("후보 식당 보기"):
@@ -336,14 +345,6 @@ def transcript(data: dict, names: dict[str, str], details: bool = False, me: str
         html(scene_html(rnd, upto, order, names, data["candidates"], shortlist, me=me))
         with st.expander(f"{rnd}라운드 대화 자세히"):
             html(bubbles)
-    if neg["result_restaurant_id"] and msgs:
-        res = {"status": neg["status"], "rounds": neg["rounds"], "concessions": data["concessions"],
-               "restaurant": data["candidates"][neg["result_restaurant_id"]],
-               "backups": [data["candidates"][r] for r in json.loads(neg["context"]).get("backups", [])
-                           if r in data["candidates"]]}
-        result_card(res, msgs[-1], names)
-    elif neg["status"] == "failed":
-        st.error("이 협상은 중간에 실패했어요.")
     if details:
         st.caption(f"LLM {neg['llm_models']} · 프롬프트 {neg['prompt_version']} · 예측 {neg['predictor_version']}"
                    f" · 총 토큰 {neg['total_tokens']}")

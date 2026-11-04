@@ -73,7 +73,7 @@ with tab_today:
                f"입력 {len(inputs) - len(skipped)}명"
                + (f" · 빠짐: {', '.join(names.get(u, u) for u in skipped)}" if skipped else ""))
     if today_info["negotiation_id"]:
-        st.warning("오늘 협상은 이미 끝났어요. 지금 입력하면 내일 협상에는 반영되지 않아요.")
+        st.info("오늘 협상은 끝났어요. 결과는 '오늘 결과' 탭에서 볼 수 있어요.")
     if not logged_in:
         ask_login()
     else:
