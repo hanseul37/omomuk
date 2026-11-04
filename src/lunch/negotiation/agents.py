@@ -88,6 +88,9 @@ def candidate_lines(s: State, rids, uid=None) -> str:
 HISTORY_TAIL = re.compile(r"\s*(\[근거:[^\]]*\]|/ 양보 조건:.*)\s*$")
 
 
+REPEAT_RATIO = 0.75  # 0.65는 다른 말을 해도 걸려 규칙 발언 대체의 대부분을 차지했다 (docs/troubleshooting.md 18번)
+
+
 def history_lines(s: State) -> str:
     if not s.history:
         return "(아직 없음)"
@@ -229,8 +232,13 @@ def copies_others(uid: str, reason: str, s: State) -> bool:
 
 
 def repeats_myself(uid: str, reason: str, s: State) -> bool:
-    """지난 내 발언과 거의 같은 문장 (단어 몇 개만 바꾼 되풀이)."""
-    return any(difflib.SequenceMatcher(None, reason, h.reason).ratio() > 0.65
+    """지난 내 발언과 거의 같은 문장 (단어 몇 개만 바꾼 되풀이).
+    식당 이름은 빼고 비교한다: 같은 곳을 미는 사람은 매번 이름을 말해서, 짧은 발언은 이름만으로 비슷해진다."""
+    names = sorted({n for r in s.candidates.values() if r.get("name") for n in (r["name"], r["name"].split()[0])},
+                   key=len, reverse=True)
+    strip = (lambda t: re.sub("|".join(map(re.escape, names)), "", t)) if names else (lambda t: t)
+    mine = strip(reason)
+    return any(difflib.SequenceMatcher(None, mine, strip(h.reason)).ratio() > REPEAT_RATIO
                for h in s.history if h.agent == uid)
 
 

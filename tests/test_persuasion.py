@@ -130,6 +130,9 @@ def test_near_repeat_rejected_and_overused_phrases_listed():
         agents.make_check("a", 3, s)(say("a", 3, "support", "x", reason="오늘은 밥이 정말 간절하거든요. 가쯔미는 돈까스에 밥이 잘 어울려요."))
     agents.make_check("a", 3, s)(say("a", 3, "support", "x", reason="수아님, 샐러드도 좋지만 든든하게 돈까스 어때요?"))
     assert agents.overused(s) == "'다 같이', '같이 가요'"
+    # 같은 식당 이름이 들어가 비슷해 보일 뿐인 다른 말은 반복이 아니다
+    s.history = [say("a", 2, "support", "x", reason="가쯔미 돈까스가 바삭해서 좋아요.")]
+    agents.make_check("a", 3, s)(say("a", 3, "support", "x", reason="가쯔미면 저도 우동 때문에 좋아요."))
 
 
 def test_argument_target_by_name_is_resolved_and_unverifiable_dropped():
