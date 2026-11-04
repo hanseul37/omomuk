@@ -4,6 +4,7 @@
 허용 폭 = 태도 기본값 + 라운드마다 조금씩 + 지난 라운드에 나를 향해 나온 '확인된' 근거들.
 """
 import re
+from dataclasses import dataclass, field
 
 from lunch.kakao import text_tags
 from lunch.negotiation.protocol import Argument, Message, State
@@ -162,6 +163,32 @@ def swayed(s: State, uid: str, rnd: int) -> tuple[str | None, list[str]]:
         if loss <= base_tolerance(s, uid, rnd) + bonus and (best is None or worst(s, rid) > worst(s, best[0])):
             best = (rid, reasons + [f"다 같이 보면 더 공평함 (가장 아쉬운 사람 {worst(s, leader):.1f} → {worst(s, rid):.1f})"])
     return best or (None, [])
+
+
+@dataclass
+class Stance:
+    """한 차례에 코드가 정한 이 사람의 입장. 규칙 발언·지시문·검사·기록이 모두 이것만 읽는다.
+    우선순위: 더 공평한 절충안으로 옮김(move_to) > 선두를 받아들임(accepts) > 자유롭게 말함."""
+    move_to: str | None = None   # 옮겨 갈 절충안
+    move_why: list[str] = field(default_factory=list)
+    accepts: bool = False        # 선두에 support·concede 해야 함 (move_to가 있으면 False)
+    reasons: list[str] = field(default_factory=list)  # 근거 때문에 받아들였으면 그 근거들 (없으면 양보)
+    gap: float = 0.0             # 선두가 내 최선보다 낮은 정도
+    tolerance: float = 0.0       # 받아들일 수 있는 차이
+
+    def persuaded_by(self, target: str) -> str | None:
+        """기록할 설득 근거: 절충안으로 옮겼거나, 근거로 선두를 받아들였을 때만."""
+        if self.move_to:
+            return "; ".join(self.move_why) if target == self.move_to and self.move_why else None
+        return "; ".join(self.reasons) if self.accepts and self.reasons else None
+
+
+def stance(s: State, uid: str, rnd: int) -> Stance:
+    if rnd == 1:
+        return Stance()
+    alt, why = swayed(s, uid, rnd)
+    accepts, reasons, gap, tol = persuasion(s, uid, rnd)
+    return Stance(alt, why, accepts and not alt, reasons, gap, tol)
 
 
 def compromise(s: State) -> str:

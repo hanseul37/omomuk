@@ -1,7 +1,7 @@
 import pytest
 
 from lunch.negotiation import agents
-from lunch.negotiation.persuasion import compromise, objectors, persuasion, swayed, verify
+from lunch.negotiation.persuasion import compromise, objectors, persuasion, stance, swayed, verify
 from lunch.negotiation.protocol import Argument, Message, State
 
 USERS = {"a": {"name": "지훈", "private": {}, "negotiation_style": "stubborn", "preferences": {}},
@@ -118,6 +118,9 @@ def test_fairer_counter_proposal_wins_over_sticky_leader():
         agents.make_check("b", 3, s)(say("b", 3, "support", "y", reason="저는 샐러디가 좋아요"))
     agents.make_check("b", 3, s)(say("b", 3, "support", "x", reason="지훈님 말대로 우동이 있으면 저도 괜찮아요"))
     assert swayed(s, "a", 3) == (None, [])  # 자기 절충안을 미는 사람은 옮겨 갈 곳이 없다
+    st = stance(s, "b", 3)  # 옮겨 가는 게 받아들이는 것보다 앞선다: 기록되는 설득 근거도 절충안 쪽
+    assert st.move_to == "x" and not st.accepts
+    assert "우동" in st.persuaded_by("x") and st.persuaded_by("y") is None
 
 
 def test_near_repeat_rejected_and_overused_phrases_listed():

@@ -75,7 +75,7 @@ flowchart TB
 | 한마디 해석 | `note.py`, `prompts/note.md` | 자유 입력 한마디 | LLM이 오늘의 취향 선택지(JSON)로 바꾸고, 선택지에 없는 값은 검증에서 거부 | 취향 답변 (버튼 값이 우선) |
 | 협상 엔진 | `negotiation/engine.py` | 참여자, 오늘의 취향 | 후보 거르기·뽑기, 라운드 진행, 합의 판정, 양보 포인트, 2·3순위 | 협상 결과, 발언 로그 |
 | 에이전트 | `negotiation/agents.py`, `prompts/agent.md` | 그 사람의 프로필·캐릭터·예상 만족도·대화 기록 | LLM 발언 생성과 검사(형식, 존댓말, 비공개, 근거 사실 여부), 실패하면 규칙 발언 | 발언 1개 (JSON) |
-| 설득 검증 | `negotiation/persuasion.py` | 발언의 근거(arguments) | 메뉴·양보 이력·전체 순위와 대조, 듣는 사람의 허용 폭 계산 | 설득 여부와 이유 |
+| 설득 검증 | `negotiation/persuasion.py` | 발언의 근거(arguments) | 메뉴·양보 이력·전체 순위와 대조, 듣는 사람의 허용 폭 계산. 차례마다 입장(`stance`: 절충안으로 옮김 > 선두를 받아들임 > 자유 발언)을 한 번 정해 지시문·규칙 발언·검사·기록이 같이 씀 | 입장, 설득 근거 |
 | 중재자 | `negotiation/mediator.py`, `prompts/mediator.md` | 끝까지 갈린 협상 | 판정은 코드가, 판정 이유만 LLM이 작성 | 판정 발언 |
 | LLM 클라이언트 | `llm/` | 메시지, pydantic 스키마 | OpenAI 호환 호출, 속도 제한(Redis로 모든 프로세스가 공유), 429/5xx 백오프, 형식 오류 최대 4회 재시도, Langfuse 추적 | 검증된 객체, 토큰·지연 시간 |
 | 예측 | `predictor/` | 사람·식당·상황 | 예상 만족도 1~5 | `{(user, restaurant): score}` |

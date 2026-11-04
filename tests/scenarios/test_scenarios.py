@@ -59,7 +59,7 @@ def test_2_majority_preference(conn):
 
 
 def test_3_and_7_deadlock_ends_with_mediator_decision(conn, monkeypatch):
-    def always_object(uid, rnd, s):
+    def always_object(uid, rnd, s, st=None):
         target = s.ranked(uid)[0] if rnd == 1 else s.leader()
         action = "propose" if rnd == 1 else "object"
         return Message(agent=uid, round=rnd, action=action, target_restaurant_id=target, reason="싫어요.")
