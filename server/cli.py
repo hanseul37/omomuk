@@ -296,14 +296,20 @@ def eval_cmd(args) -> None:
 def train_cmd(args) -> None:
     import os
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+    from server.ml.registry import model_name
     from server.ml.train import train
+    from server.storage.db import db_url
+    if args.source == "real":  # 모델 이름이 학습한 DB를 따르게 (데모 데이터가 lunch-real로 들어가지 않게)
+        os.environ["DATABASE_URL"] = db_url(args.db)
     try:
         m = train(args.db, args.source)
     except ValueError as e:
         sys.exit(f"학습 실패: {e}")
-    print(f"학습 {m['train_rows']}건, 평가 {m['test_rows']}건 → lunch-{args.source} v{m['version']}")
+    print(f"학습 {m['train_rows']}건, 평가 {m['test_rows']}건 → {model_name(args.source)} v{m['version']}")
     print(f"평가 MAE: 모델 {m['mae']:.3f} | 규칙 기반 {m['rule_mae']:.3f} | 평균값 {m['mean_mae']:.3f}  "
           f"(RMSE 모델 {m['rmse']:.3f}, 규칙 {m['rule_rmse']:.3f})")
+    if "pair_acc" in m:
+        print(f"순서 맞히기: 모델 {m['pair_acc']:.3f} | 규칙 기반 {m['rule_pair_acc']:.3f}  (0.5면 찍기 수준)")
     print("중요 피처: " + ", ".join(list(m["importance"])[:6]))
     print("champion 승격은 재학습 파이프라인이 관문을 보고 정해요: lunch pipeline run")
 
