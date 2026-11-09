@@ -18,7 +18,7 @@ function Speech({ text, names, candidates, mine }: { text: string; names: Names;
 export function Ticket({ d, names }: { d: Detail; names: Names }) {
   const neg = d.negotiation
   const r = d.candidates[neg.result_restaurant_id!]
-  const ctx = parseJSON<{ date?: string; backups?: string[] }>(neg.context, {})
+  const ctx = parseJSON<{ date?: string; backups?: string[]; test?: boolean }>(neg.context, {})
   const backups = (ctx.backups ?? []).map((id) => d.candidates[id]).filter(Boolean)
   const msgs = d.messages.map((m) => parseJSON<Message | null>(m.raw, null)).filter(Boolean) as Message[]
   const judge = neg.status === 'decided' ? msgs.at(-1)?.reason : null
@@ -26,7 +26,7 @@ export function Ticket({ d, names }: { d: Detail; names: Names }) {
   return (
     <article className="overflow-hidden rounded-2xl border-2 border-ink bg-sheet shadow-[5px_5px_0_rgba(42,36,32,.1)]">
       <div className="relative bg-[#FFF2E8] px-5 pb-4 pt-4 pr-24">
-        <p className="text-sm text-muted">{dayLabel(ctx.date ?? neg.created_at)} 점심 · {neg.rounds}라운드</p>
+        <p className="text-sm text-muted">{ctx.test && <b className="mr-1.5 text-mine">🧪 테스트 협상</b>}{dayLabel(ctx.date ?? neg.created_at)} 점심 · {neg.rounds}라운드</p>
         <h2 className="mt-1 font-print text-[2rem] leading-tight">{r.name}</h2>
         <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[#4A423C]">
           {r.category} · 도보 {r.walk_min}분
@@ -57,9 +57,10 @@ export function Ticket({ d, names }: { d: Detail; names: Names }) {
 }
 
 /** 라운드 하나: 탁자(지금 선두)와 둘러앉은 사람들의 발언. 내 대리인은 오른쪽. */
-function Round({ rnd, upto, order, names, face, candidates, shortlist, me, details, freshFrom }: {
+function Round({ rnd, upto, order, names, face, candidates, shortlist, me, details, freshFrom, verdict }: {
   rnd: number; upto: Message[]; order: string[]; names: Names; face?: Record<string, string>; candidates: Record<string, Restaurant>
   shortlist: string[]; me: string | null; details?: boolean; freshFrom?: number
+  verdict?: string // 중재자가 정한 식당 (판정으로 끝난 협상의 마지막 라운드): 탁자에 선두 대신 판정을 보인다
 }) {
   const said = new Map(upto.filter((m) => m.round === rnd && m.agent !== 'mediator').map((m) => [m.agent, m]))
   const { pool, backers } = standings(upto, shortlist)
@@ -69,10 +70,12 @@ function Round({ rnd, upto, order, names, face, candidates, shortlist, me, detai
       <div className="mb-3 flex items-center gap-3">
         <span className="rounded-md bg-ink px-2.5 py-1 text-sm font-extrabold text-white">{rnd}라운드</span>
         <div className="wood grid size-[4.6rem] shrink-0 place-content-center rounded-full px-1 text-center text-[.66rem] leading-tight text-white" role="img"
-          aria-label={lead ? `지금 선두 ${candidates[lead].name}` : '아직 의견이 갈림'}>
-          {lead ? <><span className="opacity-90">선두</span><b className="text-[.74rem]">{clip(shortName(candidates[lead].name), 5)}</b></> : '갈려요'}
+          aria-label={verdict ? `중재자 판정 ${candidates[verdict].name}` : lead ? `지금 선두 ${candidates[lead].name}` : '아직 의견이 갈림'}>
+          {verdict ? <><span className="opacity-90">판정</span><b className="text-[.74rem]">{clip(shortName(candidates[verdict].name), 5)}</b></>
+            : lead ? <><span className="opacity-90">선두</span><b className="text-[.74rem]">{clip(shortName(candidates[lead].name), 5)}</b></> : '갈려요'}
         </div>
-        <p className="text-sm text-muted">{rnd === 1 ? '각자 가고 싶은 곳을 말해요' : lead ? `${candidates[lead].name}에 모이는 중` : '의견이 갈려요'}</p>
+        <p className="text-sm text-muted">{verdict ? `끝까지 갈려서 중재자가 ${candidates[verdict].name}(으)로 정했어요`
+          : rnd === 1 ? '각자 가고 싶은 곳을 말해요' : lead ? `${candidates[lead].name}에 모이는 중` : '의견이 갈려요'}</p>
       </div>
       <ul className="space-y-3">
         {order.map((u) => {
@@ -131,7 +134,8 @@ export function Transcript({ d, names, face, me, details = false, freshFrom }: {
   const judge = msgs.find((m) => m.agent === 'mediator')
   const round = (r: number) => (
     <Round rnd={r} upto={msgs.filter((m) => m.round <= r)} order={order} names={names} face={face} candidates={d.candidates}
-      shortlist={shortlist} me={me} details={details} freshFrom={r === last ? freshFrom : undefined} />)
+      shortlist={shortlist} me={me} details={details} freshFrom={r === last ? freshFrom : undefined}
+      verdict={r === last && neg.status === 'decided' ? neg.result_restaurant_id ?? undefined : undefined} />)
   return (
     <div className="space-y-3">
       {neg.result_restaurant_id && <Ticket d={d} names={names} />}

@@ -244,11 +244,12 @@ export function History({ me, names, face }: { me: string; names: Names; face: R
       <h1 className="text-2xl font-extrabold tracking-tight">지난 점심</h1>
       <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((n) => {
-          const day = parseJSON<{ date?: string }>(n.context, {}).date ?? n.created_at
+          const ctx = parseJSON<{ date?: string; test?: boolean }>(n.context, {})
+          const day = ctx.date ?? n.created_at
           return (
             <li key={n.id}><button onClick={() => setPick(n.id)}
               className={`w-full rounded-2xl border-2 bg-sheet px-4 py-3 text-left transition hover:-translate-y-0.5 ${n.status === 'failed' ? 'border-line' : 'border-ink'}`}>
-              <p className="text-sm text-muted">{dayLabel(day)}</p>
+              <p className="text-sm text-muted">{dayLabel(day)}{ctx.test && <span className="ml-2 font-semibold text-mine">🧪 테스트</span>}</p>
               <p className={`mt-0.5 font-print text-xl ${n.status === 'failed' ? 'text-muted' : ''}`}>{n.restaurant ?? (n.status === 'running' ? '협상 중…' : '결과 없음')}</p>
               <p className="mt-1 text-sm text-muted">{n.status === 'agreed' ? '전원 합의' : n.status === 'decided' ? '중재자 판정' : n.status === 'failed' ? '중간에 멈춤' : '진행 중'} · {n.rounds ?? 0}라운드</p>
             </button></li>)
