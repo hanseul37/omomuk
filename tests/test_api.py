@@ -127,3 +127,26 @@ def test_meta_and_note_parsed_on_save(db):
     assert "tastes" not in r["answers"]  # 빈 선택은 저장하지 않는다
     r = c.put("/days/2026-11-09/inputs/u_sua", params={"parse": 1}, json={"note": "국물 땡겨요"}).json()
     assert r["understood"] is None and r["answers"]["note_parsed"] == {"kinds": ["국물"]}  # 같은 한마디는 다시 해석 안 함
+
+
+def test_test_negotiation_is_kept_out_of_the_real_day(db, monkeypatch):
+    import json
+    from server.storage.db import negotiation_on, pending_feedback
+    monkeypatch.setattr("rq.get_current_job", lambda: None)
+    monkeypatch.setattr(worker, "notify", lambda *a, **k: None)
+    nid = worker.negotiate(ALL, "2026-11-09", force=True)  # 화면의 테스트 협상
+    conn = connect()
+    ctx = json.loads(conn.execute("SELECT context FROM negotiations WHERE id = ?", (nid,)).fetchone()["context"])
+    assert ctx["test"] is True and ctx["weekday"] == "Mon"  # 요일은 협상 날짜 기준
+    assert negotiation_on(conn, "2026-11-09") is None  # 11시 협상을 막지 않는다
+    assert all(p["id"] != nid for p in pending_feedback(conn))  # 별점을 묻지 않는다
+    assert not conn.execute("SELECT 1 FROM concessions WHERE negotiation_id = ?", (nid,)).fetchall()  # 양보 포인트 없음
+    real = worker.negotiate(None, "2026-11-09")  # 11시 협상은 그대로 돈다
+    assert real and negotiation_on(conn, "2026-11-09")["id"] == real
+    conn.close()
+
+
+def test_today_is_team_time():
+    from datetime import datetime, timedelta, timezone
+    from server.daily import today
+    assert today() == datetime.now(timezone(timedelta(hours=9))).date().isoformat()

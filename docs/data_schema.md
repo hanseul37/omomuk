@@ -24,13 +24,13 @@ Postgres를 씁니다. 스키마의 원본은 `server/storage/migrations`이고,
   점심 후보에서 빼지만, 메뉴판에 구이가 아닌 점심 메뉴(예: 점심특선 김치찌개)가 등록되면 다시 후보에 넣습니다.
 
 ## negotiations
-- id, created_at, participants (json), context (json: 요일, 날씨),
+- id, created_at, participants (json), context (json: 날짜, 요일, 날씨, 화면의 테스트 협상이면 `test: true`),
   prompt_version, predictor_version, llm_models (json),
   status (running | agreed | decided | failed), result_restaurant_id,
   rounds, total_tokens, cost_usd, source (real | sim)
 
 ## daily_inputs: 출근 후 점심 전까지 입력하는 오늘의 취향
-- date (로컬 YYYY-MM-DD), user_id, answers (json: 종류, 맛, 양, 피할 음식, 오늘 거리, 한마디), updated_at
+- date (팀 시간 KST 기준 YYYY-MM-DD), user_id, answers (json: 종류, 맛, 양, 피할 음식, 오늘 거리, 한마디), updated_at
 - PK (date, user_id). 질문 목록은 `server/preferences.py`에 있습니다.
 
 ## daily_notes

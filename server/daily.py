@@ -1,8 +1,8 @@
 """하루 한 번 점심 협상 (작업 스케줄러·화면 버튼 공용).
 기본은 팀 전체가 참여한다. 입력을 안 한 사람은 프로필로, '오늘 빠져요'를 누른 사람만 빠진다."""
 import os
-from datetime import date
 
+from server.ml.features import today  # noqa: F401 (화면·API·워커가 여기서 가져간다)
 from server.negotiation.engine import run_negotiation
 from server.storage.db import daily_inputs, negotiation_on
 from server.storage.pg import PgConnection as Connection
@@ -10,8 +10,7 @@ from server.storage.pg import PgConnection as Connection
 RUN_AT = os.environ.get("LUNCH_RUN_AT", "11:00")  # 화면 안내용. 실제 실행 시각은 작업 스케줄러 설정
 
 
-def today() -> str:
-    return date.today().isoformat()
+
 
 
 def participants(conn: Connection, day: str) -> tuple[list[str], dict[str, dict]]:

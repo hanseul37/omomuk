@@ -97,7 +97,8 @@ class RuleBasedPredictor:
         """(user_id, restaurant_id): as_of(협상 날짜, 없으면 지금) 기준 최근 RECENT_DAYS일 안에 결과로 정해진 곳.
         시뮬레이터가 예측기 하나를 계속 쓰므로 생성자가 아니라 예측할 때마다 읽는다."""
         rows = self.conn.execute(
-            "SELECT participants, result_restaurant_id FROM negotiations WHERE status IN ('agreed', 'decided') "
+            "SELECT participants, result_restaurant_id, context FROM negotiations WHERE status IN ('agreed', 'decided') "
             "AND created_at >= ? AND created_at < ?",
             (ts(as_of, -(days or self.RECENT_DAYS)), ts(as_of)))  # 그날 결과는 빼야 학습 때 다시 계산해도 같다
-        return {(u, r["result_restaurant_id"]) for r in rows for u in json.loads(r["participants"])}
+        return {(u, r["result_restaurant_id"]) for r in rows if not json.loads(r["context"] or "{}").get("test")
+                for u in json.loads(r["participants"])}  # 테스트 협상은 실제로 간 곳이 아니다

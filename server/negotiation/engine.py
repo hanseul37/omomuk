@@ -9,7 +9,7 @@ from server.negotiation.persuasion import compromise, objectors
 from server.negotiation.protocol import Message, State
 from server.predictor.interface import Predictor, get_predictor
 from server.preferences import CHARACTER_STYLE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
-from server.ml.features import FEATURE_VERSION, FeatureBuilder, dump_row
+from server.ml.features import FEATURE_VERSION, FeatureBuilder, dump_row, today as features_today
 from server.storage.db import attach_menus, closed_on, rating_details, ts
 from server.storage.pg import PgConnection as Connection
 
@@ -144,7 +144,9 @@ def run_negotiation(conn: Connection, user_ids: list[str], notes: dict[str, str]
 def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_message, answers, on_start) -> dict:
     answers = answers or {}
     notes = notes or {u: a["note"] for u, a in answers.items() if a.get("note")}
-    context = {"weekday": date.today().strftime("%a")} | (context or {})
+    context = context or {}
+    # 요일은 협상하는 날짜 기준 (실행한 날이 아니라). 날짜가 없으면 오늘(팀 시간)
+    context = {"weekday": date.fromisoformat(context.get("date") or features_today()).strftime("%a")} | context
     predictor = predictor or get_predictor(conn)
     users = load_users(conn, user_ids)
     for uid, u in users.items():  # 오늘 고른 태도·캐릭터가 프로필 기본값보다 우선한다
@@ -219,7 +221,7 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
         # 결과가 마음에 안 들 때 바로 바꿀 수 있게 그룹 점수 순 2·3순위를 함께 남긴다.
         backups = [r for r in sorted(s.candidates, key=s.group_score, reverse=True) if r != result][:2]
         first = {m.agent: m.target_restaurant_id for m in s.history if m.round == 1}
-        concessions = {u: 0.5 if s.ranked(u)[1:2] == [result] else 1.0
+        concessions = {} if context.get("test") else {u: 0.5 if s.ranked(u)[1:2] == [result] else 1.0
                        for u in user_ids if first[u] != result}
         with conn:
             conn.executemany("INSERT INTO concessions (user_id, negotiation_id, points) VALUES (?, ?, ?)",

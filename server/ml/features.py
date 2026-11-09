@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 
@@ -23,6 +23,12 @@ NUMERIC = (["walk_min", "price", "wanted_match", "avoided", "walk_limit", "has_i
 FEATURES = CATEGORICAL + NUMERIC
 FEATURE_VERSION = hashlib.sha256(",".join(FEATURES).encode()).hexdigest()[:8]  # 피처 목록이 바뀌면 기록값을 안 쓴다
 
+
+
+
+def today() -> str:
+    """팀 시간(KST) 오늘. 컨테이너 시계는 UTC라 date.today()는 오전 9시 전에 어제가 된다."""
+    return datetime.now(timezone(timedelta(hours=9))).date().isoformat()
 
 class History:
     """사람·식당·분류·태그별 만족도 누적 (합, 건수)과 마지막 방문일."""
@@ -48,7 +54,7 @@ class History:
         return self.stat("u", uid)[1]
 
     def row(self, uid: str, r: dict, answers: dict, context: dict, rule_score: float) -> dict:
-        day = context.get("date") or date.today().isoformat()
+        day = context.get("date") or today()
         last = self.last.get((uid, r["id"]))
         walk = walk_limit(answers)
         opts = options(r)
@@ -92,7 +98,7 @@ class FeatureBuilder:
         self.upto = as_of
 
     def rows(self, user_ids, restaurant_ids, context: dict, rule_scores=None) -> dict[tuple[str, str], dict]:
-        self.sync(context.get("date") or date.today().isoformat())
+        self.sync(context.get("date") or today())
         scores = rule_scores or self.rule.predict(user_ids, restaurant_ids, context)
         answers = context.get("answers", {})
         return {(u, r): self.hist.row(u, self.restaurants[r], answers.get(u, {}), context, scores[(u, r)])

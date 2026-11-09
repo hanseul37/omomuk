@@ -195,12 +195,14 @@ def attach_menus(conn: Connection, restaurants: dict[str, dict]) -> dict[str, di
 def pending_feedback(conn: Connection, days: int = 2) -> list[dict]:
     """최근 결과가 난 협상 중 아직 만족도를 안 낸 참여자 목록."""
     rows = conn.execute(
-        "SELECT n.id, n.created_at, n.participants, r.id AS rid, r.name AS restaurant FROM negotiations n "
+        "SELECT n.id, n.created_at, n.participants, n.context, r.id AS rid, r.name AS restaurant FROM negotiations n "
         "JOIN restaurants r ON r.id = n.result_restaurant_id "
         "WHERE n.status IN ('agreed', 'decided') AND n.source = 'real' AND n.created_at >= ? "
         "ORDER BY n.id DESC", (ts(days=-days),)).fetchall()
     out = []
     for n in rows:
+        if json.loads(n["context"]).get("test"):  # 테스트 협상에는 별점을 묻지 않는다 (학습 데이터에 섞이지 않게)
+            continue
         done = {r[0] for r in conn.execute("SELECT user_id FROM feedback WHERE negotiation_id = ?", (n["id"],))}
         users = [u for u in json.loads(n["participants"]) if u not in done]
         if users:
@@ -279,7 +281,7 @@ def negotiation_on(conn: Connection, day: str) -> Row | None:
     """그날 결과가 난 마지막 협상."""
     # JSON 함수는 DB마다 달라서 최근 것만 읽어 파이썬에서 고른다
     rows = conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') ORDER BY id DESC LIMIT 200")
-    return next((r for r in rows if json.loads(r["context"]).get("date") == day), None)
+    return next((r for r in rows if (c := json.loads(r["context"])).get("date") == day and not c.get("test")), None)
 
 
 def list_negotiations(conn: Connection, limit: int = 50) -> list[Row]:

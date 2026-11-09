@@ -69,7 +69,8 @@ def negotiate(users: list[str] | None, day: str | None, force: bool = False) -> 
             note(message=f"참여하는 사람이 {len(people)}명이라 협상하지 않았어요 (2명 이상 필요).")
             return None
         try:
-            res = run_negotiation(conn, people, answers=answers, context={"date": day},
+            # 테스트 협상은 표시를 남겨 그날 실제 협상·별점·양보 포인트·최근 간 곳에서 뺀다
+            res = run_negotiation(conn, people, answers=answers, context={"date": day} | ({"test": True} if force else {}),
                                   on_start=lambda nid: note(negotiation_id=nid))
         except Exception as e:
             notify("ops", "⚠️ 협상 실패", [f"{day} · 참여 {len(people)}명", f"{type(e).__name__}: {e}"[:500]], level="error")
