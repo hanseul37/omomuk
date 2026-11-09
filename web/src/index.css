@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+/* 점심 협상: 귤색 브랜드, 나무 탁자, 붉은 도장, 식권. 글꼴은 Pretendard, 도장과 식권 식당 이름만 고운바탕 */
+@theme {
+  --font-sans: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-print: "Gowun Batang", serif;
+  --color-paper: #FFF9F3;
+  --color-sheet: #FFFFFF;
+  --color-ink: #2A2420;
+  --color-muted: #7A6F66;
+  --color-line: #EADFD5;
+  --color-brand: #FF6B2C;
+  --color-brand-soft: #FFEBDD;
+  --color-mine: #B8461B;
+  --color-wood: #C98B55;
+  --color-wood-dark: #8A5530;
+  --color-seal: #C8322B;
+  --color-gold: #9A7416;
+  --color-idea: #2F5582;
+}
+
+html, body { background: var(--color-paper); color: var(--color-ink); }
+html { scroll-padding: 4.5rem 0 6rem; } /* 포커스·스크롤된 요소가 위 머리말·아래 탭바에 가리지 않게 */
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; word-break: keep-all; }
+:focus-visible { outline: 2.5px solid var(--color-brand); outline-offset: 2px; border-radius: 8px; }
+
+/* 원목 탁자 */
+.wood {
+  background: radial-gradient(circle at 38% 32%, #EBC08F, #C98B55 66%, #A86E3F);
+  box-shadow: 0 9px 0 var(--color-wood-dark);
+}
+
+/* 도장: 두 글자 세로쓰기, 살짝 기울여 찍힘 */
+.seal {
+  display: grid; place-items: center; writing-mode: vertical-rl; font-family: var(--font-print); font-weight: 700;
+  border: 2.5px double currentColor; border-radius: 7px; background: #fff; transform: rotate(-9deg); opacity: .93;
+  letter-spacing: .05em; line-height: 1.05;
+}
+.stamp-in { animation: stamp .38s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes stamp { from { transform: rotate(-9deg) scale(1.8); opacity: 0; } to { transform: rotate(-9deg) scale(1); opacity: .93; } }
+
+/* 실시간 발언이 올라올 때 */
+.pop-in { animation: pop .32s ease-out both; }
+@keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* 식권 절취선의 양쪽 홈 */
+.perforation { position: relative; border-top: 2px dashed #D9C8BA; }
+.perforation::before, .perforation::after {
+  content: ""; position: absolute; top: -12px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--color-paper); border: 2px solid var(--color-ink);
+}
+.perforation::before { left: -13px; }
+.perforation::after { right: -13px; }
+
+.typing span { display: inline-block; width: 5px; height: 5px; margin-left: 3px; border-radius: 50%;
+  background: var(--color-muted); animation: blink 1.2s infinite; }
+.typing span:nth-child(2) { animation-delay: .2s; } .typing span:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp-in, .pop-in, .typing span { animation: none; }
+}

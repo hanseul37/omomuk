@@ -38,20 +38,17 @@ services:
       postgres: {condition: service_healthy}
 
   # ---------- 앱 ----------
-  ui:  # 화면은 API만 부른다. DB 주소·비밀값(.env)을 주지 않는다
-    build: .
-    image: lunch:latest
+  web:  # 화면 (React, nginx). /api/는 안쪽의 앱 API로 넘긴다. 밖에 여는 포트는 이것 하나
+    build: ./web
+    image: lunch-web:latest
     restart: unless-stopped
-    command: streamlit run src/lunch/ui/app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
-    environment:
-      LUNCH_API_URL: http://api:8700
-    ports: ["8501:8501"]
+    ports: ["8501:80"]
     depends_on: {api: {condition: service_healthy}}
 
   api:
     <<: *lunch
     command: lunch api --port 8700
-    ports: ["127.0.0.1:8700:8700"]  # API는 인증이 없어 이 PC에서만. 화면은 내부망(api:8700)으로 붙는다
+    ports: ["127.0.0.1:8700:8700"]  # API는 인증이 없어 이 PC에서만. 화면(web)은 내부망(api:8700)으로 붙는다
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8700/health"]
       interval: 5s
