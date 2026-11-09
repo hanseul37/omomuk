@@ -20,7 +20,7 @@
 }
 
 html, body { background: var(--color-paper); color: var(--color-ink); }
-html { scroll-padding: 4.5rem 0 6rem; } /* 포커스·스크롤된 요소가 위 머리말·아래 탭바에 가리지 않게 */
+html { scroll-padding-top: 5rem; } /* 포커스·스크롤된 요소가 위 머리말에 가리지 않게 */
 body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; word-break: keep-all; }
 :focus-visible { outline: 2.5px solid var(--color-brand); outline-offset: 2px; border-radius: 8px; }
 

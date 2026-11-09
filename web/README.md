@@ -13,7 +13,7 @@ npm run build   # dist/
 
 | 파일 | 내용 |
 |---|---|
-| `src/App.tsx` | 머리말, 별점 알림 띠, 아래 탭바, 사람 고르기 |
+| `src/App.tsx` | 머리말과 위쪽 메뉴, 별점 알림 띠, 사람 고르기 |
 | `src/screens.tsx` | 오늘(탁자·빠른 선택), 취향, 기록, 별점, 프로필 |
 | `src/Negotiation.tsx` | 식권, 라운드 장면, 실시간 중계(SSE) |
 | `src/lib.ts` | 탁자 현황, 선두, 이름 표시, 날짜·남은 시간 (팀 시간 KST) |

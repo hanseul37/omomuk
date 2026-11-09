@@ -39,8 +39,8 @@ export function Picker({ users, face, onPick, onNew }: { users: User[]; face: Re
 }
 
 // ---------- 오늘 ----------
-function TableRing({ people, inputs, me, names, face, runAt }: {
-  people: string[]; inputs: Day['inputs']; me: string; names: Names; face: Record<string, string>; runAt: string
+function TableRing({ people, inputs, me, names, face, runAt, done }: {
+  people: string[]; inputs: Day['inputs']; me: string; names: Names; face: Record<string, string>; runAt: string; done: boolean
 }) {
   const [left, setLeft] = useState(() => untilRun(runAt))
   useEffect(() => { const t = setInterval(() => setLeft(untilRun(runAt)), 30_000); return () => clearInterval(t) }, [runAt])
@@ -50,7 +50,7 @@ function TableRing({ people, inputs, me, names, face, runAt }: {
     <div className="relative mx-auto aspect-square w-full max-w-[21rem]" role="img" aria-label={`오늘 ${runAt} 협상, 참여 ${people.length}명, ${left}`}>
       <div className="wood absolute inset-[26%] grid place-content-center rounded-full text-center text-white">
         <b className="text-[2.1rem] font-extrabold leading-none tracking-tight">{runAt}</b>
-        <span className="mt-1 text-sm opacity-95">{left}</span>
+        <span className="mt-1 text-sm opacity-95">{done ? '점심 정해짐' : left}</span>
       </div>
       {everyone.map((u, i) => {
         const a = (2 * Math.PI * i) / Math.max(1, everyone.length) - Math.PI / 2 // 12시 방향부터 시계 방향
@@ -67,8 +67,8 @@ function TableRing({ people, inputs, me, names, face, runAt }: {
   )
 }
 
-export function Home({ meta, me, users, names, face, day, reload, goPrefs }: {
-  meta: Meta; me: string; users: User[]; names: Names; face: Record<string, string>; day: Day; reload: () => void; goPrefs: () => void
+export function Home({ meta, me, users, names, face, day, reload }: {
+  meta: Meta; me: string; users: User[]; names: Names; face: Record<string, string>; day: Day; reload: () => void
 }) {
   const toast = useToast()
   const [live, setLive] = useState<number | null>(null)
@@ -99,42 +99,39 @@ export function Home({ meta, me, users, names, face, day, reload, goPrefs }: {
     } catch (e) { toast((e as ApiError).message) } finally { setBusy(false) }
   }
 
-  const test = <TestNegotiation users={users} names={names} onStart={(picked) => start({ users: picked, date: meta.today, force: true })} />
-  if (nid != null) {
-    return (
-      <div>
-        {d ? <Transcript d={d} names={names} face={face} me={me} freshFrom={live ? 0 : undefined} />
-          : <p className="py-16 text-center text-muted"><span className="typing">협상을 불러오는 중<span /><span /><span /></span></p>}
-        <div className="mt-5 flex justify-end border-t border-line pt-4">{busy ? <p className="text-muted">협상 준비 중…</p> : test}</div>
-      </div>)
-  }
   const people = day.participants
+  const decided = day.negotiation_id != null
   return (
-    <div>
-      <TableRing people={people} inputs={day.inputs} me={me} names={names} face={face} runAt={meta.run_at} />
-      {prev.skip ? (
-        <div className="mt-4 rounded-2xl bg-sheet p-4 text-center">
-          <p className="font-semibold">오늘은 빠지기로 했어요.</p>
-          <Button className="mt-3 w-full" onClick={() => quick({}, '다시 참여해요. 평소 프로필로 협상해요.')}>다시 참여할게요</Button>
+    <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="min-w-0">
+        {nid != null
+          ? d ? <Transcript d={d} names={names} face={face} me={me} freshFrom={live ? 0 : undefined} />
+            : <p className="py-16 text-center text-muted"><span className="typing">협상을 불러오는 중<span /><span /><span /></span></p>
+          : <Prefs meta={meta} me={me} names={names} day={day} reload={reload} />}
+      </div>
+      <aside className="space-y-5 lg:sticky lg:top-24">
+        <div className="rounded-3xl border border-line bg-sheet px-4 pb-5 pt-2">
+          <TableRing people={people} inputs={day.inputs} me={me} names={names} face={face} runAt={meta.run_at} done={decided} />
+          <p className="text-center text-muted">{decided ? `오늘은 ${people.length}명이 함께 정했어요.` : `${meta.run_at}에 ${people.length}명이 함께 정해요.`}</p>
         </div>
-      ) : (
-        <div className="mt-2">
-          <p className="text-center text-muted">{meta.run_at}에 {people.length}명이 함께 정해요. 오늘은 어떠세요?</p>
-          <div className="mt-3 grid grid-cols-3 gap-2">
+        {!decided && (prev.skip ? (
+          <div className="rounded-2xl bg-sheet p-4 text-center">
+            <p className="font-semibold">오늘은 빠지기로 했어요.</p>
+            <Button className="mt-3 w-full" onClick={() => quick({}, '다시 참여해요. 평소 프로필로 협상해요.')}>다시 참여할게요</Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
             <QuickCard icon="🙆" label="아무거나 좋아요" onClick={() => quick({}, '좋아요! 평소 프로필로 협상해요.')} />
             <QuickCard icon="🔁" label="어제처럼" disabled={!history.length}
               onClick={() => quick(Object.fromEntries(Object.entries(history[0] ?? {}).filter(([k]) => !k.startsWith('note'))), '지난번 취향을 그대로 넣었어요.')} />
             <QuickCard icon="🙅" label="오늘 빠져요" onClick={() => quick({ skip: true }, '오늘은 빠질게요.')} />
-          </div>
-          <Button kind="primary" className="mt-3 w-full" onClick={goPrefs}>오늘 당기는 거 고르기</Button>
+          </div>))}
+        <div className="flex flex-col items-start gap-1 border-t border-line pt-4">
+          {!decided && <Button kind="text" className="-ml-4" disabled={busy || people.length < 2} onClick={() => start({ date: meta.today })}>
+            {busy ? '협상 준비 중…' : '기다리지 않고 지금 협상하기'}</Button>}
+          <TestNegotiation users={users} names={names} onStart={(picked) => start({ users: picked, date: meta.today, force: true })} />
         </div>
-      )}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-        <Button kind="text" disabled={busy || people.length < 2} onClick={() => start({ date: meta.today })}>
-          {busy ? '협상 준비 중…' : '기다리지 않고 지금 협상하기'}
-        </Button>
-        {test}
-      </div>
+      </aside>
     </div>
   )
 }
@@ -151,7 +148,7 @@ function QuickCard({ icon, label, onClick, disabled }: { icon: string; label: st
 function TestNegotiation({ users, names, onStart }: { users: User[]; names: Names; onStart: (u: string[]) => void }) {
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState(() => users.map((u) => u.id))
-  if (!open) return <Button kind="text" className="text-muted" onClick={() => setOpen(true)}>🧪 테스트 협상</Button>
+  if (!open) return <Button kind="text" className="-ml-4 text-muted" onClick={() => setOpen(true)}>🧪 테스트 협상</Button>
   return (
     <div className="w-full rounded-2xl border border-line bg-sheet p-4">
       <p className="font-bold">🧪 테스트 협상</p>
@@ -224,7 +221,7 @@ export function Prefs({ meta, me, names, day, reload }: { meta: Meta; me: string
       </button>
       {more && meta.questions.filter((x) => !MAIN.includes(x.id)).map((x) => block(x.id))}
       {notice && <p className={`mt-5 rounded-xl px-4 py-3 text-sm ${notice.ok ? 'bg-[#EAF4EC] text-[#2F5E3A]' : 'bg-[#FDECEA] text-seal'}`}>{notice.text}</p>}
-      <Button className="sticky bottom-20 mt-6 w-full py-3.5 text-lg shadow-lg" disabled={busy} onClick={save}>{busy ? '저장 중…' : '저장'}</Button>
+      <Button className="mt-6 w-full py-3.5 text-lg" disabled={busy} onClick={save}>{busy ? '저장 중…' : '저장'}</Button>
     </div>
   )
 }
@@ -245,7 +242,7 @@ export function History({ me, names, face }: { me: string; names: Names; face: R
   return (
     <div>
       <h1 className="text-2xl font-extrabold tracking-tight">지난 점심</h1>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+      <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((n) => {
           const day = parseJSON<{ date?: string }>(n.context, {}).date ?? n.created_at
           return (
@@ -269,7 +266,7 @@ export function Rate({ me, pending, reload }: { me: string; pending: Pending[]; 
     <div>
       <h1 className="text-2xl font-extrabold tracking-tight">별점</h1>
       {!pending.length && <Empty icon="⭐" title="남길 별점이 없어요">점심을 먹고 나면 여기서 별점을 남겨 주세요. 쌓일수록 추천이 내 입맛에 맞춰져요.</Empty>}
-      <div className="mt-4 space-y-3">{pending.map((p) => <RateCard key={p.id} p={p} me={me} known={menus[p.rid] ?? []} done={reload} />)}</div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">{pending.map((p) => <RateCard key={p.id} p={p} me={me} known={menus[p.rid] ?? []} done={reload} />)}</div>
       <KnownPlaces me={me} menus={menus} onChange={() => api.menus().then(setMenus)} />
     </div>
   )
@@ -385,7 +382,12 @@ export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid:
     }).catch(() => {})
   }, [uid, meta])
   const tags = useMemo(() => [...new Set(all.flatMap((r) => r.tags))].filter((t) => !meta.polarizing.includes(t) && !['호불호', '저녁'].includes(t)).sort(), [all, meta])
-  const categories = useMemo(() => [...new Set(all.map((r) => r.category))].sort(), [all])
+  // 카카오 분류에는 프랜차이즈 이름(BBQ, KFC…)도 섞여 있어, 식당 3곳 이상에 붙은 분류만 고르게 한다
+  const categories = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const r of all) n.set(r.category, (n.get(r.category) ?? 0) + 1)
+    return [...n].filter(([, c]) => c >= 3).map(([k]) => k).sort()
+  }, [all])
   const flip = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
   const save = async () => {
     if (!name.trim()) return toast('이름을 입력해 주세요.')
@@ -412,7 +414,7 @@ export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid:
       <label className="mt-5 block font-bold" htmlFor="pname">이름</label>
       <input id="pname" value={name} onChange={(e) => setName(e.target.value)} className="mt-2 w-full rounded-xl border-2 border-line bg-sheet px-4 py-3 outline-none focus:border-brand" />
       <Section title="내 에이전트 캐릭터" aside={<span className="text-sm text-muted">협상에서 이런 말투로 말해요</span>}>
-        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup">
           {meta.characters.map((c) => (
             <button key={c.name} role="radio" aria-checked={character === c.name} onClick={() => setCharacter(c.name)}
               className={`rounded-2xl border-2 px-4 py-3 text-left transition ${character === c.name ? 'border-brand bg-brand-soft' : 'border-line bg-sheet hover:border-brand/60'}`}>
@@ -434,7 +436,7 @@ export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid:
       <Section title="에이전트만 아는 메모" aside={<span className="text-sm text-muted">판단에만 쓰고 말하지 않아요</span>}>
         <textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} className="w-full rounded-xl border-2 border-line bg-sheet px-4 py-3 outline-none focus:border-brand" />
       </Section>
-      <div className="sticky bottom-20 mt-6 flex gap-2">
+      <div className="sticky bottom-4 mt-8 flex gap-2">
         {onCancel && <Button kind="soft" onClick={onCancel}>취소</Button>}
         <Button className="flex-1 py-3.5 text-lg shadow-lg" onClick={save}>저장</Button>
       </div>

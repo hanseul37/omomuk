@@ -61,7 +61,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={show}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-8 z-50 flex justify-center px-4">
         {msg && <div className="pop-in rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white shadow-lg">{msg}</div>}
       </div>
     </ToastCtx.Provider>
