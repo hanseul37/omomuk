@@ -5,7 +5,8 @@ champion 승격은 여기서 하지 않는다. 재학습 파이프라인(pipelin
 """
 import json
 import math
-from itertools import groupby
+from collections import defaultdict
+from itertools import combinations, groupby
 from pathlib import Path
 
 import lightgbm as lgb
@@ -88,6 +89,23 @@ def rmse(a, b) -> float:
     return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)) / len(a))
 
 
+def pair_accuracy(users, actual, pred) -> float | None:
+    """순서 맞히기: 사람별로 별점이 다른 두 끼를 짝지어, 예측 순서가 실제 순서와 맞은 비율 (예측이 같으면 반만).
+    0.5는 순서를 모르는 수준, 1.0은 전부 맞힘. 별점을 후하게·짜게 주는 사람 차이가 섞이지 않게 같은 사람 안에서만 비교한다.
+    짝이 하나도 없으면 None."""
+    by = defaultdict(list)
+    for u, t, p in zip(users, actual, pred):
+        by[u].append((t, p))
+    hit = n = 0
+    for rows in by.values():
+        for (t1, p1), (t2, p2) in combinations(rows, 2):
+            if t1 == t2:
+                continue
+            n += 1
+            hit += 0.5 if p1 == p2 else float((t1 > t2) == (p1 > p2))
+    return hit / n if n else None
+
+
 MIN_ROWS = 50  # 만족도 기록이 이보다 적으면 학습하지 않는다
 
 
@@ -115,11 +133,16 @@ def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int 
     metrics = {"mae": mae(pred, yte), "rmse": rmse(pred, yte), "rule_mae": mae(rule, yte),
                "rule_rmse": rmse(rule, yte), "mean_mae": mae([mean] * len(yte), yte),
                "train_rows": len(ytr), "test_rows": len(yte), "logged_feature_share": logged_share}
+    users = list(Xte["user_id"])
+    pairs = {"pair_acc": pair_accuracy(users, yte, pred), "rule_pair_acc": pair_accuracy(users, yte, rule)}
+    metrics |= {k: v for k, v in pairs.items() if v is not None}
 
     mlflow.set_tracking_uri(tracking_uri())
     champion = champion_on(source, Xte)  # 같은 평가 구간에서 현재 champion도 잰다 (오프라인 관문용)
     if champion:
         metrics |= {"champion_mae": mae(champion[1], yte), "champion_version": int(champion[0])}
+        if (cp := pair_accuracy(users, yte, champion[1])) is not None:
+            metrics["champion_pair_acc"] = cp
     exp = mlflow.get_experiment_by_name(EXPERIMENT)
     # MLflow 서버(http)를 쓰면 모델 파일은 서버가 정한 저장소(MinIO/S3)로 간다. DB에 바로 붙을 때만 폴더를 정한다.
     local = not tracking_uri().startswith("http")

@@ -19,18 +19,18 @@ export function Picker({ users, face, onPick, onNew }: { users: User[]; face: Re
   return (
     <div className="pt-6">
       <div className="text-center">
-        <div className="wood mx-auto grid size-24 place-content-center rounded-full text-4xl" aria-hidden>🍱</div>
+        <div className="mx-auto grid size-20 place-content-center rounded-3xl bg-gradient-to-br from-[#FFB27D] to-brand text-4xl shadow-[0_8px_24px_rgba(255,107,44,.3)]" aria-hidden>🍱</div>
         <h1 className="mt-6 text-2xl font-extrabold tracking-tight">누구세요?</h1>
         <p className="mt-1 text-muted">이름을 누르면 시작해요. 다음부터는 바로 들어와요.</p>
       </div>
       <ul className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {users.map((u) => (
           <li key={u.id}><button onClick={() => onPick(u.id)}
-            className="flex w-full flex-col items-center gap-1 rounded-2xl border-2 border-line bg-sheet py-5 transition hover:-translate-y-0.5 hover:border-brand">
-            <span className="text-5xl" aria-hidden>{face[u.id]}</span><span className="text-lg font-bold">{u.name}</span>
+            className="card flex w-full flex-col items-center gap-2 py-6 transition hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(16,24,40,.1)]">
+            <span className="grid size-16 place-items-center rounded-full bg-fill text-4xl" aria-hidden>{face[u.id]}</span><span className="text-lg font-bold">{u.name}</span>
           </button></li>))}
         <li><button onClick={onNew}
-          className="flex h-full min-h-32 w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line text-muted hover:border-brand hover:text-mine">
+          className="flex h-full min-h-36 w-full flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-dashed border-[#D1D6DB] text-muted transition hover:border-brand hover:text-mine">
           <span className="text-3xl" aria-hidden>＋</span><span className="font-bold">새 프로필</span>
         </button></li>
       </ul>
@@ -48,7 +48,7 @@ function TableRing({ people, inputs, me, names, face, runAt, done }: {
   const everyone = [...people, ...skipped]
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[21rem]" role="img" aria-label={`오늘 ${runAt} 협상, 참여 ${people.length}명, ${left}`}>
-      <div className="wood absolute inset-[26%] grid place-content-center rounded-full text-center text-white">
+      <div className="absolute inset-[30%] grid place-content-center rounded-full bg-gradient-to-br from-[#FFC4A0] to-[#FF8A4C] text-center text-white shadow-[0_10px_30px_rgba(255,107,44,.35)]">
         <b className="text-[2.1rem] font-extrabold leading-none tracking-tight">{runAt}</b>
         <span className="mt-1 text-sm opacity-95">{done ? '점심 정해짐' : left}</span>
       </div>
@@ -57,10 +57,10 @@ function TableRing({ people, inputs, me, names, face, runAt, done }: {
         const state = skipped.includes(u) ? 'out' : u in inputs ? 'in' : 'base'
         return (
           <div key={u} className={`absolute w-20 -translate-x-1/2 -translate-y-1/2 text-center ${state === 'out' ? 'opacity-35' : ''}`}
-            style={{ left: `${50 + 41 * Math.cos(a)}%`, top: `${50 + 41 * Math.sin(a)}%` }}>
-            <div className="text-[2.4rem] leading-none drop-shadow-[0_3px_0_rgba(0,0,0,.12)]">{face[u]}</div>
-            <div className={`text-sm font-bold ${u === me ? 'text-mine' : ''}`}>{names[u]}</div>
-            {state !== 'base' && <span className="rounded-full bg-brand-soft px-2 text-[.68rem] text-mine">{state === 'in' ? '입력함' : '오늘 빠짐'}</span>}
+            style={{ left: `${50 + 36 * Math.cos(a)}%`, top: `${50 + 36 * Math.sin(a)}%` }}>
+            <div className={`mx-auto grid size-14 place-items-center rounded-full bg-white text-3xl shadow-[0_2px_10px_rgba(16,24,40,.12)] ${u === me ? 'ring-2 ring-brand' : ''}`}>{face[u]}</div>
+            <div className={`mt-1 text-sm font-bold ${u === me ? 'text-mine' : ''}`}>{names[u]}</div>
+            {state !== 'base' && <span className={`rounded-full px-2 py-0.5 text-[.68rem] font-semibold ${state === 'in' ? 'bg-[#E6F6EC] text-[#1A7F45]' : 'bg-fill text-muted'}`}>{state === 'in' ? '입력함' : '오늘 빠짐'}</span>}
           </div>)
       })}
     </div>
@@ -110,12 +110,12 @@ export function Home({ meta, me, users, names, face, day, reload }: {
           : <Prefs meta={meta} me={me} names={names} day={day} reload={reload} />}
       </div>
       <aside className="space-y-5 lg:sticky lg:top-24">
-        <div className="rounded-3xl border border-line bg-sheet px-4 pb-5 pt-2">
+        <div className="card px-5 pb-6 pt-8">
           <TableRing people={people} inputs={day.inputs} me={me} names={names} face={face} runAt={meta.run_at} done={decided} />
           <p className="text-center text-muted">{decided ? `오늘은 ${people.length}명이 함께 정했어요.` : `${meta.run_at}에 ${people.length}명이 함께 정해요.`}</p>
         </div>
         {!decided && (prev.skip ? (
-          <div className="rounded-2xl bg-sheet p-4 text-center">
+          <div className="card p-5 text-center">
             <p className="font-semibold">오늘은 빠지기로 했어요.</p>
             <Button className="mt-3 w-full" onClick={() => quick({}, '다시 참여해요. 평소 프로필로 협상해요.')}>다시 참여할게요</Button>
           </div>
@@ -139,8 +139,8 @@ export function Home({ meta, me, users, names, face, day, reload }: {
 function QuickCard({ icon, label, onClick, disabled }: { icon: string; label: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button onClick={onClick} disabled={disabled}
-      className="flex flex-col items-center gap-1 rounded-2xl border-2 border-line bg-sheet px-2 py-3 text-sm font-semibold transition hover:border-brand disabled:opacity-40">
-      <span className="text-2xl" aria-hidden>{icon}</span>{label}
+      className="card flex flex-col items-center gap-2 px-2 py-4 text-sm font-semibold transition hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-40">
+      <span className="grid size-11 place-items-center rounded-full bg-fill text-2xl" aria-hidden>{icon}</span>{label}
     </button>
   )
 }
@@ -150,7 +150,7 @@ function TestNegotiation({ users, names, onStart }: { users: User[]; names: Name
   const [picked, setPicked] = useState(() => users.map((u) => u.id))
   if (!open) return <Button kind="text" className="-ml-4 text-muted" onClick={() => setOpen(true)}>🧪 테스트 협상</Button>
   return (
-    <div className="w-full rounded-2xl border border-line bg-sheet p-4">
+    <div className="card w-full p-5">
       <p className="font-bold">🧪 테스트 협상</p>
       <p className="text-sm text-muted">오늘 이미 했어도, 고른 사람들로 바로 협상해요.</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -207,16 +207,16 @@ export function Prefs({ meta, me, names, day, reload }: { meta: Meta; me: string
       </fieldset>)
   }
   return (
-    <div>
-      {day.negotiation_id && <p className="mb-3 rounded-xl bg-brand-soft px-4 py-2.5 text-sm text-mine">오늘 협상은 끝났어요. 여기서 고친 건 오늘 결과에 반영되지 않아요.</p>}
+    <div className="card p-7">
+      {day.negotiation_id && <p className="mb-4 rounded-2xl bg-brand-soft px-4 py-3 text-sm font-medium text-mine">오늘 협상은 끝났어요. 여기서 고친 건 오늘 결과에 반영되지 않아요.</p>}
       <h1 className="text-2xl font-extrabold tracking-tight">{names[me]}님, 오늘은 뭐가 당기세요?</h1>
       <p className="mt-1 text-muted">고르지 않은 건 평소 프로필대로 해요.</p>
       <label className="mt-5 block font-bold" htmlFor="note">한마디로 말해도 돼요</label>
       <input id="note" value={(ans.note as string) ?? ''} onChange={(e) => setAns({ ...ans, note: e.target.value })}
         placeholder="예: 어제 회식해서 해장하고 싶어요"
-        className="mt-2 w-full rounded-xl border-2 border-line bg-sheet px-4 py-3 outline-none focus:border-brand" />
+        className="mt-2 w-full rounded-xl border-2 border-transparent bg-fill px-4 py-3 outline-none focus:border-brand focus:bg-white" />
       {MAIN.map(block)}
-      <button className="mt-6 flex w-full items-center justify-between rounded-xl border border-line bg-sheet px-4 py-3 font-bold" aria-expanded={more} onClick={() => setMore(!more)}>
+      <button className="mt-6 flex w-full items-center justify-between rounded-2xl bg-fill px-5 py-3.5 font-bold hover:bg-[#E9ECEF]" aria-expanded={more} onClick={() => setMore(!more)}>
         더 자세히 · 양, 피할 음식, 오늘 캐릭터 <span className={`transition ${more ? 'rotate-90' : ''}`}>›</span>
       </button>
       {more && meta.questions.filter((x) => !MAIN.includes(x.id)).map((x) => block(x.id))}
@@ -248,9 +248,9 @@ export function History({ me, names, face }: { me: string; names: Names; face: R
           const day = ctx.date ?? n.created_at
           return (
             <li key={n.id}><button onClick={() => setPick(n.id)}
-              className={`w-full rounded-2xl border-2 bg-sheet px-4 py-3 text-left transition hover:-translate-y-0.5 ${n.status === 'failed' ? 'border-line' : 'border-ink'}`}>
+              className={`card w-full px-5 py-4 text-left transition hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(16,24,40,.1)] ${n.status === 'failed' ? 'opacity-60' : ''}`}>
               <p className="text-sm text-muted">{dayLabel(day)}{ctx.test && <span className="ml-2 font-semibold text-mine">🧪 테스트</span>}</p>
-              <p className={`mt-0.5 font-print text-xl ${n.status === 'failed' ? 'text-muted' : ''}`}>{n.restaurant ?? (n.status === 'running' ? '협상 중…' : '결과 없음')}</p>
+              <p className={`mt-1 text-lg font-bold ${n.status === 'failed' ? 'text-muted' : ''}`}>{n.restaurant ?? (n.status === 'running' ? '협상 중…' : '결과 없음')}</p>
               <p className="mt-1 text-sm text-muted">{n.status === 'agreed' ? '전원 합의' : n.status === 'decided' ? '중재자 판정' : n.status === 'failed' ? '중간에 멈춤' : '진행 중'} · {n.rounds ?? 0}라운드</p>
             </button></li>)
         })}
@@ -297,16 +297,16 @@ function RateCard({ p, me, known, done }: { p: Pending; me: string; known: Menu[
     } catch (e) { toast((e as ApiError).message) }
   }
   return (
-    <div className="rounded-2xl border-2 border-ink bg-sheet p-4">
+    <div className="card p-6">
       <p className="text-sm text-muted">{dayLabel(p.created_at)}</p>
-      <p className="font-print text-xl">{p.restaurant}</p>
+      <p className="text-xl font-bold">{p.restaurant}</p>
       <div className="mt-3"><Stars value={score} onChange={setScore} /></div>
       <label className="mt-3 block text-sm font-semibold">무엇을 드셨나요? (선택)</label>
       <div className="mt-1 flex flex-wrap gap-1.5">
         {known.map((m) => <Chip key={m.id} on={menu === m.id} onClick={() => setMenu(menu === m.id ? '' : m.id)}>{m.name}</Chip>)}
       </div>
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder={known.length ? '목록에 없으면 직접 입력' : '예: 제육볶음'} maxLength={40}
-        className="mt-2 w-full rounded-xl border-2 border-line px-3 py-2 outline-none focus:border-brand" />
+        className="mt-2 w-full rounded-xl border-2 border-transparent bg-fill px-3 py-2.5 outline-none focus:border-brand focus:bg-white" />
       <Button className="mt-3 w-full" disabled={!score} onClick={save}>별점 저장</Button>
     </div>
   )
@@ -326,15 +326,15 @@ function KnownPlaces({ me, menus, onChange }: { me: string; menus: Record<string
     <Section title="아는 식당 메뉴·휴무 추가">
       <p className="-mt-1 mb-2 text-sm text-muted">먹은 날이 아니어도 괜찮아요. 메뉴판이 쌓이면 추천이 정확해져요.</p>
       <input value={q} onChange={(e) => { setQ(e.target.value); setRid(null) }} placeholder="식당 이름으로 찾기"
-        className="w-full rounded-xl border-2 border-line bg-sheet px-4 py-2.5 outline-none focus:border-brand" />
-      {!r && hits.length > 0 && <ul className="mt-1 overflow-hidden rounded-xl border border-line bg-sheet">{hits.map((h) =>
+        className="w-full rounded-xl border-2 border-transparent bg-fill px-4 py-2.5 outline-none focus:border-brand focus:bg-white" />
+      {!r && hits.length > 0 && <ul className="card mt-2 overflow-hidden">{hits.map((h) =>
         <li key={h.id}><button className="w-full px-4 py-2 text-left hover:bg-brand-soft" onClick={() => { setRid(h.id); setQ(h.name) }}>
           <b>{h.name}</b> <span className="text-sm text-muted">{h.category} · {h.walk_min}분</span></button></li>)}</ul>}
-      {r && <div className="mt-3 rounded-2xl border border-line bg-sheet p-4">
+      {r && <div className="card mt-3 p-5">
         <p className="text-sm text-muted">등록된 메뉴: {(menus[r.id] ?? []).map((m) => m.name).join(', ') || '없음'}</p>
         <div className="mt-2 flex gap-2">
-          <input value={menu} onChange={(e) => setMenu(e.target.value)} placeholder="메뉴" maxLength={40} className="min-w-0 flex-1 rounded-xl border-2 border-line px-3 py-2 outline-none focus:border-brand" />
-          <input value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} placeholder="가격(선택)" inputMode="numeric" className="w-28 rounded-xl border-2 border-line px-3 py-2 outline-none focus:border-brand" />
+          <input value={menu} onChange={(e) => setMenu(e.target.value)} placeholder="메뉴" maxLength={40} className="min-w-0 flex-1 rounded-xl border-2 border-transparent bg-fill px-3 py-2.5 outline-none focus:border-brand focus:bg-white" />
+          <input value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} placeholder="가격(선택)" inputMode="numeric" className="w-28 rounded-xl border-2 border-transparent bg-fill px-3 py-2.5 outline-none focus:border-brand focus:bg-white" />
           <Button kind="soft" disabled={!menu.trim()} onClick={async () => {
             try { await api.addMenu(r.id, menu.trim(), price ? Number(price) : null, me); toast(`${menu.trim()} 추가했어요.`); setMenu(''); setPrice(''); onChange() }
             catch (e) { toast((e as ApiError).message) }
@@ -409,16 +409,16 @@ export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid:
       <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">{items.map((t) => <Chip key={t} on={list.includes(t)} onClick={() => flip(list, set, t)}>{t}</Chip>)}</div>
     </Section>)
   return (
-    <div>
+    <div className="card p-7">
       <h1 className="text-2xl font-extrabold tracking-tight">{uid ? '내 프로필' : '새 프로필 만들기'}</h1>
       <p className="mt-1 text-muted">매일 이 프로필로 협상에 참여해요.</p>
       <label className="mt-5 block font-bold" htmlFor="pname">이름</label>
-      <input id="pname" value={name} onChange={(e) => setName(e.target.value)} className="mt-2 w-full rounded-xl border-2 border-line bg-sheet px-4 py-3 outline-none focus:border-brand" />
+      <input id="pname" value={name} onChange={(e) => setName(e.target.value)} className="mt-2 w-full rounded-xl border-2 border-transparent bg-fill px-4 py-3 outline-none focus:border-brand focus:bg-white" />
       <Section title="내 에이전트 캐릭터" aside={<span className="text-sm text-muted">협상에서 이런 말투로 말해요</span>}>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup">
           {meta.characters.map((c) => (
             <button key={c.name} role="radio" aria-checked={character === c.name} onClick={() => setCharacter(c.name)}
-              className={`rounded-2xl border-2 px-4 py-3 text-left transition ${character === c.name ? 'border-brand bg-brand-soft' : 'border-line bg-sheet hover:border-brand/60'}`}>
+              className={`rounded-2xl border-2 px-4 py-3.5 text-left transition ${character === c.name ? 'border-brand bg-brand-soft' : 'border-transparent bg-fill hover:bg-[#E9ECEF]'}`}>
               <p className="font-bold">{c.name} <span className="text-sm font-normal text-muted">{STYLE_WORD[c.style]}</span></p>
               <p className="mt-0.5 text-sm leading-snug text-muted">{c.desc.split('. ')[0]}</p>
             </button>))}
@@ -429,13 +429,13 @@ export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid:
       <Group title="평소 좋아하는 맛·스타일" items={tags} list={tastes} set={setTastes} />
       <Section title="호불호 음식" aside={<span className="text-sm text-muted">싫어요면 후보에서 빠져요</span>}>
         <div className="space-y-2">{meta.polarizing.map((f) => (
-          <div key={f} className="flex items-center justify-between rounded-xl bg-sheet px-4 py-2">
+          <div key={f} className="flex items-center justify-between rounded-2xl bg-fill px-4 py-2.5">
             <span className="font-semibold">{f}</span>
             <div className="flex gap-1">{['좋아요', '모름', '싫어요'].map((v) => <Chip key={v} on={(polar[f] ?? '모름') === v} onClick={() => setPolar({ ...polar, [f]: v })}>{v}</Chip>)}</div>
           </div>))}</div>
       </Section>
       <Section title="에이전트만 아는 메모" aside={<span className="text-sm text-muted">판단에만 쓰고 말하지 않아요</span>}>
-        <textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} className="w-full rounded-xl border-2 border-line bg-sheet px-4 py-3 outline-none focus:border-brand" />
+        <textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} className="w-full rounded-xl border-2 border-transparent bg-fill px-4 py-3 outline-none focus:border-brand focus:bg-white" />
       </Section>
       <div className="sticky bottom-4 mt-8 flex gap-2">
         {onCancel && <Button kind="soft" onClick={onCancel}>취소</Button>}

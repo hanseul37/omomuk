@@ -31,6 +31,11 @@ def main(argv=None) -> None:
     sim.add_argument("--db", default="lunch_sim", help="결과 데이터베이스 이름. 있으면 지우고 새로 만든다")
     sim.add_argument("--predictor", choices=["rule", "ml"], default="rule",
                      help="ml이면 lunch train으로 등록한 lunch-sim champion 모델로 협상한다")
+    dm = sub.add_parser("demo", help="데모 DB: 지금 팀원·식당으로 몇 달 치 가상 협상·별점을 source=real로 채우고 lunch-real을 학습한다")
+    dm.add_argument("--db", default="lunch_demo", help="만들 데모 데이터베이스 (있으면 지우고 새로 만든다)")
+    dm.add_argument("--team-from", default="lunch", help="팀원·프로필을 가져올 데이터베이스")
+    dm.add_argument("--days", type=int, default=130, help="채울 평일 수 (130이면 약 6개월)")
+    dm.add_argument("--seed", type=int, default=0)
     tr = sub.add_parser("train", help="만족도 모델(LightGBM)을 학습하고 MLflow에 기록·등록한다")
     tr.add_argument("--db", default="lunch_sim", help="데이터베이스 이름 또는 주소")
     tr.add_argument("--source", choices=["sim", "real"], default="sim")
@@ -80,6 +85,8 @@ def main(argv=None) -> None:
         return import_restaurants(args)
     if args.cmd == "simulate":
         return simulate_cmd(args)
+    if args.cmd == "demo":
+        return demo_cmd(args)
     if args.cmd == "train":
         return train_cmd(args)
     if args.cmd == "pipeline":
@@ -218,6 +225,26 @@ def main(argv=None) -> None:
     print(f"양보: {conceded} | 토큰: {res['total_tokens']} | 협상 id: {res['id']}")
 
 
+def demo_cmd(args) -> None:
+    """앱이 이 DB를 보게 하면(LUNCH_DB) 실제 팀 모델(LightGBM)로 추천한다. 진짜 운영은 빈 lunch DB로 되돌린다."""
+    import os
+    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+    from server.pipeline import retrain
+    from server.simulate import simulate
+    try:
+        s = simulate(args.db, days=args.days, seed_=args.seed, team_from_db=args.team_from, source="real")
+    except (ValueError, OSError) as e:
+        sys.exit(f"데모 DB를 만들지 못했어요: {e}")
+    print(f"{s['db']}: 협상 {s['negotiations']}건, 별점 {s['labels']}건 (팀원 {len(s['per_user'])}명, 평균 {s['mean']:.2f})")
+    # 모델 이름은 앱이 보는 DB를 따른다 (registry.model_name): 데모 DB를 보는 것처럼 학습해 lunch-real-demo로 등록한다
+    from server.ml.registry import model_name
+    from server.storage.db import db_url
+    os.environ["DATABASE_URL"] = db_url(args.db)
+    r = retrain(db=args.db, source="real")
+    print(f"{model_name('real')} 학습: {r['status']} {('v' + str(r['version'])) if r.get('version') else ''}")
+    print(f"앱이 이 DB를 보게 하려면 .env에 LUNCH_DB={s['db']}를 넣고 docker compose up -d")
+
+
 def simulate_cmd(args) -> None:
     from server.simulate import simulate
     try:
@@ -269,14 +296,20 @@ def eval_cmd(args) -> None:
 def train_cmd(args) -> None:
     import os
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+    from server.ml.registry import model_name
     from server.ml.train import train
+    from server.storage.db import db_url
+    if args.source == "real":  # 모델 이름이 학습한 DB를 따르게 (데모 데이터가 lunch-real로 들어가지 않게)
+        os.environ["DATABASE_URL"] = db_url(args.db)
     try:
         m = train(args.db, args.source)
     except ValueError as e:
         sys.exit(f"학습 실패: {e}")
-    print(f"학습 {m['train_rows']}건, 평가 {m['test_rows']}건 → lunch-{args.source} v{m['version']}")
+    print(f"학습 {m['train_rows']}건, 평가 {m['test_rows']}건 → {model_name(args.source)} v{m['version']}")
     print(f"평가 MAE: 모델 {m['mae']:.3f} | 규칙 기반 {m['rule_mae']:.3f} | 평균값 {m['mean_mae']:.3f}  "
           f"(RMSE 모델 {m['rmse']:.3f}, 규칙 {m['rule_rmse']:.3f})")
+    if "pair_acc" in m:
+        print(f"순서 맞히기: 모델 {m['pair_acc']:.3f} | 규칙 기반 {m['rule_pair_acc']:.3f}  (0.5면 찍기 수준)")
     print("중요 피처: " + ", ".join(list(m["importance"])[:6]))
     print("champion 승격은 재학습 파이프라인이 관문을 보고 정해요: lunch pipeline run")
 

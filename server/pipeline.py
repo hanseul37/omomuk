@@ -22,6 +22,8 @@ MIN_PERSON_TOLERANCE = 0.3
 # 드리프트가 감지되면 바뀐 뒤 별점이 이만큼 쌓일 때까지 재학습을 미룬다. 앞 절반으로 배우고 뒤 절반으로 champion과 같이 채점한다.
 # 감지 직후(약 20일 치)에 바로 재학습하면 새 분포 데이터가 시험 문제로만 쓰여 배울 것이 없다 (docs/troubleshooting.md 11번).
 DRIFT_MIN_LABELS = 150
+# 순서 맞히기(pair_acc): 평가 구간이 짧아 짝 수가 적으면 이 정도는 흔들린다
+PAIR_TOLERANCE = 0.02
 # 드리프트 재학습의 시스템 관문: 가상 팀은 취향이 바뀌지 않았으니 비교가 아니라 큰 붕괴만 막는다.
 DRIFT_TOLERANCE = 0.3
 
@@ -178,10 +180,15 @@ def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margi
     m = train_challenger(db, source, artifact_dir, test_from)
     version = m["version"]
     best = min(m["rule_mae"], m.get("champion_mae", float("inf")))
-    # 지표가 numpy 값이라 MLflow 태그(JSON)에 넣을 수 있게 파이썬 값으로 바꾼다.
-    offline = {"passed": bool(m["mae"] + margin < best), "mae": float(m["mae"]), "rule_mae": float(m["rule_mae"]),
-               "champion_mae": None if m.get("champion_mae") is None else float(m["champion_mae"])}
-    print(f"오프라인 관문: challenger MAE {m['mae']:.3f} vs 기준 {best:.3f} → {'통과' if offline['passed'] else '탈락'}")
+    # 순서 맞히기는 비교 대상(champion, 없으면 규칙 기반)보다 크게 나빠지지 않아야 한다. 짝이 없으면 보지 않는다
+    pair, base_pair = m.get("pair_acc"), m.get("champion_pair_acc", m.get("rule_pair_acc"))
+    pair_ok = pair is None or base_pair is None or pair >= base_pair - PAIR_TOLERANCE
+    as_float = lambda v: None if v is None else float(v)  # numpy 값을 MLflow 태그(JSON)에 넣을 수 있게
+    offline = {"passed": bool(m["mae"] + margin < best and pair_ok), "mae": float(m["mae"]), "rule_mae": float(m["rule_mae"]),
+               "champion_mae": as_float(m.get("champion_mae")), "pair_acc": as_float(pair), "baseline_pair_acc": as_float(base_pair)}
+    print(f"오프라인 관문: challenger MAE {m['mae']:.3f} vs 기준 {best:.3f}"
+          + (f", 순서 맞히기 {pair:.3f} vs 기준 {base_pair:.3f}" if pair is not None and base_pair is not None else "")
+          + f" → {'통과' if offline['passed'] else '탈락'}")
     system = (system_gate(source, version, gate_days, gate_seed, gate_team, DRIFT_TOLERANCE if since else tolerance)
               if offline["passed"] else {"passed": False, "skipped": "오프라인 관문 탈락"})
     if "challenger" in system:

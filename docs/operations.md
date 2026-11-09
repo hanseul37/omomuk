@@ -98,6 +98,13 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - 모델 버전마다 학습 데이터의 지문이 남습니다. MLflow 실행의 **Datasets**에 학습·평가 데이터(행 수, 스키마, 지문)가, 모델 버전 태그 `train_data`에 지문과 날짜 범위가 있습니다. 두 버전의 지문이 같으면 같은 데이터로 학습한 것입니다.
 - 새 champion이 이상하면 되돌립니다: `docker compose exec api lunch model rollback` (직전 champion으로, `--to 3`처럼 버전 지정도 가능). 승격할 때 직전 champion을 버전 태그 `previous_champion`에 남기고, 내린 버전에는 `rolled_back` 태그가 붙습니다. 운영 알림도 갑니다.
 
+### 데모 DB와 운영 전환
+실제 별점이 쌓이기 전에도 LightGBM 추천을 보려면, 지금 팀원·식당으로 가상 협상·별점을 채운 데모 DB를 씁니다.
+- 만들기: `docker compose run --rm api lunch demo` → `lunch_demo` 데이터베이스에 약 6개월 치(평일 130일)를 채우고 바로 학습합니다. 팀원과 프로필은 `lunch` DB에서 가져오고, 숨은 취향은 프로필에서 출발해 노이즈를 섞습니다.
+- 앱이 데모 DB를 보게 하기: `.env`에 `LUNCH_DB=lunch_demo`를 넣고 `docker compose up -d`.
+- 모델 이름은 앱이 보는 DB를 따릅니다. `lunch` → `lunch-real`, `lunch_demo` → `lunch-real-demo`. 매일 재학습·드리프트 감시도 데모 DB와 데모 모델로 돕니다.
+- **운영 시작**: `.env`에서 `LUNCH_DB`를 지우거나 `lunch`로 바꾸고 `docker compose up -d`. 빈 `lunch` DB와 `lunch-real` 모델을 쓰므로 데모 데이터와 데모 모델은 전혀 쓰이지 않고, 별점이 쌓일 때까지 규칙 기반으로 추천합니다.
+
 ## 7. LLM 추적 (Langfuse)
 - `LANGFUSE_ENABLED=true`로 띄우면 실제 LLM 협상 하나가 trace 하나로 남습니다.
   - 구조: 협상 → 발언 차례(span) → LLM 시도(generation)

@@ -18,6 +18,11 @@ CHAMPION, SHADOW = "champion", "shadow"
 
 
 def model_name(source: str) -> str:
+    """실제 팀 모델 이름은 앱이 보는 DB(DATABASE_URL)를 따른다: lunch → lunch-real, lunch_demo → lunch-real-demo.
+    데모 데이터로 학습한 모델이 운영(lunch)으로 바꾼 뒤에도 champion으로 남지 않게 한다."""
+    from server.storage.db import db_name
+    if source == "real" and (db := db_name()) != "lunch":
+        return f"lunch-real-{db.removeprefix('lunch_')}"
     return f"lunch-{source}"
 
 
@@ -31,7 +36,7 @@ def client() -> MlflowClient:
 
 
 def version_name(source: str, version) -> str:
-    return f"lgbm-{source}-v{version}"
+    return f"lgbm-{model_name(source).removeprefix('lunch-')}-v{version}"  # lgbm-real-v3, 데모는 lgbm-real-demo-v3
 
 
 def version_number(name: str) -> str:

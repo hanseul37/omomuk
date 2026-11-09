@@ -44,6 +44,24 @@ def make_team(rng: random.Random, size: int, categories: list[str]) -> list[dict
     return team
 
 
+def team_from(conn, rng: random.Random, categories: list[str]) -> list[dict]:
+    """이미 있는 팀원(프로필)을 가상 팀원으로: 숨은 취향은 프로필의 좋아하는 분류·맛에서 출발하고 노이즈를 섞는다.
+    데모 DB를 실제 팀원 이름·프로필로 채울 때 쓴다 (lunch demo)."""
+    team = []
+    for u in conn.execute("SELECT u.id, u.name, u.negotiation_style, p.hard_constraints, p.preferences FROM users u "
+                          "JOIN profiles p ON p.user_id = u.id ORDER BY u.id"):
+        pref, hc = json.loads(u["preferences"] or "{}"), json.loads(u["hard_constraints"] or "{}")
+        liked_c, liked_t = set(pref.get("categories", [])), set(pref.get("tastes", []))
+        team.append({
+            "id": u["id"], "name": u["name"], "negotiation_style": u["negotiation_style"], "hard_constraints": hc,
+            "preferences": pref,
+            "hidden": {"categories": {c: rng.gauss(0.8 if c in liked_c else 0, 0.5) for c in categories},
+                       "tags": {t: rng.gauss(0.6 if t in liked_t else 0, 0.4) for t in TAGS},
+                       "walk_cost": rng.uniform(0.03, 0.12), "boredom": rng.uniform(0.3, 1.2)},
+        })
+    return team
+
+
 def today_answers(rng: random.Random, p: dict, weather: str) -> dict:
     """오늘의 취향 입력. 숨은 취향 + 그날 기분(노이즈). 20%는 아무것도 입력하지 않는다."""
     if rng.random() < 0.2:
@@ -87,10 +105,12 @@ def weekdays_until_yesterday(n: int) -> list[date]:
 
 
 def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 0, predictor: str = "rule",
-             loaded=None, drift_at: int | None = None, hook=None, every: int = 20, truth_path=None) -> dict:
+             loaded=None, drift_at: int | None = None, hook=None, every: int = 20, truth_path=None,
+             team_from_db=None, source: str = "sim") -> dict:
     """loaded=(모델, 버전)을 주면 그 모델로 협상한다 (재학습 파이프라인의 시스템 관문이 challenger를 시험할 때).
     drift_at: 이 날(순번)부터 가상 팀원의 숨은 취향을 새로 뽑는다 (드리프트 주입, 프로필은 그대로).
-    hook(conn, i, day): every일마다 부른다. 예측기를 돌려주면 그걸로 바꿔 협상한다 (모니터링·shadow 실험)."""
+    hook(conn, i, day): every일마다 부른다. 예측기를 돌려주면 그걸로 바꿔 협상한다 (모니터링·shadow 실험).
+    team_from_db: 그 DB의 팀원·프로필로 가상 팀을 만든다. source: 기록할 출처 (데모 DB는 real로 남겨 lunch-real을 학습한다)."""
     os.environ["LLM_PROVIDER"] = "mock"  # 대량 실행은 규칙 기반 협상만 쓴다 (LLM 호출 0회)
     rng = random.Random(seed_)
     # 운영 DB와 섞이지 않게 별도 데이터베이스를 매번 새로 만든다 (seed로 언제든 다시 만들 수 있다)
@@ -102,12 +122,25 @@ def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 
         raise ValueError("식당이 없어요. 먼저 lunch import-restaurants 를 실행하세요.")
     by_id = {r["id"]: r for r in restaurants}
     quality = {r["id"]: rng.gauss(0, 0.6) for r in restaurants}
-    team = make_team(rng, team_size, sorted({r["category"] for r in restaurants}))
+    categories = sorted({r["category"] for r in restaurants})
+    if team_from_db:
+        src = connect(team_from_db)
+        team = team_from(src, rng, categories)
+        src.close()
+        if len(team) < 2:
+            raise ValueError(f"{db_name(team_from_db)}에 프로필이 있는 팀원이 2명 이상 있어야 해요.")
+        team_size = len(team)
+    else:
+        team = make_team(rng, team_size, categories)
     with conn:
         for p in team:
-            conn.execute("INSERT INTO users (id, name, negotiation_style) VALUES (?, ?, ?)",
+            # 기존 팀원으로 만들 때는 seed가 넣은 같은 사람이 있을 수 있다: 덮어쓴다
+            conn.execute("INSERT INTO users (id, name, negotiation_style) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE "
+                         "SET name = excluded.name, negotiation_style = excluded.negotiation_style",
                          (p["id"], p["name"], p["negotiation_style"]))
-            conn.execute("INSERT INTO profiles (user_id, hard_constraints, preferences) VALUES (?, ?, ?)",
+            conn.execute("INSERT INTO profiles (user_id, hard_constraints, preferences) VALUES (?, ?, ?) "
+                         "ON CONFLICT (user_id) DO UPDATE SET hard_constraints = excluded.hard_constraints, "
+                         "preferences = excluded.preferences",
                          (p["id"], json.dumps(p["hard_constraints"], ensure_ascii=False),
                           json.dumps(p["preferences"], ensure_ascii=False)))
     if truth_path:  # 숨은 정답 취향 (분석용, lunch simulate가 data/에 남긴다)
@@ -135,7 +168,7 @@ def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 
         answers = {p["id"]: a for p in members if (a := today_answers(rng, p, weather))}
         try:
             res = run_negotiation(conn, ids, context={"date": day, "weekday": d.strftime("%a"), "weather": weather},
-                                  source="sim", predictor=predictor, answers=answers)
+                                  source=source, predictor=predictor, answers=answers)
         except ValueError:  # 오늘 조건을 다 만족하는 식당이 없는 날
             skipped += 1
             continue
@@ -147,7 +180,7 @@ def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 
                 u = utility(p, r, quality[r["id"]], answers.get(p["id"], {}), weather, gap)
                 sat = max(1, min(5, round(u + rng.gauss(0, NOISE))))
                 conn.execute("INSERT INTO feedback (negotiation_id, user_id, satisfaction, source) "
-                             "VALUES (?, ?, ?, 'sim')", (res["id"], p["id"], sat))
+                             "VALUES (?, ?, ?, ?)", (res["id"], p["id"], sat, source))
                 last_visit[(p["id"], r["id"])] = i
             conn.executemany("INSERT INTO daily_inputs (date, user_id, answers, updated_at) VALUES (?, ?, ?, ?)",
                              [(day, u, json.dumps(a, ensure_ascii=False), stamp) for u, a in answers.items()])
@@ -155,18 +188,18 @@ def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 
             conn.execute("UPDATE negotiations SET created_at = ? WHERE id = ?", (stamp, res["id"]))
             for table in ("messages", "predictions", "feedback", "concessions"):
                 conn.execute(f"UPDATE {table} SET created_at = ? WHERE negotiation_id = ?", (stamp, res["id"]))
-    summary = report(conn)
+    summary = report(conn, source)
     conn.close()
     return summary | {"skipped": skipped, "db": db_name(db), "predictor": predictor.version}
 
 
-def report(conn) -> dict:
+def report(conn, source: str = "sim") -> dict:
     """만족도 라벨 수와, 규칙 기반 예측이 실제(가상) 만족도를 얼마나 맞히는지. 4단계 모델이 넘어야 할 기준선."""
     rows = conn.execute(
         "SELECT u.name, f.satisfaction, p.predicted_score FROM feedback f "
         "JOIN negotiations n ON n.id = f.negotiation_id JOIN users u ON u.id = f.user_id "
         "JOIN predictions p ON p.negotiation_id = f.negotiation_id AND p.user_id = f.user_id AND p.role = 'serve' "
-        "AND p.restaurant_id = n.result_restaurant_id WHERE f.source = 'sim'").fetchall()
+        "AND p.restaurant_id = n.result_restaurant_id WHERE f.source = ?", (source,)).fetchall()
     if not rows:
         return {"negotiations": 0, "labels": 0}
     # 예측 오차는 규칙 기반 점수로 본다 (ML로 돌렸으면 ML 점수). 이름은 호환을 위해 rule_mae로 둔다.
@@ -176,8 +209,8 @@ def report(conn) -> dict:
     for name, sat, _ in rows:
         per_user.setdefault(name, []).append(sat)
     return {
-        "negotiations": conn.execute("SELECT COUNT(*) FROM negotiations WHERE source = 'sim' "
-                                     "AND status IN ('agreed', 'decided')").fetchone()[0],
+        "negotiations": conn.execute("SELECT COUNT(*) FROM negotiations WHERE source = ? "
+                                     "AND status IN ('agreed', 'decided')", (source,)).fetchone()[0],
         "labels": len(rows), "mean": mean,
         "rule_mae": sum(abs(s - p) for _, s, p in rows) / len(rows),
         "mean_mae": sum(abs(s - mean) for s in sats) / len(sats),  # 평균값만 찍는 예측의 오차

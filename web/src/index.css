@@ -1,17 +1,18 @@
 @import "tailwindcss";
 
-/* 점심 협상: 귤색 브랜드, 나무 탁자, 붉은 도장, 식권. 글꼴은 Pretendard, 도장과 식권 식당 이름만 고운바탕 */
+/* 점심 협상: 연회색 바탕에 흰 카드, 귤색 브랜드 한 가지. 행동은 작은 색 배지, 분류는 색 동그라미 아이콘. 글꼴은 Pretendard */
 @theme {
   --font-sans: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --font-print: "Gowun Batang", serif;
-  --color-paper: #FFF9F3;
+  --color-paper: #F4F5F7;
   --color-sheet: #FFFFFF;
-  --color-ink: #2A2420;
-  --color-muted: #7A6F66;
-  --color-line: #EADFD5;
+  --color-ink: #191F28;
+  --color-muted: #6B7684;
+  --color-line: #E5E8EB;
   --color-brand: #FF6B2C;
-  --color-brand-soft: #FFEBDD;
-  --color-mine: #B8461B;
+  --color-brand-soft: #FFF0E8;
+  --color-fill: #F2F4F6;
+  --color-mine: #E8590C;
   --color-wood: #C98B55;
   --color-wood-dark: #8A5530;
   --color-seal: #C8322B;
@@ -23,6 +24,9 @@ html, body { background: var(--color-paper); color: var(--color-ink); }
 html { scroll-padding-top: 5rem; } /* 포커스·스크롤된 요소가 위 머리말에 가리지 않게 */
 body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; word-break: keep-all; }
 :focus-visible { outline: 2.5px solid var(--color-brand); outline-offset: 2px; border-radius: 8px; }
+
+/* 흰 카드: 테두리 없이 부드러운 그림자 */
+.card { background: #fff; border-radius: 20px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 6px 24px rgba(16, 24, 40, .06); }
 
 /* 원목 탁자 */
 .wood {

@@ -46,3 +46,22 @@ def test_recent_points_uses_negotiation_date(tmp_path):
     later = (date.fromisoformat(last) + timedelta(days=20)).isoformat()
     assert recent_points(conn, users, last)            # 그날 기준이면 최근 14일 포인트가 보인다
     assert recent_points(conn, users, later) == {}     # 20일 뒤 기준이면 다 지났다
+
+
+def test_demo_uses_existing_team_and_records_as_real(database):
+    from conftest import sim_name
+    from server.simulate import simulate
+    from server.storage.db import connect, drop_database, seed
+    conn = connect()
+    seed(conn)  # 샘플 팀원 3명과 프로필
+    conn.close()
+    db = sim_name()
+    try:
+        s = simulate(db, days=15, team_from_db=database, source="real")
+        demo = connect(db)
+        ids = {r[0] for r in demo.execute("SELECT DISTINCT user_id FROM feedback")}
+        sources = {r[0] for r in demo.execute("SELECT DISTINCT source FROM feedback")}
+        demo.close()
+        assert ids <= {"u_jihoon", "u_sua", "u_minho"} and sources == {"real"} and s["labels"] > 0
+    finally:
+        drop_database(db)

@@ -46,6 +46,20 @@ def test_same_data_gives_same_fingerprint(trained, tmp_path):
     assert again["data"] == m["data"]  # 데이터가 그대로면 지문도 같다: 재학습이 새 데이터를 봤는지 이걸로 안다
 
 
+def test_pair_accuracy_compares_order_within_each_person():
+    users = ["a", "a", "a", "b", "b"]
+    actual = [5, 3, 4, 2, 2]  # b는 별점이 같아 짝이 없다
+    assert ml_train.pair_accuracy(users, actual, [4.5, 3.0, 4.0, 1, 5]) == 1.0  # a의 세 짝 모두 순서가 맞음
+    assert ml_train.pair_accuracy(users, actual, [4.0, 4.5, 3.0, 1, 5]) == 1 / 3  # (5,4)만 맞음
+    assert ml_train.pair_accuracy(users, actual, [4.0, 4.0, 4.0, 1, 5]) == 0.5  # 예측이 같으면 반만
+    assert ml_train.pair_accuracy(["a"], [5], [4]) is None
+
+
+def test_train_logs_order_metrics(trained):
+    _, m = trained
+    assert 0.5 < m["pair_acc"] <= 1 and 0 <= m["rule_pair_acc"] <= 1  # 가상 팀에서 모델은 순서를 동전 던지기보다 잘 맞힌다
+
+
 def test_gate_scores_like_serving():
     import pandas as pd
 

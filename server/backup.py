@@ -13,7 +13,7 @@ from pathlib import Path
 from server.storage.db import connect, db_name, db_url
 
 BUCKET = "backups"
-DATABASES = ("lunch", "mlflow")  # 앱 데이터와 모델 레지스트리. prefect·langfuse는 다시 만들 수 있는 실행 기록
+EXTRA = ("mlflow",)  # 앱 데이터(지금 쓰는 DB)와 모델 레지스트리. prefect·langfuse는 다시 만들 수 있는 실행 기록
 KEEP_DAYS = 14
 CHECK_DB = "lunch_restore_check"
 
@@ -61,8 +61,9 @@ def restore_check(dump: Path, live: dict[str, int]) -> None:
         drop_database(CHECK_DB)
 
 
-def backup(databases=DATABASES, client=None, now: datetime | None = None) -> dict:
+def backup(databases=None, client=None, now: datetime | None = None) -> dict:
     """{uploaded: [key], deleted: [key], rows: {표: 행 수}}. 실패하면 예외 (예약 실행은 운영 알림)."""
+    databases = databases or (db_name(), *EXTRA)
     client = client or s3()
     now = now or datetime.now(timezone.utc)
     try:
