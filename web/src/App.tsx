@@ -62,7 +62,7 @@ function Shell() {
   return (
     <Frame meta={meta} me={{ name: names[me], face: face[me], onSwitch: () => pick(null) }} nav={nav}>
       {pending[0] && tab !== 'rate' && (
-        <button onClick={() => setTab('rate')} className="pop-in mb-6 flex w-full items-center gap-4 rounded-2xl bg-brand-soft px-5 py-3.5 text-left">
+        <button onClick={() => setTab('rate')} className="pop-in mb-6 flex w-full items-center gap-4 rounded-[20px] bg-brand-soft px-5 py-4 text-left">
           <span className="text-2xl" aria-hidden>🍽️</span>
           <span className="flex-1"><b>{pending[0].restaurant}</b> 어땠어요? <span className="text-muted">별점을 남기면 다음 추천에 반영돼요</span></span>
           <span className="font-semibold text-mine">별점 남기기 ›</span>
@@ -83,7 +83,7 @@ function Frame({ meta, me, nav, children }: {
 }) {
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur">
+      <header className="sticky top-0 z-30 bg-white/90 shadow-[0_1px_0_rgba(16,24,40,.06)] backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-8">
           <span className="flex items-baseline gap-3">
             <span className="text-xl font-extrabold tracking-tight">🍱 점심 뭐 먹지</span>
@@ -98,7 +98,7 @@ function Frame({ meta, me, nav, children }: {
               </button>))}
           </nav>}
           {me && <button onClick={me.onSwitch} title="다른 사람으로 바꾸기"
-            className="ml-auto flex items-center gap-2 rounded-full border border-line bg-sheet py-1 pl-1.5 pr-4 font-semibold hover:border-brand">
+            className="ml-auto flex items-center gap-2 rounded-full bg-fill py-1 pl-1.5 pr-4 font-semibold hover:bg-[#E9ECEF]">
             <span className="text-xl" aria-hidden>{me.face}</span>{me.name}<span className="text-sm text-muted">바꾸기</span></button>}
         </div>
       </header>

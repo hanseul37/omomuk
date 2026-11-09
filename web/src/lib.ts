@@ -6,7 +6,6 @@ export const SEALS: Record<Action, [string, 'idea' | 'yes' | 'no' | 'rule']> = {
   propose: ['제안', 'idea'], counter_propose: ['절충', 'idea'], support: ['찬성', 'yes'], concede: ['양보', 'yes'],
   object: ['반대', 'no'], veto: ['거부', 'no'], decide: ['판정', 'rule'],
 }
-export const SEAL_COLOR = { idea: 'text-idea', yes: 'text-seal', no: 'text-ink', rule: 'text-gold' } as const
 const BACKS: Action[] = ['propose', 'support', 'counter_propose', 'concede']
 export const STATUS: Record<string, string> = { agreed: '전원 합의', decided: '중재자 판정', failed: '중간에 멈춤' }
 const KST_MS = 9 * 3600_000 // 팀 시간 (서버 시계는 UTC)
@@ -89,4 +88,16 @@ export function afterLunch(createdAt: string, now = new Date(), lunchEnd = 13): 
 
 export const parseJSON = <T,>(s: string | null | undefined, fallback: T): T => {
   try { return s ? (JSON.parse(s) as T) : fallback } catch { return fallback }
+}
+
+/** 식당 분류 → 아이콘과 바탕색 (카카오 분류 이름에 든 단어로 고른다). */
+const CATS: [RegExp, string, string][] = [
+  [/일식|초밥|돈까스|라멘|우동|회/, '🍣', '#E8F0FE'], [/중식|중국|짬뽕|마라/, '🥟', '#FDECEC'], [/분식|떡볶이|김밥/, '🍢', '#FFF4D6'],
+  [/양식|파스타|피자|이탈리/, '🍝', '#FFF0E8'], [/샐러드|포케|샌드위치|카페|베이커리|빵/, '🥗', '#E6F6EC'],
+  [/버거|패스트|치킨/, '🍔', '#FFF4D6'], [/고기|구이|갈비|삼겹|육/, '🥩', '#FDECEC'],
+  [/아시아|베트남|태국|쌀국수|인도/, '🍜', '#F3E8FD'], [/한식|국밥|찌개|탕|백반|국수|냉면|칼국수/, '🍚', '#FFF0E8'],
+]
+export function categoryIcon(category: string): [string, string] {
+  const hit = CATS.find(([re]) => re.test(category))
+  return hit ? [hit[1], hit[2]] : ['🍽️', '#F2F4F6']
 }
