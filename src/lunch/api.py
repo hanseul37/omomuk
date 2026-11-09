@@ -5,7 +5,8 @@
   협상   POST /negotiations → {job_id}, GET /jobs/{job_id}, GET /negotiations, GET /negotiations/{id},
          GET /negotiations/{id}/detail (화면용 전체), /messages?after=N, /events (SSE)
   사람   GET /users, POST /users, GET·PUT /users/{id}/profile, GET /users/{id}/past-inputs?before=날짜
-  하루   GET /days/{날짜} (입력·참여자·결과), PUT /days/{날짜}/inputs/{user}, POST /notes/parse
+  하루   GET /days/{날짜} (입력·참여자·결과), PUT /days/{날짜}/inputs/{user}[?parse=1], POST /notes/parse
+  화면   GET /meta (오늘 날짜·협상 시각·취향 질문·캐릭터: 화면이 Python 규칙을 다시 쓰지 않게)
   식당   GET /restaurants, GET /menus, POST /restaurants/{id}/menus,
          PUT /restaurants/{id}/closed-weekdays (정기 휴무 요일)
   별점   GET /feedback/pending?user=, POST /feedback
@@ -105,6 +106,15 @@ def create_app() -> FastAPI:
     def health():
         return {"status": "ok"}
 
+    @app.get("/meta")
+    def meta():
+        from lunch.daily import RUN_AT
+        from lunch.preferences import (CHARACTER_STYLE, CHARACTERS, DEFAULT_CHARACTER, NOTE_LABEL, POLARIZING,
+                                       QUESTIONS)
+        return {"today": today(), "run_at": RUN_AT, "questions": QUESTIONS, "note_label": NOTE_LABEL,
+                "polarizing": POLARIZING, "default_character": DEFAULT_CHARACTER,
+                "characters": [{"name": c, "style": CHARACTER_STYLE[c], "desc": d} for c, d in CHARACTERS.items()]}
+
     # ---------- 협상 ----------
     @app.post("/negotiations")
     def create(req: NegotiationIn):
@@ -196,10 +206,28 @@ def create_app() -> FastAPI:
                     "negotiation_id": done["id"] if done else None}
 
     @app.put("/days/{day}/inputs/{uid}")
-    def put_input(day: str, uid: str, answers: dict):
+    def put_input(day: str, uid: str, answers: dict, parse: bool = False):
+        """parse=1이면 한마디(note)가 바뀌었을 때 LLM으로 해석해 선택에 합친다 (직접 고른 값이 우선).
+        해석에 실패해도 저장은 한다: 글은 에이전트에게 그대로 간다."""
+        from lunch.note import merge, parse_note
+        from lunch.preferences import describe
+        understood = warning = None
         with db() as conn:
+            prev = daily_inputs(conn, day).get(uid, {})
+            note = (answers.get("note") or "").strip()
+            if parse and note and note == prev.get("note"):  # 같은 한마디면 다시 해석하지 않는다 (고친 선택을 지킨다)
+                answers |= {k: prev[k] for k in ("note_parsed", "note_usage") if k in prev}
+            elif parse and note:
+                try:
+                    parsed, usage = parse_note(note)
+                except Exception as e:
+                    warning = f"한마디를 해석하지 못했어요 ({e}). 글은 에이전트에게 그대로 전달돼요."
+                else:
+                    answers = merge(answers, parsed) | {"note_parsed": parsed, "note_usage": usage}
+                    understood = describe(parsed) if parsed else ""
+            answers = {k: v for k, v in answers.items() if v not in (None, "", [])}
             save_daily_input(conn, day, uid, answers)
-        return {"saved": True}
+        return {"saved": True, "answers": answers, "understood": understood, "warning": warning}
 
     @app.post("/notes/parse")
     def parse(n: NoteIn):

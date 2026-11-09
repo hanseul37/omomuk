@@ -115,3 +115,15 @@ def test_regular_closed_day_is_not_a_candidate(db, inline_queue):
     assert next(r for r in c.get("/restaurants").json() if r["id"] == rid)["closed_weekdays"] == [1]
     assert c.put(f"/restaurants/{rid}/closed-weekdays", json={"weekdays": [9]}).status_code == 422
     assert c.put("/restaurants/nope/closed-weekdays", json={"weekdays": [1]}).status_code == 422
+
+
+def test_meta_and_note_parsed_on_save(db):
+    c = client()
+    m = c.get("/meta").json()
+    assert m["run_at"] and any(q["id"] == "kinds" for q in m["questions"]) and m["characters"][0]["desc"]
+    r = c.put("/days/2026-11-09/inputs/u_sua", params={"parse": 1}, json={"note": "국물 땡겨요", "tastes": []}).json()
+    # mock은 선택지 단어만 골라낸다: 한마디가 '국물' 선택으로 들어가고, 이해한 내용을 돌려준다
+    assert r["answers"]["kinds"] == ["국물"] and r["understood"] and r["warning"] is None
+    assert "tastes" not in r["answers"]  # 빈 선택은 저장하지 않는다
+    r = c.put("/days/2026-11-09/inputs/u_sua", params={"parse": 1}, json={"note": "국물 땡겨요"}).json()
+    assert r["understood"] is None and r["answers"]["note_parsed"] == {"kinds": ["국물"]}  # 같은 한마디는 다시 해석 안 함
