@@ -12,7 +12,7 @@ x-lunch: &lunch
   restart: unless-stopped
   env_file: .env
   environment: &lunch-env
-    DATABASE_URL: postgresql://lunch:${POSTGRES_PASSWORD:-lunch}@postgres:5432/lunch
+    DATABASE_URL: postgresql://lunch:${POSTGRES_PASSWORD:-lunch}@postgres:5432/${LUNCH_DB:-lunch}  # 데모는 LUNCH_DB=lunch_demo
     REDIS_URL: redis://:${REDIS_AUTH:-lunch-redis}@redis:6379/1
     MLFLOW_TRACKING_URI: http://mlflow:5000
     PREFECT_API_URL: http://prefect-server:4200/api
