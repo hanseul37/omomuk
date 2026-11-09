@@ -30,13 +30,13 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 | Langfuse (LLM 추적·평가) | http://localhost:3000 (`admin@lunch.local` / `lunch-admin`) |
 | MinIO 콘솔 (모델 파일) | http://localhost:9001 (`minio` / `lunch-minio`) |
 
-화면(8501)만 다른 PC에서 열 수 있고, 나머지 주소는 이 PC에서만 열립니다. API에는 인증이 없어서, 화면은 docker 내부망(`api:8700`)으로 붙습니다.
+화면(8501)만 다른 PC에서 열 수 있고, 나머지 주소는 이 PC에서만 열립니다. API에는 인증이 없어서, 화면의 nginx가 docker 내부망(`api:8700`)으로 넘겨 줍니다.
 
 ## 2. 구성
 
 | 컨테이너 | 하는 일 |
 |---|---|
-| `ui` | 화면. DB 없이 API만 부름 (`LUNCH_API_URL`만 받고 `.env`는 받지 않음) |
+| `web` | 화면 (React, nginx). DB 없이 `/api/`로 앱 API만 부름. `.env`를 받지 않음 |
 | `api` | 화면이 쓰는 모든 읽기·쓰기, 협상 등록(큐), 상태·발언 조회, SSE |
 | `worker` | 큐에서 협상을 꺼내 실행 (`docker compose up -d --scale worker=2`로 늘림) |
 | `predictor` | 예상 만족도 (MLflow champion·shadow 모델, 없으면 규칙 기반) |
@@ -150,7 +150,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
   ```
   uv run --env-file .env lunch api        # http://localhost:8700
   uv run --env-file .env lunch worker     # 협상 실행 (Redis 필요)
-  uv run streamlit run src/lunch/ui/app.py   # LUNCH_API_URL 기본값 http://localhost:8700
+  cd web && npm install && npm run dev    # http://localhost:5173, /api는 127.0.0.1:8700으로
   ```
 - MLflow는 `MLFLOW_TRACKING_URI`가 없으면 compose의 http://localhost:5050을 씁니다.
 

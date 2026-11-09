@@ -98,13 +98,3 @@ def inline_queue(monkeypatch):
         return str(len(jobs) - 1)
     monkeypatch.setattr("lunch.worker.enqueue", enqueue)
     monkeypatch.setattr("lunch.worker.job_status", lambda job_id: jobs[job_id])
-
-
-@pytest.fixture
-def api_app(inline_queue, monkeypatch):
-    """화면 테스트용: 화면의 API 호출이 실제 HTTP 대신 같은 프로세스의 FastAPI 앱으로 간다 (큐는 바로 실행)."""
-    from fastapi.testclient import TestClient
-
-    from lunch.api import create_app
-    from lunch.ui import api_client
-    monkeypatch.setattr(api_client, "_client", TestClient(create_app()))

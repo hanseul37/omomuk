@@ -12,6 +12,19 @@ cache:
     files: [uv.lock]
   paths: [.uv-cache]
 
+web:  # 화면: 타입 검사·빌드, 화면 계산 단위 테스트
+  stage: test
+  image: node:24-alpine
+  cache:
+    key:
+      files: [web/package-lock.json]
+    paths: [web/.npm]
+  script:
+    - cd web
+    - npm ci --cache .npm --prefer-offline
+    - npm test
+    - npm run build
+
 test:
   stage: test
   services:  # 모든 테스트가 Postgres에서 돈다 (tests/conftest.py)

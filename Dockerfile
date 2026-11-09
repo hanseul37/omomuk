@@ -1,4 +1,4 @@
-# 앱 이미지 하나: ui, api, worker, predictor, scheduler, mlflow, prefect-server가 실행 명령만 다르게 쓴다.
+# 앱 이미지 하나: api, worker, predictor, scheduler, mlflow, prefect-server가 실행 명령만 다르게 쓴다. 화면은 web/Dockerfile.
 FROM python:3.13-slim
 
 # LightGBM이 OpenMP(libgomp)를 쓴다. postgresql-client는 DB 백업(pg_dump·pg_restore, 서버와 같은 17)
@@ -14,8 +14,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 COPY prompts ./prompts
-COPY .streamlit ./.streamlit
 COPY data/restaurants.json ./data/
 RUN uv sync --locked --no-dev
 
-EXPOSE 8501 8700 8600 5000 4200
+EXPOSE 8700 8600 5000 4200

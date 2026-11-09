@@ -42,11 +42,11 @@
   - 대량 시뮬레이션은 LLM 대신 규칙 기반 협상으로 돌리는 것을 기본으로 한다 (3단계)
 - 저장소: Postgres 하나 (운영 lunch, 가상 팀 lunch_sim, MLflow, Prefect, Langfuse, 테스트까지). 스키마는 Alembic. MinIO(모델 파일).
   SQL은 ? 자리표시로 쓰고(storage/pg.py가 바꿔 준다), 날짜 계산은 파이썬 storage.db.ts()로
-- 화면: Streamlit (2단계~)
+- 화면: Streamlit (2단계~) → React·TypeScript·Vite·Tailwind CSS (`web/`, nginx가 화면 파일과 `/api` 전달)
 - ML: LightGBM (4단계~), MLflow 실험·레지스트리 (4단계~)
 - 예측 서비스: 함수 (1~4단계) → FastAPI 별도 서버 (5단계~)
 - 파이프라인: Prefect (6단계~, 11:00 협상·02:00 재학습 예약), Evidently 드리프트 감지 (7단계~)
-- 배포: docker compose (ui, api, worker, predictor, scheduler, mlflow, prefect-server, postgres, redis, minio, langfuse)
+- 배포: docker compose (web, api, worker, predictor, scheduler, mlflow, prefect-server, postgres, redis, minio, langfuse)
 - 협상 실행: API가 Redis 큐(RQ)에 넣고 워커가 돌린다. LLM 추적은 Langfuse (llm/tracing.py, LANGFUSE_ENABLED)
 - CI: GitLab CI (.gitlab-ci.yml)
 
@@ -55,6 +55,7 @@
 Food/                    # 저장소 루트
   CLAUDE.md
   docs/
+  web/                   # 화면 (React): src/App.tsx, screens.tsx, Negotiation.tsx, lib.ts, api.ts. 앱 API만 부른다
   data/                  # restaurants.json (회사 근처 음식점)
   prompts/               # agent.md, mediator.md, note.md, judge.md
   evals/                 # cases.json (LLM 평가 케이스), baseline.json (관문 기준값)
@@ -64,7 +65,6 @@ Food/                    # 저장소 루트
     ml/                  # features.py (학습·예측 공용 피처), train.py (lunch train), registry.py (MLflow 별칭·태그·버전 이름은 여기서만)
     llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py, tracing.py (Langfuse)
     storage/             # db.py, pg.py (Postgres 연결), migrate.py + migrations/ (Alembic, 스키마의 원본)
-    ui/                  # 화면 전부 (Streamlit): app.py, components.py, api_client.py. 화면은 DB에 붙지 않고 앱 API만 부른다. 엔진은 ui를 import하지 않는다
     preferences.py       # 오늘의 취향 질문과 답변 → 태그·제약 변환 규칙
     note.py              # 오늘의 한마디(자유 입력) → 취향 답변 (LLM 해석, 계산은 코드)
     daily.py             # 하루 한 번 협상 (run-today, 화면 버튼 공용)
@@ -107,6 +107,7 @@ Food/                    # 저장소 루트
 - API 키 등 비밀값은 .env에만 둔다. .env는 절대 커밋하지 않는다.
 - 스키마를 바꾸면 Alembic 마이그레이션(lunch db revision)을 추가하고 docs/data_schema.md를 고친다. 기준선 0001은 고치지 않는다.
 - 테스트는 Postgres에서 돈다 (tests/conftest.py가 Docker로 임시 서버를 띄우고 테스트마다 새 데이터베이스를 준다).
+- 화면을 바꾸면 `web/`에서 `npm test`와 `npm run build`(타입 검사)를 돌린다.
 - 테스트는 기본적으로 mock LLM으로 돌린다. 실제 API를 쓰는 테스트는 별도 표시(marker)로 분리한다.
 - 프롬프트·에이전트·LLM 코드를 바꾸면 `lunch eval --runs 2 --gate`로 기준값(evals/baseline.json)과 비교한다. 나아졌으면 --save-baseline으로 갱신해 함께 커밋한다.
 - 실제 LLM 호출 횟수·토큰·지연 시간을 messages 테이블에 기록해서 무료 한도 사용량을 파악할 수 있게 한다.

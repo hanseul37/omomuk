@@ -20,7 +20,7 @@ LX, LW = 236, 1084          # 띠 왼쪽 끝, 너비
 CW, CH = 178, 92            # 카드 크기
 COL = [276, 490, 704, 918]  # 카드 x (띠 안 4칸)
 TECH = {  # 기술 태그 색
-    "Streamlit": "#FF4B4B", "FastAPI": "#009688", "Redis": "#DC382D", "Python": "#3776AB", "LightGBM": "#2E7D32",
+    "React": "#149ECA", "nginx": "#009639", "FastAPI": "#009688", "Redis": "#DC382D", "Python": "#3776AB", "LightGBM": "#2E7D32",
     "Prefect": "#024DFD", "Evidently": "#7B61FF", "MLflow": "#0194E2", "Langfuse": "#E11D48", "PostgreSQL": "#336791",
     "MinIO": "#C72E49", "ClickHouse": "#E3B505", "NVIDIA Build": "#76B900", "GitLab CI": "#FC6D26", "Teams": "#5B5FC7",
 }
@@ -34,7 +34,7 @@ def lane_y(lane: str, card_h: int = CH) -> int:
 # (id, 띠, x, 이름, 하는 일(줄바꿈 \n), 기술 태그들, 너비)
 CARDS = [
     ("user", None, 40, "팀원 브라우저", "오늘의 취향·한마디\n결과 보기·별점", [], CW),
-    ("ui", "live", COL[0], "ui", "원형 탁자 장면으로\n라운드마다 보여 줌", ["Streamlit"], CW),
+    ("ui", "live", COL[0], "web", "식권·라운드 장면\n발언을 실시간으로", ["React", "nginx"], CW),
     ("api", "live", COL[1], "api", "협상 등록·진행 조회\nSSE 실시간 스트림", ["FastAPI"], CW),
     ("redis", "live", COL[2], "redis", "협상 작업 큐\n(재시도·워커 여러 개)", ["Redis"], CW),
     ("worker", "live", COL[3], "worker", "후보 선정·라운드 진행\n설득 근거 사실 확인", ["Python"], CW),

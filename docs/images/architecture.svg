@@ -14,10 +14,11 @@
 <text x="56" y="239" font-size="12" fill="#475569">결과 보기·별점</text>
 <rect x="276" y="179" width="178" height="92" rx="12" fill="#fff" stroke="#2563EB" stroke-width="1.6"/>
 <rect x="276" y="179" width="5" height="92" rx="2" fill="#2563EB"/>
-<text x="292" y="203" font-size="15" font-weight="700" fill="#0F172A">ui</text>
-<text x="292" y="223" font-size="12" fill="#475569">원형 탁자 장면으로</text>
-<text x="292" y="239" font-size="12" fill="#475569">라운드마다 보여 줌</text>
-<rect x="292" y="249" width="73" height="16" rx="8" fill="#FF4B4B1A"/><circle cx="300" cy="257" r="3" fill="#FF4B4B"/><text x="306" y="261" font-size="10.5" font-weight="600" fill="#FF4B4B">Streamlit</text>
+<text x="292" y="203" font-size="15" font-weight="700" fill="#0F172A">web</text>
+<text x="292" y="223" font-size="12" fill="#475569">식권·라운드 장면</text>
+<text x="292" y="239" font-size="12" fill="#475569">발언을 실시간으로</text>
+<rect x="292" y="249" width="47" height="16" rx="8" fill="#149ECA1A"/><circle cx="300" cy="257" r="3" fill="#149ECA"/><text x="306" y="261" font-size="10.5" font-weight="600" fill="#149ECA">React</text>
+<rect x="345.0" y="249" width="47" height="16" rx="8" fill="#0096391A"/><circle cx="353.0" cy="257" r="3" fill="#009639"/><text x="359.0" y="261" font-size="10.5" font-weight="600" fill="#009639">nginx</text>
 <rect x="490" y="179" width="178" height="92" rx="12" fill="#fff" stroke="#2563EB" stroke-width="1.6"/>
 <rect x="490" y="179" width="5" height="92" rx="2" fill="#2563EB"/>
 <text x="506" y="203" font-size="15" font-weight="700" fill="#0F172A">api</text>
