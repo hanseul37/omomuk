@@ -1,0 +1,44 @@
+# 화면 끝-끝 테스트용 스택: 운영과 따로 뜨는 compose 프로젝트(lunch-e2e). 빈 DB, mock LLM, 규칙 기반 예측,
+# 샘플 데이터(tests/data: 팀원 3명·식당 16곳). 운영 이미지(lunch, lunch-web)를 그대로 쓴다.
+# npm run e2e가 띄우고 지운다. 화면은 http://127.0.0.1:8601
+x-app: &app
+  image: lunch:latest
+  environment: &env
+    DATABASE_URL: postgresql://lunch:e2e@postgres:5432/lunch
+    REDIS_URL: redis://redis:6379/1
+    LLM_PROVIDER: mock
+    LUNCH_PREDICTOR: rule
+    LUNCH_DATA_DIR: /e2e-data
+  volumes:
+    - ../../tests/data:/e2e-data:ro
+
+services:
+  postgres:
+    image: postgres:17
+    environment: {POSTGRES_USER: lunch, POSTGRES_PASSWORD: e2e, POSTGRES_DB: lunch}
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U lunch"], interval: 2s, retries: 30}
+
+  redis:
+    image: redis:7
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 2s, retries: 30}
+
+  migrate:
+    <<: *app
+    command: lunch db upgrade
+    depends_on: {postgres: {condition: service_healthy}}
+
+  api:
+    <<: *app
+    command: lunch api --port 8700
+    healthcheck: {test: ["CMD", "curl", "-fs", "http://localhost:8700/health"], interval: 2s, retries: 30}
+    depends_on: {migrate: {condition: service_completed_successfully}, redis: {condition: service_healthy}}
+
+  worker:
+    <<: *app
+    command: lunch worker
+    depends_on: {migrate: {condition: service_completed_successfully}, redis: {condition: service_healthy}}
+
+  web:
+    image: lunch-web:latest
+    ports: ["127.0.0.1:8601:80"]
+    depends_on: {api: {condition: service_healthy}}

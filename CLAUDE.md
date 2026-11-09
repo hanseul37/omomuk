@@ -107,7 +107,7 @@ Food/                    # 저장소 루트
 - API 키 등 비밀값은 .env에만 둔다. .env는 절대 커밋하지 않는다.
 - 스키마를 바꾸면 Alembic 마이그레이션(lunch db revision)을 추가하고 docs/data_schema.md를 고친다. 기준선 0001은 고치지 않는다.
 - 테스트는 Postgres에서 돈다 (tests/conftest.py가 Docker로 임시 서버를 띄우고 테스트마다 새 데이터베이스를 준다).
-- 화면을 바꾸면 `web/`에서 `npm test`와 `npm run build`(타입 검사)를 돌린다.
+- 화면을 바꾸면 `web/`에서 `npm test`와 `npm run build`(타입 검사)를 돌린다. 화면 흐름이나 API 경로를 바꾸면 이미지를 다시 빌드하고 `npm run e2e`(끝-끝 테스트)도 돌린다.
 - 테스트는 기본적으로 mock LLM으로 돌린다. 실제 API를 쓰는 테스트는 별도 표시(marker)로 분리한다.
 - 프롬프트·에이전트·LLM 코드를 바꾸면 `lunch eval --runs 2 --gate`로 기준값(evals/baseline.json)과 비교한다. 나아졌으면 --save-baseline으로 갱신해 함께 커밋한다.
 - 실제 LLM 호출 횟수·토큰·지연 시간을 messages 테이블에 기록해서 무료 한도 사용량을 파악할 수 있게 한다.

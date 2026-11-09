@@ -1,0 +1,65 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// 화면 → nginx → 앱 API → 큐 → 워커 → DB까지 실제로 거친다 (LLM만 mock). 순서대로 돈다: 취향 → 협상 → 별점.
+test.describe.configure({ mode: 'serial' })
+
+const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
+const tab = (page: Page, name: string) => page.getByRole('navigation', { name: '메뉴' }).getByRole('button', { name }).click()
+
+test('이름을 고르면 오늘 화면에 참여자 탁자가 보인다', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '누구세요?' })).toBeVisible()
+  await page.getByRole('button', { name: '수아' }).click()
+  await expect(page).toHaveURL(/user=u_sua/)
+  await expect(page.getByRole('img', { name: /협상, 참여 3명/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: '수아 바꾸기' })).toBeVisible()
+})
+
+test('취향을 저장하면 다시 열어도 남아 있고, 탁자에 입력함으로 표시된다', async ({ page }) => {
+  await page.goto('/?user=u_sua')
+  await page.getByRole('button', { name: '국물', exact: true }).click()
+  await page.getByLabel('한마디로 말해도 돼요').fill('해장하고 싶어요')
+  await page.getByRole('button', { name: '저장', exact: true }).click()
+  await expect(page.getByText('저장했어요.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: '국물', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('한마디로 말해도 돼요')).toHaveValue('해장하고 싶어요')
+  await expect(page.getByText('입력함')).toBeVisible()
+})
+
+test('지금 협상하면 라운드가 실시간으로 그려지고 식권이 나온다', async ({ page }) => {
+  await page.goto('/?user=u_sua')
+  await page.getByRole('button', { name: '기다리지 않고 지금 협상하기' }).click()
+  await expect(page.getByText('1라운드', { exact: false }).first()).toBeVisible({ timeout: 30_000 })
+  const ticket = page.locator('article')
+  await expect(ticket.getByRole('heading', { level: 2 })).toBeVisible({ timeout: 45_000 })
+  await expect(ticket.getByRole('img', { name: /합의|판정/ })).toBeVisible()
+  await expect(ticket.getByText('여기가 안 되면')).toBeVisible()
+  await page.reload() // 새로 열어도 오늘 결과로 남는다
+  await expect(page.locator('article').getByRole('heading', { level: 2 })).toBeVisible()
+  await expect(page.getByText('점심 정해짐')).toBeVisible()
+})
+
+test('점심 뒤에는 별점을 묻고, 남기면 더 묻지 않는다', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(`${kstToday()}T14:00:00+09:00`)) // 별점은 13시 이후에 묻는다
+  await page.goto('/?user=u_sua')
+  await page.getByRole('button', { name: /어땠어요/ }).click()
+  await page.getByRole('radio', { name: '4점' }).click()
+  await page.getByRole('button', { name: '별점 저장' }).click()
+  await expect(page.getByText('별점을 저장했어요.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: /어땠어요/ })).toHaveCount(0)
+  await tab(page, '별점')
+  await expect(page.getByText('남길 별점이 없어요')).toBeVisible()
+})
+
+test('새 프로필을 만들면 그 사람으로 들어간다', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '새 프로필' }).click()
+  await page.getByLabel('이름').fill('하늘')
+  await page.getByRole('radio', { name: /모험가/ }).click()
+  await page.getByRole('button', { name: '저장', exact: true }).click()
+  await expect(page.getByRole('button', { name: '하늘 바꾸기' })).toBeVisible()
+  await tab(page, '내 프로필')
+  await expect(page.getByRole('radio', { name: /모험가/ })).toHaveAttribute('aria-checked', 'true')
+})

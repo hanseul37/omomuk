@@ -9,5 +9,5 @@ export default defineConfig({
   server: {
     proxy: { '/api': { target: 'http://127.0.0.1:8700', rewrite: (p) => p.replace(/^\/api/, '') } },
   },
-  test: { environment: 'node' },
+  test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'] }, // e2e/는 Playwright가 돌린다
 })

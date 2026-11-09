@@ -144,6 +144,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - DB는 Postgres 하나입니다. `DATABASE_URL`이 없으면 compose의 postgres(`127.0.0.1:5432`, `lunch` DB)에 붙습니다.
   - `lunch simulate`·`lunch train`·`lunch pipeline`의 `--db`에는 데이터베이스 이름(기본 `lunch_sim`)이나 주소를 넣습니다.
   - 시뮬레이션은 그 데이터베이스를 지우고 새로 만듭니다. 운영 `lunch`는 지울 수 없게 막아 두었습니다.
+- 화면 테스트: `cd web && npm test` (단위), `npm run e2e` (끝-끝: 운영과 따로 뜨는 테스트 스택 127.0.0.1:8601에 실제 브라우저로, 먼저 `docker compose build api web`).
 - 테스트: `uv run python -m pytest -q` (mock LLM). Docker로 임시 Postgres를 띄우고 테스트마다 새 데이터베이스를 씁니다.
   CI처럼 서버가 이미 있으면 `TEST_DATABASE_URL`을, 실제 Redis 큐 테스트에는 `TEST_REDIS_URL`을 지정합니다.
 - 화면 띄우기: 화면은 API만 부르므로 API와 워커를 먼저 띄웁니다.
