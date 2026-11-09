@@ -1,9 +1,9 @@
 import pytest
 
-from lunch.negotiation.engine import run_negotiation
-from lunch.predictor.interface import get_predictor
-from lunch.preferences import avoided, describe, walk_limit, wanted_tags
-from lunch.storage.db import connect, daily_inputs, init_db, save_daily_input, save_profile, load_profile, seed
+from server.negotiation.engine import run_negotiation
+from server.predictor.interface import get_predictor
+from server.preferences import avoided, describe, walk_limit, wanted_tags
+from server.storage.db import connect, daily_inputs, init_db, save_daily_input, save_profile, load_profile, seed
 
 ALL = ["u_jihoon", "u_sua", "u_minho"]
 
@@ -49,7 +49,7 @@ def test_answers_reach_prompt_and_note(conn, monkeypatch):
         prompts.append(msgs[0]["content"])
         return mock_obj, {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": "fake"}
 
-    monkeypatch.setattr("lunch.negotiation.agents.chat_json", fake_chat)
+    monkeypatch.setattr("server.negotiation.agents.chat_json", fake_chat)
     res = run_negotiation(conn, ALL, answers={"u_jihoon": {"kinds": ["면"], "note": "해장 필요"}})
     assert "면" in prompts[0] and "해장 필요" in prompts[0]
     assert conn.execute("SELECT note FROM daily_notes WHERE negotiation_id = ?", (res["id"],)).fetchone()[0] == "해장 필요"
@@ -69,7 +69,7 @@ def test_daily_input_and_profile_storage(conn):
 
 
 def test_wrong_amount():
-    from lunch.preferences import wrong_amount
+    from server.preferences import wrong_amount
     light, hearty = [{"가벼움", "죽"}], [{"든든", "고기"}]
     assert wrong_amount({"amount": "든든하게"}, light) and not wrong_amount({"amount": "든든하게"}, hearty)
     assert wrong_amount({"amount": "가볍게"}, hearty) and not wrong_amount({}, light)
@@ -85,7 +85,7 @@ def test_today_avoid_filters_candidates(conn):
 
 
 def test_level_changes_weight():
-    from lunch.preferences import wanted_score
+    from server.preferences import wanted_score
     opts = [{"면", "국물"}]
     little, much = (wanted_score(opts, {"kinds": ["면"], "kinds_level": lv}) for lv in ("조금", "많이"))
     assert little < wanted_score(opts, {"kinds": ["면"]}) < much  # 강도를 안 고르면 보통
@@ -109,7 +109,7 @@ def test_today_character_sets_style(conn):
 
 
 def test_character_bonus():
-    from lunch.predictor.rule_based import character_bonus
+    from server.predictor.rule_based import character_bonus
     assert character_bonus("실속파", set(), 2, False) > character_bonus("실속파", set(), 15, False)
     assert character_bonus("모험가", set(), 5, True) < 0 < character_bonus("모험가", set(), 5, False)
     assert character_bonus("건강파", {"담백"}, 5, False) > 0 > character_bonus("건강파", {"기름진"}, 5, False)

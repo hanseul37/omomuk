@@ -1,9 +1,9 @@
 """저장소: Alembic 마이그레이션, 트랜잭션, 화면·학습이 쓰는 조회들 (테스트마다 새 Postgres 데이터베이스)."""
 import pytest
 
-from lunch.negotiation.engine import run_negotiation
-from lunch.storage import migrate
-from lunch.storage.db import (TABLES, connect, daily_inputs, init_db, load_negotiation, negotiation_on,
+from server.negotiation.engine import run_negotiation
+from server.storage import migrate
+from server.storage.db import (TABLES, connect, daily_inputs, init_db, load_negotiation, negotiation_on,
                               past_ratings, pending_feedback, save_daily_input, save_feedback, seed)
 
 ALL = ["u_jihoon", "u_sua", "u_minho"]
@@ -75,9 +75,9 @@ def test_failed_write_rolls_back(conn):
 
 
 def test_other_queries_run(conn):
-    from lunch.ml.train import build_dataset
-    from lunch.monitor import feature_skew, window_frame
-    from lunch.storage.db import (add_menu_item, list_negotiations, load_profile, menus_by_restaurant, past_inputs,
+    from server.ml.train import build_dataset
+    from server.monitor import feature_skew, window_frame
+    from server.storage.db import (add_menu_item, list_negotiations, load_profile, menus_by_restaurant, past_inputs,
                                   rating_details, save_profile)
     save_profile(conn, "u_new", "새사람", "negotiator", {"allergies": [], "never": []}, {"character": "실속파"}, {})
     save_profile(conn, "u_new", "새사람2", "peacemaker", {"allergies": [], "never": []}, {}, {})  # ON CONFLICT 갱신

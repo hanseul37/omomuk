@@ -1,6 +1,6 @@
 # 화면 (web)
 
-React + TypeScript + Vite + Tailwind CSS. 앱 API(`src/lunch/api.py`)만 부릅니다.
+React + TypeScript + Vite + Tailwind CSS. 앱 API(`server/api.py`)만 부릅니다.
 
 ```bash
 npm install

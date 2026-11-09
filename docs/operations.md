@@ -54,7 +54,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 
 ## 3. 스키마 변경 (Alembic)
 - Postgres 스키마는 Alembic이 관리합니다. `migrate` 컨테이너가 뜰 때마다 `lunch db upgrade`를 한 번 실행하고 끝나며, 다른 앱 컨테이너는 그다음에 뜹니다.
-- 스키마의 원본은 `src/lunch/storage/migrations/versions/`뿐입니다. 기준선 0001은 고치지 않습니다.
+- 스키마의 원본은 `server/storage/migrations/versions/`뿐입니다. 기준선 0001은 고치지 않습니다.
 - 스키마를 바꾸는 순서
   1. `uv run lunch db revision -m "설명"`으로 파일을 만들고, `upgrade()`·`downgrade()`에 SQL을 씁니다 (`op.execute`, `op.add_column` 등).
   2. `docs/data_schema.md`를 고칩니다.
@@ -87,7 +87,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - **일요일 05:00 `cleanup`**: 30일 지난 드리프트 리포트(`data/reports/drift-*.html`)와, 작업이 중간에 죽어 남은 임시 데이터베이스(`lunch_gate_*`, `lunch_restore_check`)를 지웁니다. 협상·예측·별점 행은 하루 수십 행이라 지우지 않습니다. 재학습과 드리프트 감시가 전 기록을 씁니다.
 - **월요일 06:00 `restaurants-sync`**: 카카오에서 근처 음식점을 다시 가져와 DB와 맞춥니다(추가·문 닫음·다시 엶·변경). 한 번에 10% 넘게 사라지면 반영하지 않고 실패로 남습니다. `.env`의 `KAKAO_REST_API_KEY`, `COMPANY_ADDRESS`가 필요합니다.
 - Prefect 화면의 Deployments에서 다음 실행 시각을 보고, "Run"으로 바로 실행할 수 있습니다.
-- 시각을 바꾸려면 `src/lunch/schedule.py`의 cron을 고치고 `docker compose up -d --build scheduler`를 실행합니다.
+- 시각을 바꾸려면 `server/schedule.py`의 cron을 고치고 `docker compose up -d --build scheduler`를 실행합니다.
 
 ## 6. 모델
 - 실제 협상 모델은 `lunch-real`입니다. 별점이 쌓이기 전에는 규칙 기반으로 돕니다.
@@ -137,7 +137,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
   - 규칙 대체율 +5%p 초과, 그룹 만족도 -0.1 초과, 심사 점수 -0.3 초과
 - 프롬프트를 고쳐서 나아졌으면 `--save-baseline`으로 기준값을 갱신하고 함께 커밋합니다.
 - **판정 불가**(종료 코드 3): API 한도·장애로 발언 차례의 10% 넘게 규칙 발언이 대신 나갔거나(`api_error_rate`), `--timeout`(초)을 넘겨 케이스를 다 못 돌면 관문을 판정하지 않고 기준값도 갱신하지 않습니다. 프롬프트 탓이 아니라 API 사정이라 실패(종료 코드 1)와 구분합니다.
-- **CI**: `prompts/`, `src/lunch/negotiation/`, `src/lunch/llm/`, `evals/`가 바뀐 커밋에서 `--runs 2 --gate --timeout 3600`을 돌립니다. 판정 불가는 경고로만 남고, 작업은 90분이면 끊깁니다.
+- **CI**: `prompts/`, `server/negotiation/`, `server/llm/`, `evals/`가 바뀐 커밋에서 `--runs 2 --gate --timeout 3600`을 돌립니다. 판정 불가는 경고로만 남고, 작업은 90분이면 끊깁니다.
   GitLab CI 변수 `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL`이 필요합니다.
 
 ## 9. 로컬 개발 (Docker 없이)

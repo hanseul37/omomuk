@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from lunch.backup import expired
+from server.backup import expired
 
 
 def test_expired_keeps_recent_backups_only():

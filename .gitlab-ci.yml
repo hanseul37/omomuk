@@ -59,7 +59,7 @@ llm-eval:
   rules:
     - if: '$NVIDIA_API_KEY == null || $NVIDIA_API_KEY == ""'
       when: never
-    - changes: [prompts/**/*, evals/**/*, src/lunch/llm/**/*, src/lunch/negotiation/**/*, src/lunch/note.py]
+    - changes: [prompts/**/*, evals/**/*, server/llm/**/*, server/negotiation/**/*, server/note.py]
     - when: manual
       allow_failure: true
   script:

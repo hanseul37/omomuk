@@ -1,0 +1,104 @@
+"""협상 워커: Redis 큐(RQ)에서 협상 작업을 꺼내 실행한다. 화면·API·예약은 큐에 넣기만 한다.
+
+협상은 LLM을 20~30번 불러 1~3분 걸린다. 화면 프로세스에서 돌리면 새로고침에 끊기므로 워커가 맡는다.
+발언은 엔진이 나올 때마다 DB에 저장하므로, 진행 상황은 DB(API)로 본다.
+
+  uv run lunch worker          (docker compose에서는 worker 컨테이너)
+"""
+import os
+import sys
+
+from server.daily import participants, today
+from server.notify import notify
+from server.negotiation.engine import run_negotiation
+from server.storage.db import connect, init_db, negotiation_on, ts
+
+QUEUE = "negotiations"
+JOB_TIMEOUT = 15 * 60  # 협상 한 번이 이보다 오래 걸리면 실패로 본다
+
+
+def redis_conn():
+    from redis import Redis
+    from server.storage.db import redis_url
+    return Redis.from_url(redis_url())
+
+
+def enqueue(users: list[str] | None = None, day: str | None = None, force: bool = False) -> str:
+    """협상 작업을 큐에 넣고 job id를 돌려준다. users가 없으면 그날 참여자 전원 (11시 예약과 같은 경로)."""
+    from rq import Queue
+    job = Queue(QUEUE, connection=redis_conn()).enqueue(
+        "server.worker.negotiate", users, day, force, job_timeout=JOB_TIMEOUT, result_ttl=24 * 3600)
+    return job.id
+
+
+def job_status(job_id: str) -> dict:
+    """{status: queued|started|finished|failed, negotiation_id, message}"""
+    from rq.job import Job
+    job = Job.fetch(job_id, connection=redis_conn())
+    status = job.get_status(refresh=True)
+    return {"status": getattr(status, "value", status), "negotiation_id": job.meta.get("negotiation_id"),
+            "message": job.meta.get("message") or (str(job.latest_result().exc_string).splitlines()[-1]
+                                                   if status == "failed" and job.latest_result() else None)}
+
+
+def negotiate(users: list[str] | None, day: str | None, force: bool = False) -> int | None:
+    """큐에서 꺼내 실행되는 협상 하나. 협상 id가 생기는 즉시 job.meta에 남겨 API·화면이 따라올 수 있게 한다."""
+    from rq import get_current_job
+    job = get_current_job()
+
+    def note(**meta) -> None:
+        if job:
+            job.meta.update(meta)
+            job.save_meta()
+
+    day = day or today()
+    conn = connect()
+    try:
+        init_db(conn)
+        # 워커가 죽어서 'running'에 멈춘 협상은 실패로 정리한다 (협상 한 번은 길어야 몇 분)
+        with conn:
+            conn.execute("UPDATE negotiations SET status = 'failed' WHERE status = 'running' AND created_at < ?",
+                         (ts(days=-1 / 24),))
+        people, answers = participants(conn, day)
+        if users:
+            people, answers = users, {u: a for u, a in answers.items() if u in users}
+        elif not force and negotiation_on(conn, day):
+            note(message="오늘 협상은 이미 끝났어요.")
+            return None
+        if len(people) < 2:
+            note(message=f"참여하는 사람이 {len(people)}명이라 협상하지 않았어요 (2명 이상 필요).")
+            return None
+        try:
+            res = run_negotiation(conn, people, answers=answers, context={"date": day},
+                                  on_start=lambda nid: note(negotiation_id=nid))
+        except Exception as e:
+            notify("ops", "⚠️ 협상 실패", [f"{day} · 참여 {len(people)}명", f"{type(e).__name__}: {e}"[:500]], level="error")
+            raise
+        from server.monitor import llm_alerts, llm_quality
+        if bad := llm_alerts(q := llm_quality(conn, negotiation_id=res["id"])):  # 프롬프트·모델 이상은 운영 채널로
+            notify("ops", "⚠️ LLM 발언 품질", [f"협상 #{res['id']} · 발언 {q['turns']}차례", *bad], level="warn")
+        if force:  # 테스트 협상은 팀이 아니라 운영 채널로 (결과 카드 모양을 확인할 수 있게)
+            notify("ops", f"🧪 테스트 협상 {day}: {res['restaurant']['name']}", result_lines(res, len(people)))
+        else:
+            notify("team", f"🍱 {day} 점심: {res['restaurant']['name']}", result_lines(res, len(people)), level="good")
+        return res["id"]
+    finally:
+        conn.close()
+
+
+def result_lines(res: dict, people: int) -> list[str]:
+    r = res["restaurant"]
+    how = "모두 합의" if res["status"] == "agreed" else "중재자 판정"
+    lines = [f"{r['category']} · 도보 {r['walk_min']}분 · {how} ({res['rounds']}라운드, {people}명)"]
+    if res.get("backups"):
+        lines.append("다른 후보: " + ", ".join(b["name"] for b in res["backups"]))
+    if url := os.environ.get("LUNCH_UI_URL"):
+        lines.append(f"[협상 과정 보기]({url})")
+    return lines
+
+
+def run_worker() -> None:
+    from rq import SimpleWorker, Worker
+    # Windows에는 fork가 없어 작업을 같은 프로세스에서 돌린다. 컨테이너(리눅스)에서는 작업마다 fork.
+    cls = SimpleWorker if sys.platform == "win32" else Worker
+    cls([QUEUE], connection=redis_conn()).work()

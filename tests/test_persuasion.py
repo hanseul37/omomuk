@@ -1,8 +1,8 @@
 import pytest
 
-from lunch.negotiation import agents
-from lunch.negotiation.persuasion import compromise, objectors, persuasion, stance, swayed, verify
-from lunch.negotiation.protocol import Argument, Message, State
+from server.negotiation import agents
+from server.negotiation.persuasion import compromise, objectors, persuasion, stance, swayed, verify
+from server.negotiation.protocol import Argument, Message, State
 
 USERS = {"a": {"name": "지훈", "private": {}, "negotiation_style": "stubborn", "preferences": {}},
          "b": {"name": "수아", "private": {}, "negotiation_style": "stubborn", "preferences": {}}}

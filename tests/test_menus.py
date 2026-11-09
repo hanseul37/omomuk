@@ -1,11 +1,11 @@
 import pytest
 
-from lunch.ml.features import History
-from lunch.negotiation import engine
-from lunch.negotiation.agents import candidate_lines
-from lunch.negotiation.protocol import State
-from lunch.predictor.rule_based import RuleBasedPredictor
-from lunch.storage.db import add_menu_item, attach_menus, connect, init_db, menus_by_restaurant, seed
+from server.ml.features import History
+from server.negotiation import engine
+from server.negotiation.agents import candidate_lines
+from server.negotiation.protocol import State
+from server.predictor.rule_based import RuleBasedPredictor
+from server.storage.db import add_menu_item, attach_menus, connect, init_db, menus_by_restaurant, seed
 
 
 @pytest.fixture

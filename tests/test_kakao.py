@@ -3,8 +3,8 @@ import json
 import httpx
 import pytest
 
-from lunch import kakao
-from lunch.storage.db import connect, init_db, seed
+from server import kakao
+from server.storage.db import connect, init_db, seed
 
 ORIGIN = (127.0, 37.5)
 
@@ -105,7 +105,7 @@ def test_dishes_from_name_and_cold_noodles():
 
 
 def test_one_meal_per_dish(tmp_path):
-    from lunch.preferences import best_match, options
+    from server.preferences import best_match, options
     r = {"tags": ["고기", "매운맛", "국물", "면"], "dishes": kakao.dishes("항아리닭갈비막국수")}
     assert best_match(options(r), {"고기", "면"}) == 1   # 닭갈비와 막국수를 한 그릇으로 치지 않는다
 

@@ -1,6 +1,6 @@
 import pytest
 
-from lunch import evaluate
+from server import evaluate
 
 
 @pytest.fixture(autouse=True)
@@ -33,7 +33,7 @@ def test_api_failures_are_counted_apart_from_llm_quality(monkeypatch):
     import httpx
     from openai import APIConnectionError
 
-    import lunch.llm.client as llm
+    import server.llm.client as llm
 
     def down(*a, **k):
         raise APIConnectionError(request=httpx.Request("POST", "https://example.invalid"))

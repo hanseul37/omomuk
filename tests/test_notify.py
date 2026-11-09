@@ -1,6 +1,6 @@
 import httpx
 
-from lunch import notify, worker
+from server import notify, worker
 
 
 def test_card_is_teams_adaptive_card():
@@ -25,7 +25,7 @@ def test_notify_posts_to_webhook_and_survives_failure(monkeypatch):
 
 
 def test_negotiation_result_goes_to_team_but_test_runs_do_not(database, monkeypatch):
-    from lunch.storage.db import connect, seed
+    from server.storage.db import connect, seed
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     conn = connect()
     seed(conn)

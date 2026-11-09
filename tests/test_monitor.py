@@ -1,9 +1,9 @@
 import pytest
 
-from lunch.monitor import check
-from lunch.simulate import simulate
+from server.monitor import check
+from server.simulate import simulate
 from conftest import sim_name
-from lunch.storage.db import connect, drop_database
+from server.storage.db import connect, drop_database
 
 
 @pytest.fixture(scope="module")
@@ -39,7 +39,7 @@ def test_too_little_history(tmp_path):
 
 def test_drift_metrics_and_compare_table():
     """정책 비교 성적: 변화 뒤 평균 오차, 교체까지 걸린 날, 교체 뒤 오차, 변화 전 잘못된 경보."""
-    from lunch.monitor import compare_table, drift_metrics
+    from server.monitor import compare_table, drift_metrics
     checks = [{"day": "2026-01-05", "status": "promoted", "mae_current": None, "retrain": False},
               {"day": "2026-02-02", "status": "skipped", "mae_current": 0.5, "retrain": True},   # 잘못된 경보
               {"day": "2026-03-02", "status": "waiting", "mae_current": 0.9, "retrain": True},
@@ -57,9 +57,9 @@ def test_drift_metrics_and_compare_table():
 
 
 def test_llm_quality_counts_real_llm_turns_only(database, monkeypatch):
-    from lunch.monitor import llm_alerts, llm_quality
-    from lunch.negotiation.engine import run_negotiation
-    from lunch.storage.db import seed
+    from server.monitor import llm_alerts, llm_quality
+    from server.negotiation.engine import run_negotiation
+    from server.storage.db import seed
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     conn = connect()
     seed(conn)

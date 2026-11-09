@@ -2,8 +2,8 @@ import os
 
 import pytest
 
-from lunch.llm.client import chat_json
-from lunch.negotiation.protocol import Message
+from server.llm.client import chat_json
+from server.negotiation.protocol import Message
 
 pytestmark = pytest.mark.nvidia
 

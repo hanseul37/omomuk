@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import lunch.llm.client as llm
-from lunch.note import keyword_parse, merge, parse_note
+import server.llm.client as llm
+from server.note import keyword_parse, merge, parse_note
 
 
 def test_mock_picks_only_literal_options(monkeypatch):

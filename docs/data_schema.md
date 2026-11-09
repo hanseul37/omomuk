@@ -1,6 +1,6 @@
 # 데이터 스키마
 
-Postgres를 씁니다. 스키마의 원본은 `src/lunch/storage/migrations`이고, 이 문서는 요약입니다.
+Postgres를 씁니다. 스키마의 원본은 `server/storage/migrations`이고, 이 문서는 요약입니다.
 
 ## users
 - id, name, negotiation_style (peacemaker | negotiator | stubborn), created_at
@@ -31,7 +31,7 @@ Postgres를 씁니다. 스키마의 원본은 `src/lunch/storage/migrations`이�
 
 ## daily_inputs: 출근 후 점심 전까지 입력하는 오늘의 취향
 - date (로컬 YYYY-MM-DD), user_id, answers (json: 종류, 맛, 양, 피할 음식, 오늘 거리, 한마디), updated_at
-- PK (date, user_id). 질문 목록은 `src/lunch/preferences.py`에 있습니다.
+- PK (date, user_id). 질문 목록은 `server/preferences.py`에 있습니다.
 
 ## daily_notes
 - negotiation_id, user_id, note (오늘의 한마디)

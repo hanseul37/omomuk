@@ -1,8 +1,8 @@
 import pytest
 
-from lunch.cli import main
-from lunch.daily import run_today
-from lunch.storage.db import connect, init_db, save_daily_input, seed
+from server.cli import main
+from server.daily import run_today
+from server.storage.db import connect, init_db, save_daily_input, seed
 
 DAY = "2026-10-27"
 
@@ -42,7 +42,7 @@ def test_runs_once_per_day(conn):
 
 
 def test_cli_run_today(conn, capsys, monkeypatch):
-    monkeypatch.setattr("lunch.daily.today", lambda: DAY)
+    monkeypatch.setattr("server.daily.today", lambda: DAY)
     for u in ["u_jihoon", "u_sua"]:
         save_daily_input(conn, DAY, u, {"skip": True})
     main(["run-today"])

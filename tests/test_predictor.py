@@ -1,7 +1,7 @@
 import pytest
 
-from lunch.predictor.interface import get_predictor
-from lunch.storage.db import connect, init_db, seed
+from server.predictor.interface import get_predictor
+from server.storage.db import connect, init_db, seed
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ def test_scores_keep_order_near_top(conn):
 
 
 def test_polarizing_food_needs_a_like(conn):
-    from lunch.preferences import polarizing_unwanted
+    from server.preferences import polarizing_unwanted
     tags = ["마라", "호불호", "매운맛"]
     assert polarizing_unwanted(tags, set())               # 모름이면 감점
     assert not polarizing_unwanted(tags, {"마라"})         # 좋아요(또는 오늘 원함)면 감점 없음
@@ -71,7 +71,7 @@ def test_today_beats_usual_profile(conn):
 
 
 def test_allergen_menu_is_penalty_not_filter(conn):
-    from lunch.negotiation import engine
+    from server.negotiation import engine
     conn.execute("UPDATE restaurants SET tags = '[\"중국요리\", \"면\", \"해산물메뉴\"]' WHERE id = 'r_003'")
     conn.commit()
     minho = engine.load_users(conn, ["u_minho"])  # 해산물 알레르기

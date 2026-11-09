@@ -1,9 +1,9 @@
 import json
 from datetime import date, timedelta
 
-from lunch.simulate import simulate
+from server.simulate import simulate
 from conftest import sim_name
-from lunch.storage.db import connect
+from server.storage.db import connect
 
 
 def labels(path):
@@ -37,7 +37,7 @@ def test_same_seed_same_data():
 
 
 def test_recent_points_uses_negotiation_date(tmp_path):
-    from lunch.negotiation.engine import recent_points
+    from server.negotiation.engine import recent_points
     db = sim_name()
     simulate(db, days=30, team_size=4, seed_=3)
     conn = connect(db)

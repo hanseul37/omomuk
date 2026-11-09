@@ -1,7 +1,7 @@
 import pytest
 
-from lunch.negotiation.engine import run_negotiation
-from lunch.storage.db import connect, init_db, pending_feedback, save_feedback, seed
+from server.negotiation.engine import run_negotiation
+from server.storage.db import connect, init_db, pending_feedback, save_feedback, seed
 
 ALL = ["u_jihoon", "u_sua", "u_minho"]
 
@@ -34,10 +34,10 @@ def test_pending_feedback_lists_only_missing_users(conn):
 
 
 def test_personal_ratings_change_scores_and_reach_agents(conn):
-    from lunch.negotiation.agents import candidate_lines
-    from lunch.negotiation.protocol import State
-    from lunch.predictor.rule_based import RuleBasedPredictor
-    from lunch.storage.db import past_ratings
+    from server.negotiation.agents import candidate_lines
+    from server.negotiation.protocol import State
+    from server.predictor.rule_based import RuleBasedPredictor
+    from server.storage.db import past_ratings
     nid = conn.execute("INSERT INTO negotiations (participants, status, result_restaurant_id, source, created_at) "
                        "VALUES ('[\"u_jihoon\", \"u_sua\"]', 'agreed', 'r_003', 'real', '2026-10-20 11:00:00') RETURNING id").fetchone()[0]
     conn.commit()
@@ -53,8 +53,8 @@ def test_personal_ratings_change_scores_and_reach_agents(conn):
 
 def test_ratings_are_private_in_speech():
     import pytest
-    from lunch.negotiation import agents
-    from lunch.negotiation.protocol import Message, State
+    from server.negotiation import agents
+    from server.negotiation.protocol import Message, State
     users = {"a": {"name": "수아", "private": {}, "negotiation_style": "negotiator"}}
     st = State(users, {"x": {"name": "X"}}, {("a", "x"): 3.0}, {}, {}, shortlist=["x"])
     say = lambda reason: Message(agent="a", round=1, action="propose", target_restaurant_id="x", reason=reason)
@@ -67,9 +67,9 @@ def test_ratings_are_private_in_speech():
 
 
 def test_agent_sees_own_rating_and_menu(conn):
-    from lunch.negotiation.agents import candidate_lines
-    from lunch.negotiation.protocol import State
-    from lunch.storage.db import add_menu_item, rating_details
+    from server.negotiation.agents import candidate_lines
+    from server.negotiation.protocol import State
+    from server.storage.db import add_menu_item, rating_details
     nid = conn.execute("INSERT INTO negotiations (participants, status, result_restaurant_id, source, created_at) "
                        "VALUES ('[\"u_sua\"]', 'agreed', 'r_003', 'real', '2026-10-20 11:00:00') RETURNING id").fetchone()[0]
     conn.commit()

@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import pytest
 from pydantic import BaseModel
 
-import lunch.llm.client as llm
-from lunch.llm import tracing
+import server.llm.client as llm
+from server.llm import tracing
 
 
 class Out(BaseModel):

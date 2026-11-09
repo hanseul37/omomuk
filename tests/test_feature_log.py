@@ -2,12 +2,12 @@ import json
 
 import pytest
 
-from lunch.ml.features import FEATURE_VERSION, FEATURES, load_row
-from lunch.ml.train import build_dataset
-from lunch.monitor import feature_skew
-from lunch.simulate import simulate
+from server.ml.features import FEATURE_VERSION, FEATURES, load_row
+from server.ml.train import build_dataset
+from server.monitor import feature_skew
+from server.simulate import simulate
 from conftest import sim_name
-from lunch.storage.db import connect, drop_database, recreate_database
+from server.storage.db import connect, drop_database, recreate_database
 
 
 @pytest.fixture(scope="module")

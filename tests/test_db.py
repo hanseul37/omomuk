@@ -1,7 +1,7 @@
 import psycopg
 import pytest
 
-from lunch.storage.db import TABLES, connect, init_db, seed
+from server.storage.db import TABLES, connect, init_db, seed
 
 
 @pytest.fixture

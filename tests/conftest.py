@@ -10,7 +10,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from lunch.storage.db import drop_database, recreate_database
+from server.storage.db import drop_database, recreate_database
 
 
 @pytest.fixture(autouse=True)
@@ -92,9 +92,9 @@ def inline_queue(monkeypatch):
             def save_meta(self):
                 pass
         monkeypatch.setattr("rq.get_current_job", lambda: Job())
-        from lunch import worker as w
+        from server import worker as w
         nid = w.negotiate(users, day, force)
         jobs[str(len(jobs))] = {"status": "finished", "negotiation_id": nid, "message": meta.get("message")}
         return str(len(jobs) - 1)
-    monkeypatch.setattr("lunch.worker.enqueue", enqueue)
-    monkeypatch.setattr("lunch.worker.job_status", lambda job_id: jobs[job_id])
+    monkeypatch.setattr("server.worker.enqueue", enqueue)
+    monkeypatch.setattr("server.worker.job_status", lambda job_id: jobs[job_id])

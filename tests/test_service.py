@@ -3,13 +3,13 @@ import pytest
 from fastapi.testclient import TestClient
 from mlflow import MlflowClient
 
-from lunch.ml import train as ml_train
-from lunch.predictor.interface import get_predictor
-from lunch.predictor.remote import RemotePredictor
-from lunch.service import create_app
-from lunch.simulate import simulate
+from server.ml import train as ml_train
+from server.predictor.interface import get_predictor
+from server.predictor.remote import RemotePredictor
+from server.service import create_app
+from server.simulate import simulate
 from conftest import sim_name
-from lunch.storage.db import connect, db_url
+from server.storage.db import connect, db_url
 
 
 @pytest.fixture

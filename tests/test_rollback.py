@@ -2,8 +2,8 @@ import mlflow
 import pytest
 from mlflow import MlflowClient
 
-from lunch.ml.train import CHAMPION
-from lunch.pipeline import promote_champion, rollback
+from server.ml.train import CHAMPION
+from server.pipeline import promote_champion, rollback
 
 
 def test_rollback_follows_previous_champion(mlflow_db):

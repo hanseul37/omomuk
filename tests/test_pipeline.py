@@ -4,11 +4,11 @@ import pytest
 from mlflow import MlflowClient
 from prefect.testing.utilities import prefect_test_harness
 
-from lunch.ml.train import CHAMPION
-from lunch.pipeline import retrain
-from lunch.simulate import simulate
+from server.ml.train import CHAMPION
+from server.pipeline import retrain
+from server.simulate import simulate
 from conftest import sim_name
-from lunch.storage.db import connect
+from server.storage.db import connect
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -35,7 +35,7 @@ def champion():
 
 
 def test_too_few_ratings_skips_instead_of_failing(database, mlflow_db, tmp_path):
-    from lunch.storage.db import seed
+    from server.storage.db import seed
     conn = connect()
     seed(conn)
     conn.close()
@@ -81,7 +81,7 @@ def test_drift_triggers_retrain_without_new_data(sim_db):
 
 
 def test_challenger_goes_to_shadow_then_wins_on_real_ratings(sim_db):
-    from lunch.pipeline import shadow_review
+    from server.pipeline import shadow_review
     db, tmp = sim_db
     first = run(db, tmp)
     second = run(db, tmp, min_new=0, margin=-10, drift_aware=False)  # 관문은 무조건 통과

@@ -3,8 +3,8 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
-from lunch import worker
-from lunch.storage.db import connect, save_daily_input, seed
+from server import worker
+from server.storage.db import connect, save_daily_input, seed
 
 ALL = ["u_jihoon", "u_sua", "u_minho"]
 
@@ -19,7 +19,7 @@ def db(database, monkeypatch):
 
 
 def client():
-    from lunch.api import create_app
+    from server.api import create_app
     return TestClient(create_app())
 
 
@@ -100,7 +100,7 @@ def test_screen_endpoints(db, inline_queue):
 
 
 def test_regular_closed_day_is_not_a_candidate(db, inline_queue):
-    from lunch.storage.db import closed_on
+    from server.storage.db import closed_on
     c = client()
     first = c.get(f"/jobs/{c.post('/negotiations', json={'users': ALL, 'date': '2026-11-02'}).json()['job_id']}").json()
     rid = c.get(f"/negotiations/{first['negotiation_id']}/detail").json()["negotiation"]["result_restaurant_id"]

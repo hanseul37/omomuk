@@ -1,8 +1,8 @@
 import os
 import time
 
-from lunch.cleanup import cleanup
-from lunch.storage.db import connect, recreate_database
+from server.cleanup import cleanup
+from server.storage.db import connect, recreate_database
 
 
 def test_cleanup_removes_old_reports_and_leftover_temp_databases(database, tmp_path):

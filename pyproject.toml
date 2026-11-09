@@ -27,7 +27,11 @@ dependencies = [
 ]
 
 [project.scripts]
-lunch = "lunch.cli:main"
+lunch = "server.cli:main"
+
+[tool.uv.build-backend]  # 패키지는 저장소 맨 위 server/ (화면 web/과 나란히)
+module-name = "server"
+module-root = ""
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]

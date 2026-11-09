@@ -3,12 +3,12 @@ import math
 import pytest
 from mlflow import MlflowClient
 
-from lunch.ml import train as ml_train
-from lunch.ml.features import History
-from lunch.predictor.interface import get_predictor
-from lunch.simulate import simulate
+from server.ml import train as ml_train
+from server.ml.features import History
+from server.predictor.interface import get_predictor
+from server.simulate import simulate
 from conftest import sim_name
-from lunch.storage.db import connect
+from server.storage.db import connect
 
 
 @pytest.fixture
@@ -58,7 +58,7 @@ def test_gate_scores_like_serving():
 
 
 def test_lgbm_predictor_in_range(trained):
-    from lunch.predictor.lgbm import LGBMPredictor
+    from server.predictor.lgbm import LGBMPredictor
     db, _ = trained
     conn = connect(db)
     users = [r[0] for r in conn.execute("SELECT id FROM users")]

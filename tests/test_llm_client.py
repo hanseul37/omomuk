@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import pytest
 from pydantic import BaseModel
 
-from lunch.llm import client as llm
-from lunch.llm.rate_limit import RateLimiter
+from server.llm import client as llm
+from server.llm.rate_limit import RateLimiter
 
 
 class Out(BaseModel):
@@ -58,7 +58,7 @@ def test_check_failure_counts_as_format_error(nvidia):
 
 
 def test_violation_kind_comes_from_the_check_not_its_wording(nvidia):
-    from lunch.negotiation.protocol import CheckError
+    from server.negotiation.protocol import CheckError
 
     def check(obj):  # 문장에 '예상 만족도'가 있어도 검사가 붙인 꼬리표(stock)로 센다
         if obj.x == 1:
@@ -85,7 +85,7 @@ def test_rate_limiter_spaces_calls(monkeypatch):
 
 
 def test_rate_limit_falls_back_to_process_without_redis(monkeypatch):
-    from lunch.llm.rate_limit import SharedRateLimiter, make_limiter
+    from server.llm.rate_limit import SharedRateLimiter, make_limiter
     monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")  # 아무도 듣지 않는 포트
     assert type(make_limiter(60)) is RateLimiter
 
@@ -107,7 +107,7 @@ def test_rate_limit_is_shared_across_processes(monkeypatch):
     """두 프로세스(인스턴스)가 같은 Redis를 쓰면 합쳐서 간격을 지킨다."""
     from redis import Redis
 
-    from lunch.llm.rate_limit import SharedRateLimiter
+    from server.llm.rate_limit import SharedRateLimiter
     r = Redis.from_url(os.environ["TEST_REDIS_URL"])
     key = f"test:llm:{os.getpid()}"
     sleeps = []

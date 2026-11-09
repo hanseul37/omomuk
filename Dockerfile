@@ -12,7 +12,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONIOENCODING=utf-8 PYTHONUNBUFFE
 # 의존성 먼저 (코드만 바뀌면 이 층은 캐시를 쓴다)
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-dev --no-install-project
-COPY src ./src
+COPY server ./server
 COPY prompts ./prompts
 COPY data/restaurants.json ./data/
 RUN uv sync --locked --no-dev

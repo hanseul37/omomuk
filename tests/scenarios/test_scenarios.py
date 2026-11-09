@@ -1,9 +1,9 @@
 """docs/scenarios.md의 시나리오 회귀 테스트 (mock LLM)."""
 import pytest
 
-from lunch.negotiation import agents, engine
-from lunch.negotiation.protocol import Message, State
-from lunch.storage.db import connect, init_db, seed
+from server.negotiation import agents, engine
+from server.negotiation.protocol import Message, State
+from server.storage.db import connect, init_db, seed
 
 ALL = ["u_jihoon", "u_sua", "u_minho"]
 
@@ -74,7 +74,7 @@ def test_3_and_7_deadlock_ends_with_mediator_decision(conn, monkeypatch):
 def test_mediator_api_failure_still_decides(conn, monkeypatch):
     import httpx
     from openai import APIConnectionError
-    from lunch.negotiation import mediator
+    from server.negotiation import mediator
 
     def always_object(uid, rnd, s, st=None):
         target = s.ranked(uid)[0] if rnd == 1 else s.leader()
@@ -151,7 +151,7 @@ def test_9_no_endless_repeats(conn):
 
 
 def test_10_falls_back_to_rule_when_llm_keeps_failing(conn, monkeypatch):
-    from lunch.llm.client import LLMFormatError
+    from server.llm.client import LLMFormatError
 
     def broken(*a, **k):
         raise LLMFormatError("계속 실패", {"tokens_in": 5, "tokens_out": 1, "latency_ms": 1, "model": "x"})
@@ -176,7 +176,7 @@ def test_11_reason_must_be_korean():
 
 def test_12_everyone_gets_a_candidate(conn):
     """그룹 점수로 밀리는 소수 취향도 각자 1순위는 후보에 들어간다."""
-    from lunch.negotiation.engine import pick_candidates
+    from server.negotiation.engine import pick_candidates
     rs = [{"id": f"r{i}", "category": "중식" if i < 8 else "빵"} for i in range(10)]
     preds = {("a", r["id"]): (5 if r["category"] == "중식" else 1) for r in rs}
     preds |= {("b", r["id"]): (4 if r["category"] == "중식" else 1) for r in rs}
@@ -232,7 +232,7 @@ def test_16_no_objection_to_own_favorite():
 
 
 def test_17_shortlist_keeps_round1_proposals():
-    from lunch.negotiation.engine import shortlist_after_proposals
+    from server.negotiation.engine import shortlist_after_proposals
     users = {u: {"name": u} for u in ("a", "b", "c")}
     preds = {(u, r): s for u in users for r, s in (("g1", 5.0), ("g2", 4.9), ("p1", 3.0), ("p2", 2.0), ("p3", 1.0))}
     st = State(users, {r: {} for r in ("g1", "g2", "p1", "p2", "p3")}, preds, {}, {})

@@ -1,9 +1,9 @@
 import pytest
 
-from lunch.negotiation.engine import run_negotiation
-from lunch.predictor.rule_based import RuleBasedPredictor
-from lunch.predictor.shadow import ShadowPredictor
-from lunch.storage.db import connect, init_db, load_negotiation, seed
+from server.negotiation.engine import run_negotiation
+from server.predictor.rule_based import RuleBasedPredictor
+from server.predictor.shadow import ShadowPredictor
+from server.storage.db import connect, init_db, load_negotiation, seed
 
 ALL = ["u_jihoon", "u_sua", "u_minho"]
 

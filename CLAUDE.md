@@ -59,7 +59,7 @@ Food/                    # 저장소 루트
   data/                  # restaurants.json (회사 근처 음식점)
   prompts/               # agent.md, mediator.md, note.md, judge.md
   evals/                 # cases.json (LLM 평가 케이스), baseline.json (관문 기준값)
-  src/lunch/
+  server/                # 백엔드 (파이썬 패키지 server, 명령어는 lunch). 화면은 web/
     negotiation/         # engine.py, agents.py, mediator.py, protocol.py
     predictor/           # interface.py, rule_based.py, lgbm.py (MLflow champion 모델), remote.py (예측 서비스 호출)
     ml/                  # features.py (학습·예측 공용 피처), train.py (lunch train), registry.py (MLflow 별칭·태그·버전 이름은 여기서만)
