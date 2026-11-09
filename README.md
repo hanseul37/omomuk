@@ -2,7 +2,7 @@
 
 팀원마다 AI 대리인이 있고, 대리인들이 원형 탁자에 둘러앉아 서로 설득하며 오늘 점심 식당을 정합니다.
 
-<img src="docs/images/negotiation.png" alt="식권으로 나온 오늘 점심과 라운드별 협상 화면" width="360">
+![식권으로 나온 오늘 점심과 라운드별 협상 화면](docs/images/negotiation.png)
 
 | | |
 |---|---|
