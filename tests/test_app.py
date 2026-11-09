@@ -55,10 +55,9 @@ def test_run_now_then_history_and_feedback(conn):
     run_now = next(b for b in at.button if b.label == "기다리지 않고 지금 협상하기")
     run_now.click().run()
     assert not at.exception and not at.error
-    assert any("lunch-result" in m.value and "포메인" in m.value for m in at.markdown)
+    assert any('class="ticket"' in m.value and "포메인" in m.value for m in at.markdown)  # 결과는 식권 한 장
     chat = next(m.value for m in at.markdown if '<div class="nego-row' in m.value)  # 대화방: 발언마다 도장, 내 대리인은 오른쪽
     assert chat.count("nego-row") >= 2 and 'class="seal' in chat and "nego-row me" in chat
-    assert any("테이블 현황" in m.value for m in at.markdown)
     assert next(s for s in at.selectbox if s.label == "협상").value  # 협상 기록에 방금 협상이 보인다
     assert any("토큰" in c.value for c in at.caption)
 

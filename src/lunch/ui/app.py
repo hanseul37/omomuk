@@ -49,12 +49,12 @@ bar, who = st.columns([3, 1], vertical_alignment="center")
 bar.markdown(f'<div class="appbar"><span class="logo">🍱 점심 뭐 먹지</span>'
              f'<span class="date">{ui.day_label(day)}</span></div>', unsafe_allow_html=True)
 if logged_in:
-    with who.popover(f"{face[me]} {names[me]}", use_container_width=True):
+    with who.popover(f"{face[me]} {names[me]}", width="stretch"):
         for u in user_ids:
             if u != me:
                 st.button(f"{face[u]} {names[u]}", key=f"switch_{u}", on_click=pick_user, args=(u,),
-                          use_container_width=True)
-        st.button("➕ 새 프로필", key="switch_new", on_click=pick_user, args=(NEW,), use_container_width=True)
+                          width="stretch")
+        st.button("➕ 새 프로필", key="switch_new", on_click=pick_user, args=(NEW,), width="stretch")
 
 
 def rate_now(nid: int, uid: str, key: str) -> None:
@@ -92,7 +92,7 @@ def profile_form(uid: str | None, p: dict | None) -> None:
                                    horizontal=True, key=f"polar_{food}")
         memo = st.text_area("에이전트만 아는 메모 (판단에만 쓰고 발언에는 직접 안 나와요)",
                             value=" / ".join(map(str, p["private"].values())) if p else "")
-        if st.form_submit_button("저장", type="primary", use_container_width=True):
+        if st.form_submit_button("저장", type="primary", width="stretch"):
             if not name.strip():
                 st.warning("이름을 입력해 주세요.")
             else:
@@ -115,23 +115,23 @@ if me is None:
     cols = st.columns(3)
     for i, u in enumerate(user_ids):
         cols[i % 3].button(f"{face[u]} {names[u]}", key=f"pick_{u}", on_click=pick_user, args=(u,),
-                           use_container_width=True)
-    cols[len(user_ids) % 3].button("➕ 새 프로필 만들기", on_click=pick_user, args=(NEW,), use_container_width=True)
+                           width="stretch")
+    cols[len(user_ids) % 3].button("➕ 새 프로필 만들기", on_click=pick_user, args=(NEW,), width="stretch")
     st.stop()
 if me == NEW:
     st.subheader("새 프로필 만들기")
     st.caption(f"매일 {RUN_AT}에 이 프로필로 협상에 참여해요. 오늘만 다르게 먹고 싶으면 '내 취향'에서 바꾸면 돼요.")
     profile_form(None, None)
     if user_ids:
-        st.button("취소", on_click=pick_user, args=(None,))
+        st.button("취소", type="tertiary", on_click=pick_user, args=(None,))
     st.stop()
 
 # 별점 줄 협상이 있으면 맨 위에서 바로 받는다. 먹은 메뉴는 '별점' 탭에서 적을 수 있다.
 pending = [p for p in api.pending_feedback(me) if ui.after_lunch(p["created_at"])]  # 먹기 전엔 묻지 않는다
 if pending:
     p = pending[0]
-    with st.container(border=True):
-        st.markdown(f"**{p['restaurant']}** ({ui.day_label(p['created_at'][:10])}) 어땠어요? 별을 누르면 바로 저장돼요.")
+    with st.container(key="rate_bar"):
+        st.markdown(f"🍽️ {ui.day_label(p['created_at'][:10])} **{p['restaurant']}** 어땠어요? 별을 누르면 바로 저장돼요.")
         st.feedback("stars", key=f"quick_fb_{p['id']}", on_change=rate_now, args=(p["id"], me, f"quick_fb_{p['id']}"))
 tab_home, tab_mine, tab_history, tab_fb, tab_profile = st.tabs(["오늘", "내 취향", "기록", "별점", "프로필"])
 inputs = today_info["inputs"]
@@ -193,21 +193,21 @@ with tab_home:
         st.markdown(ui.home_html(people, names, inputs, me, RUN_AT, ui.until_run(RUN_AT)), unsafe_allow_html=True)
         if prev.get("skip"):
             st.info("오늘은 빠지기로 했어요.")
-            if st.button("다시 참여할게요", use_container_width=True):
+            if st.button("다시 참여할게요", type="primary", width="stretch"):
                 quick_save({}, "다시 참여해요. 평소 프로필로 협상해요.")
         else:
             st.caption(f"{RUN_AT}에 {len(people)}명이 함께 협상해요. 아무것도 안 해도 평소 프로필로 참여하고, "
                        "오늘 당기는 게 있으면 '내 취향'에 남겨 주세요.")
             c1, c2, c3 = st.columns(3)
-            if c1.button("🙆 아무거나 좋아요", use_container_width=True, help="평소 프로필로 참여해요"):
+            if c1.button("🙆 아무거나 좋아요", key="qa_any", width="stretch", help="평소 프로필로 참여해요"):
                 quick_save({}, "좋아요! 평소 프로필로 협상해요.")
-            if c2.button("🔁 어제처럼", use_container_width=True, disabled=not history,
+            if c2.button("🔁 어제처럼", key="qa_prev", width="stretch", disabled=not history,
                          help="지난번에 입력한 취향을 그대로 써요" if history else "지난 입력이 없어요"):
                 quick_save({k: v for k, v in history[0].items() if k not in ("note", "note_parsed", "note_usage")},
                            "지난번 취향을 그대로 넣었어요.")
-            if c3.button("🙅 오늘 빠져요", use_container_width=True):
+            if c3.button("🙅 오늘 빠져요", key="qa_skip", width="stretch"):
                 quick_save({"skip": True}, "오늘은 빠질게요. 협상에 참여하지 않아요.")
-        if st.button("기다리지 않고 지금 협상하기", disabled=len(people) < 2,
+        if st.button("기다리지 않고 지금 협상하기", type="tertiary", disabled=len(people) < 2,
                      help="2명 이상 참여해야 돌릴 수 있어요" if len(people) < 2 else None):
             queued_negotiation({"date": day})
 
@@ -249,7 +249,7 @@ with tab_mine:
                 for q in QUESTIONS:
                     if q["id"] not in main:
                         answers[q["id"]] = pills(q)
-            if st.form_submit_button("저장", type="primary", use_container_width=True):
+            if st.form_submit_button("저장", type="primary", width="stretch"):
                 saved, note = {k: v for k, v in answers.items() if v}, answers["note"].strip()
                 if note and note == prev.get("note"):  # 같은 한마디면 다시 해석하지 않는다 (고친 선택을 지킨다)
                     saved |= {k: prev[k] for k in ("note_parsed", "note_usage") if k in prev}

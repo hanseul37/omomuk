@@ -21,9 +21,37 @@ CSS = """
 .lunch-card .meta {opacity: .75; font-size: .85rem; margin: 2px 0 6px;}
 .lunch-chip {display: inline-block; background: rgba(255,122,69,.15); border-radius: 999px;
              padding: 1px 8px; margin: 0 4px 4px 0; font-size: .75rem;}
-.lunch-result {border-radius: 18px; padding: 20px 22px; color: white;
-               background: linear-gradient(135deg, #FF7A45, #FFB347);}
-.lunch-result .big {font-size: 1.7rem; font-weight: 800; margin: 4px 0;}
+/* 글꼴은 전부 Pretendard (아이콘 글꼴은 건드리지 않게 글자 요소만) */
+.stApp p, .stApp label, .stApp button, .stApp input, .stApp textarea, .stApp li, .stApp h1, .stApp h2,
+.stApp h3, .stApp h4, .stApp [data-baseweb="tab"], .stApp [data-baseweb="select"] {font-family: Pretendard, sans-serif;}
+.stApp h3 {font-size: 1.25rem; font-weight: 800; letter-spacing: -.01em;}
+/* 결과는 식권 한 장 */
+.ticket {position: relative; background: #FFF; border: 2px solid #2B2B2B; border-radius: 14px; overflow: hidden;
+         box-shadow: 5px 5px 0 rgba(43,43,43,.1); margin: 4px 0 16px; font-family: Pretendard, sans-serif;}
+.ticket .top {padding: 16px 84px 16px 20px; background: #FFF4EC;}
+.ticket .day {font-size: .85rem; color: #7A6F66;}
+.ticket .name {font-size: 2rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.25; margin: 2px 0 4px;
+               word-break: keep-all;}
+.ticket .meta {color: #4A423C;}
+.ticket .go {display: inline-block; margin-left: 6px; padding: 2px 12px; border-radius: 999px; background: #FF7A45;
+             color: #FFF !important; text-decoration: none; font-size: .82rem; font-weight: 700;}
+.ticket .why {margin: 10px 0 0; font-size: .9rem; color: #4A423C; line-height: 1.6;}
+.ticket .seal {top: 18px; right: 20px; width: 54px; height: 54px; font-size: 1.05rem; background: #FFF;}
+.ticket .seal.yes {color: #C8322B;} .ticket .seal.rule {color: #9A7416;}  /* 식권은 대화방(.nego) 밖이라 색 변수가 없다 */
+.ticket .cut {position: relative; border-top: 2px dashed #D9C8BA;}
+.ticket .cut::before, .ticket .cut::after {content: ""; position: absolute; top: -12px; width: 22px; height: 22px;
+             border-radius: 50%; background: #FFF9F4; border: 2px solid #2B2B2B;}
+.ticket .cut::before {left: -13px;} .ticket .cut::after {right: -13px;}
+.ticket .rest {padding: 12px 20px 14px; font-size: .92rem;}
+.ticket .lbl {font-size: .8rem; color: #7A6F66;}
+.ticket ol {margin: 4px 0 0; padding-left: 1.2rem;} .ticket li {margin: 2px 0;}
+.ticket .give {margin-top: 8px; font-size: .8rem; color: #7A6F66;}
+/* 버튼: 주요 행동만 채운 색, 빠른 선택은 칩 */
+[class*="st-key-qa_"] button {border-radius: 999px; border-color: #EADFD5; background: #FFF;}
+[class*="st-key-qa_"] button:hover {border-color: #FF7A45; color: #B8461B;}
+/* 별점 요청: 위쪽 얇은 띠 */
+.st-key-rate_bar {background: #FFF1E6; border-radius: 12px; padding: 8px 14px 4px; margin-bottom: 6px;}
+.st-key-rate_bar p {margin: 0;}
 /* 앱 바: 사이드바 대신 위에 로고·날짜·나 */
 [data-testid="stSidebarCollapsedControl"], header[data-testid="stHeader"] {display: none;}
 .block-container {padding-top: 1.6rem; max-width: 60rem;}
@@ -406,7 +434,7 @@ def predictions_table(data: dict, names: dict[str, str]) -> None:
     users = list(dict.fromkeys(u for u, _ in data["predictions"]))
     rows = [{"": names.get(u, u)} | {r["name"]: data["predictions"][(u, rid)] for rid, r in data["candidates"].items()}
             for u in users]
-    st.dataframe(rows, hide_index=True, use_container_width=True)
+    st.dataframe(rows, hide_index=True, width="stretch")
 
 
 def transcript(data: dict, names: dict[str, str], details: bool = False, me: str | None = None) -> None:
@@ -421,11 +449,11 @@ def transcript(data: dict, names: dict[str, str], details: bool = False, me: str
                "restaurant": data["candidates"][neg["result_restaurant_id"]],
                "backups": [data["candidates"][r] for r in json.loads(neg["context"]).get("backups", [])
                            if r in data["candidates"]]}
-        result_card(res, msgs[-1], names)
+        result_card(res, msgs[-1], names, json.loads(neg["context"]).get("date") or neg["created_at"][:10])
     elif neg["status"] == "failed":
         st.error("이 협상은 중간에 실패했어요.")
-    if msgs:
-        html(board_html(msgs, data["candidates"], shortlist, names, order, done=bool(neg["result_restaurant_id"])))
+    if msgs and not neg["result_restaurant_id"]:  # 끝난 협상은 식권이 결과를 말해 준다
+        html(board_html(msgs, data["candidates"], shortlist, names, order))
     with st.expander("후보 식당 보기"):
         candidate_cards(data["candidates"], shortlist)
     if details:
@@ -453,18 +481,24 @@ def transcript(data: dict, names: dict[str, str], details: bool = False, me: str
                    f" · 총 토큰 {neg['total_tokens']}")
 
 
-def result_card(res: dict, last_message, names: dict[str, str]) -> None:
+def result_card(res: dict, last_message, names: dict[str, str], day: str) -> None:
+    """그날 점심을 식권 한 장으로: 날짜·식당·정해진 방식(도장), 절취선 아래에 다른 후보."""
     r = res["restaurant"]
-    # 판정이면 중재자 이유, 합의면 마지막 발언 대신 요약 한 줄.
-    reason = last_message.reason if res["status"] == "decided" else f"모두 {r['name']}에 동의했어요."
-    conceded = ", ".join(f"{names[u]} +{p:g}" for u, p in res["concessions"].items()) or "없음"
+    seal, tone = ("합의", "yes") if res["status"] == "agreed" else ("판정", "rule")
+    # 판정이면 중재자가 쓴 이유를 보여 준다. 합의는 도장이 말해 준다
+    why = f'<p class="why">⚖️ {escape(last_message.reason)}</p>' if res["status"] == "decided" else ""
+    conceded = ", ".join(f"{names[u]} +{p:g}" for u, p in res["concessions"].items())
+    others = "".join(f'<li><b>{escape(b["name"])}</b> {escape(b["category"])} · 도보 {b["walk_min"]}분{map_link(b)}</li>'
+                     for b in res.get("backups", []))
+    go = (f'<a class="go" href="{escape(r["place_url"])}" target="_blank">지도 열기</a>'
+          if str(r.get("place_url", "")).startswith("http") else "")
     st.markdown(
-        f'<div class="lunch-result"><div>점심 결과 · {STATUS[res["status"]]} · {res["rounds"]}라운드</div>'
-        f'<div class="big">{escape(r["name"])}</div>'
-        f'<div>{escape(r["category"])} · 도보 {r["walk_min"]}분{map_link(r, "color:white")}</div>'
-        f'<div style="margin-top:10px">💬 {escape(reason)}</div>'
-        f'<div style="margin-top:6px; opacity:.9">🤝 양보: {escape(conceded)}</div></div>',
+        f'<div class="ticket"><div class="top">'
+        f'<div class="day">{escape(day_label(day))} 점심 · {res["rounds"]}라운드</div>'
+        f'<div class="name">{escape(r["name"])}</div>'
+        f'<div class="meta">{escape(r["category"])} · 도보 {r["walk_min"]}분 {go}</div>{why}'
+        f'<span class="seal {tone}" role="img" aria-label="{seal}">{seal}</span></div>'
+        + (f'<div class="cut"></div><div class="rest"><div class="lbl">여기가 안 되면</div><ol>{others}</ol>'
+           if others else '<div class="rest">')
+        + (f'<div class="give">양보 {escape(conceded)}</div>' if conceded else "") + "</div></div>",
         unsafe_allow_html=True)
-    for i, b in enumerate(res.get("backups", []), start=2):
-        st.markdown(f"**{i}순위** {escape(b['name'])} · {escape(b['category'])} · 도보 {b['walk_min']}분"
-                    f"{map_link(b)}", unsafe_allow_html=True)
