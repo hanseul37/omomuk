@@ -26,10 +26,13 @@ def app(user=None):
     return at.run()
 
 
-def test_without_user_asks_to_pick_name(conn):
+def test_without_user_asks_who_and_picking_logs_in(conn):
     at = app()
     assert not at.exception
-    assert any("이름을 고르거나" in i.value for i in at.info)
+    assert any("누구세요?" in m.value for m in at.markdown)
+    next(b for b in at.button if b.label.endswith("수아")).click().run()
+    assert not at.exception and at.query_params["user"] == "u_sua"
+    assert any("오늘 참여" in m.value for m in at.markdown)  # 홈: 참여자가 둘러앉은 탁자
 
 
 def test_save_today_answers(conn):
@@ -49,7 +52,7 @@ def test_run_now_then_history_and_feedback(conn):
         save_daily_input(conn, today(), u, {"kinds": ["면"]})
     save_daily_input(conn, today(), "u_jihoon", {"skip": True})
     at = app("u_sua")
-    run_now = next(b for b in at.button if b.label == "지금 협상 돌리기")
+    run_now = next(b for b in at.button if b.label == "기다리지 않고 지금 협상하기")
     run_now.click().run()
     assert not at.exception and not at.error
     assert any("lunch-result" in m.value and "포메인" in m.value for m in at.markdown)
@@ -62,11 +65,11 @@ def test_run_now_then_history_and_feedback(conn):
 
 def test_create_profile(conn):
     at = app()
-    at.selectbox[0].set_value("__new__").run()
+    next(b for b in at.button if b.label == "➕ 새 프로필 만들기").click().run()
     at.text_input[0].input("하늘")
     at.radio(key="polar_마라").set_value("싫어요")
     at.radio(key="polar_날것").set_value("좋아요")
-    at.selectbox(key="profile_character").set_value("모험가")
+    at.radio(key="profile_character").set_value("모험가")
     next(b for b in at.button if b.label == "저장").click().run()
     assert not at.exception
     row = conn.execute("SELECT id, negotiation_style FROM users WHERE name = '하늘'").fetchone()
@@ -104,3 +107,22 @@ def test_bold_names_in_speech():
     c, n = {"x": {"name": "싸움의고수 문정법조타운점"}, "y": {"name": "담옥"}}, {"a": "수아", "mediator": "중재자"}
     out = bold_names("수아님, 싸움의고수보다 담옥이 <좋아요>", n, c)
     assert out == ('<b class="pp">수아님</b>, <b class="pl">싸움의고수</b>보다 <b class="pl">담옥</b>이 &lt;좋아요&gt;')
+
+
+def test_time_left_and_day_label():
+    from datetime import datetime
+    from lunch.ui.components import KST, day_label, until_run
+    at = lambda h, m: datetime(2026, 11, 9, h, m, tzinfo=KST)
+    assert until_run("11:00", at(10, 22)) == "38분 남음"
+    assert until_run("11:00", at(8, 30)) == "2시간 30분 남음"
+    assert until_run("11:00", at(11, 5)) == "곧 시작해요"
+    assert day_label("2026-11-09") == "11월 9일 월요일"
+
+
+def test_rating_waits_until_after_lunch():
+    from datetime import datetime
+    from lunch.ui.components import KST, after_lunch
+    made = "2026-11-09 02:00:04"  # UTC = 11:00 협상
+    assert not after_lunch(made, datetime(2026, 11, 9, 12, 30, tzinfo=KST))
+    assert after_lunch(made, datetime(2026, 11, 9, 13, 0, tzinfo=KST))
+    assert after_lunch(made, datetime(2026, 11, 10, 9, 0, tzinfo=KST))

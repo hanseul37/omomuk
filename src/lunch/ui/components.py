@@ -2,6 +2,7 @@
 import json
 import math
 import re
+from datetime import date, datetime, timedelta, timezone
 from html import escape
 
 import streamlit as st
@@ -23,6 +24,36 @@ CSS = """
 .lunch-result {border-radius: 18px; padding: 20px 22px; color: white;
                background: linear-gradient(135deg, #FF7A45, #FFB347);}
 .lunch-result .big {font-size: 1.7rem; font-weight: 800; margin: 4px 0;}
+/* 앱 바: 사이드바 대신 위에 로고·날짜·나 */
+[data-testid="stSidebarCollapsedControl"], header[data-testid="stHeader"] {display: none;}
+.block-container {padding-top: 1.6rem; max-width: 60rem;}
+.appbar {display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;}
+.appbar .logo {font-size: 1.35rem; font-weight: 800; letter-spacing: -.02em;}
+.appbar .date {color: #7A6F66; font-size: .95rem;}
+/* 홈: 오늘 참여자가 둘러앉은 탁자, 가운데는 협상까지 남은 시간 */
+.home {display: flex; justify-content: center; margin: 4px 0 10px;}
+.ring {position: relative; width: min(100%, 23rem); aspect-ratio: 1;}
+.htbl {position: absolute; inset: 27%; border-radius: 50%; display: grid; place-content: center; text-align: center;
+       color: #FFF; background: radial-gradient(circle at 38% 32%, #EBC08F, #C98B55 68%, #A86E3F);
+       box-shadow: 0 9px 0 #8A5530;}
+.htbl b {font-size: 2rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1;}
+.htbl span {font-size: .85rem; opacity: .92;}
+.hseat {position: absolute; transform: translate(-50%, -50%); width: 4.8rem; text-align: center;}
+.hseat .face {font-size: 2.4rem; line-height: 1.05; filter: drop-shadow(0 3px 0 rgba(0,0,0,.12));}
+.hseat .nm {font-size: .85rem; font-weight: 700;}
+.hseat.me .nm {color: #B8461B;}
+.hseat .st {display: inline-block; font-size: .68rem; padding: 0 7px; border-radius: 999px;
+            background: #FFE3D2; color: #8A3A14;}
+.hseat.out {opacity: .38;}
+[class*="st-key-pick_"] button {min-height: 4.6rem; font-size: 1.15rem; border-radius: 14px;}
+[class*="st-key-pick_"] button p {font-size: 1.15rem;}
+.empty {text-align: center; padding: 36px 16px; color: #7A6F66; line-height: 1.7;}
+.empty .ic {font-size: 2.6rem;}
+.empty b {display: block; color: #2B2B2B; font-size: 1.05rem;}
+.hist {display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 10px; margin-bottom: 14px;}
+.hist div {background: #FFF; border: 1px solid #EADFD5; border-radius: 12px; padding: 10px 12px;}
+.hist small {color: #7A6F66;} .hist b {display: block; margin: 2px 0; font-size: 1rem;}
+.hist .failed b {color: #7A6F66; font-weight: 600;}
 </style>
 """
 
@@ -86,11 +117,11 @@ CHAT_CSS = """
 .nego-bar {grid-column:1 / -1; height:4px; border-radius:2px; background:#F3EAE2; overflow:hidden;}
 .nego-bar i {display:block; height:100%; background:var(--mine); transition:width .4s;}
 @media (prefers-reduced-motion: reduce) {.nego-bar i {transition:none;}}
-.scene {position:relative; display:grid; grid-template-columns:minmax(0,1fr) 15rem minmax(0,1fr); gap:18px 22px;
+.scene {position:relative; display:grid; grid-template-columns:minmax(0,1fr) 8.5rem minmax(0,1fr); gap:16px 18px;
         align-items:center; margin:34px 0 10px; padding:34px 24px 26px; border:2.5px solid var(--ink); border-radius:6px; background:#FFFDFA;
         box-shadow:5px 5px 0 rgba(43,43,43,.1);}
-.scene .tbl {grid-column:2; align-self:center; justify-self:center; width:14rem; aspect-ratio:1; border-radius:50%;
-             display:grid; place-content:center; text-align:center; color:#FFF; line-height:1.35; padding:1.4rem;
+.scene .tbl {grid-column:2; align-self:center; justify-self:center; width:8.5rem; aspect-ratio:1; border-radius:50%;
+             display:grid; place-content:center; text-align:center; color:#FFF; line-height:1.3; padding:.9rem;
              box-sizing:border-box; background:radial-gradient(circle at 38% 32%, #EBC08F, #C98B55 68%, #A86E3F);
              box-shadow:0 10px 0 #8A5530;}
 .scene .cap {position:absolute; top:-16px; left:18px; background:var(--ink); color:#FFF; font-weight:800;
@@ -100,17 +131,18 @@ CHAT_CSS = """
 .seat .moved {display:inline-block; margin-top:3px; font-size:.7rem; font-weight:700; color:#FFF;
               background:var(--seal); border-radius:999px; padding:1px 7px;}
 [data-testid="stExpander"] summary p {font-size:1.02rem; font-weight:700;}
-.tbl .lead {font-size:1.15rem; font-weight:800; word-break:keep-all; margin-top:4px;}
+.tbl .lead {font-size:.98rem; font-weight:800; word-break:keep-all; margin-top:4px;}
+.tbl .wait {font-size:.85rem;}
 .tbl .lead small {display:block; font-size:.78rem; font-weight:600; opacity:.9;}
 .seat {display:flex; align-items:center; gap:12px;}
 .seat.l {grid-column:1; flex-direction:row-reverse;}
 .seat.r {grid-column:3;}
-.seat .who {flex:none; width:4.6rem; text-align:center;}
-.seat .face {font-size:3.2rem; line-height:1.05; filter:drop-shadow(0 3px 0 rgba(0,0,0,.12));}
+.seat .who {flex:none; width:3.6rem; text-align:center;}
+.seat .face {font-size:2.5rem; line-height:1.05; filter:drop-shadow(0 3px 0 rgba(0,0,0,.12));}
 .seat .nm {font-size:.9rem; font-weight:700;}
 .seat.me .nm {color:var(--mine);}
 .say {position:relative; flex:1; background:#FFF; border:2px solid var(--ink); border-radius:14px;
-      padding:11px 50px 12px 14px; font-size:.95rem; line-height:1.6; word-break:keep-all;
+      padding:11px 34px 12px 14px; font-size:.95rem; line-height:1.6; word-break:keep-all;
       box-shadow:3px 3px 0 rgba(43,43,43,.12);}
 .seat.me .say {border-color:var(--mine); box-shadow:3px 3px 0 rgba(184,70,27,.25);}
 .say b {color:var(--mine);}
@@ -124,6 +156,13 @@ b.pl {color:#8A3A14;} b.pp {color:var(--ink);}
 .seat.l .say::after {right:-9px; border-bottom:none; border-left:none;}
 .seat.me .say::after {border-color:var(--mine);}
 .say.wait::after {border-style:dashed;}
+/* 좁은 화면: 탁자를 위에, 자리는 한 줄씩 (말풍선이 화면 폭을 다 쓰게) */
+@media (max-width:700px) {
+  .scene {grid-template-columns:minmax(0,1fr); padding:30px 12px 18px;}
+  .scene .tbl {grid-column:1; grid-row:auto !important; width:6.5rem;}
+  .seat.l, .seat.r {grid-column:1; grid-row:auto !important; flex-direction:row;}
+  .seat.l .say::after {left:-9px; right:auto; border:2px solid var(--ink); border-top:none; border-right:none;}
+}
 </style>
 """
 SEALS = {"propose": ("제안", "idea"), "counter_propose": ("절충", "idea"), "support": ("찬성", "yes"),
@@ -157,6 +196,65 @@ def menu_inputs(key: str, label: str) -> tuple[str, int | None]:
     price = right.number_input("가격 (원, 선택)", key=f"{key}_price", min_value=0, max_value=1_000_000,
                                step=500, value=None)
     return name.strip(), None if price is None else int(price)
+
+
+KST = timezone(timedelta(hours=9))  # 팀 시간 (컨테이너 시계는 UTC)
+
+
+def day_label(day: str) -> str:
+    d = date.fromisoformat(day)
+    return f"{d.month}월 {d.day}일 {'월화수목금토일'[d.weekday()]}요일"
+
+
+def until_run(run_at: str, now: datetime | None = None) -> str:
+    """협상 시각까지 남은 시간. 지났으면 '곧 시작해요'."""
+    now = now or datetime.now(KST)
+    h, m = map(int, run_at.split(":"))
+    left = int((now.replace(hour=h, minute=m, second=0, microsecond=0) - now).total_seconds() // 60)
+    if left <= 0:
+        return "곧 시작해요"
+    return f"{left // 60}시간 {left % 60}분 남음" if left >= 60 else f"{left}분 남음"
+
+
+def after_lunch(created_at: str, now: datetime | None = None, lunch_end: int = 13) -> bool:
+    """별점을 물어도 되나: 협상한 날 13시(팀 시간)가 지났으면. created_at은 UTC 'YYYY-MM-DD HH:MM:SS'."""
+    now = now or datetime.now(KST)
+    made = datetime.fromisoformat(created_at).replace(tzinfo=timezone.utc).astimezone(KST)
+    return now.date() > made.date() or now.hour >= lunch_end
+
+
+def home_html(people: list[str], names: dict[str, str], inputs: dict[str, dict], me: str | None,
+              run_at: str, left: str) -> str:
+    """오늘 탁자: 참여자가 둘러앉고(입력했으면 '입력함', 빠지면 흐리게) 가운데 협상까지 남은 시간.
+    동물은 협상 화면과 같게 참여자 순서로 고른다."""
+    skipped = [u for u, a in inputs.items() if a.get("skip") and u not in people]
+    seats, everyone = [], people + skipped
+    for i, u in enumerate(everyone):
+        a = 2 * math.pi * i / max(1, len(everyone)) - math.pi / 2  # 12시 방향부터 시계 방향
+        state = "out" if u in skipped else "in" if u in inputs else "base"
+        mark = {"out": "오늘 빠짐", "in": "입력함", "base": ""}[state]
+        seats.append(f'<div class="hseat {state}{" me" if u == me else ""}" '
+                     f'style="left:{50 + 41 * math.cos(a):.1f}%;top:{50 + 41 * math.sin(a):.1f}%">'
+                     f'<div class="face" aria-hidden="true">{AVATARS[i % len(AVATARS)]}</div>'
+                     f'<div class="nm">{escape(names.get(u, u))}</div>'
+                     + (f'<div class="st">{mark}</div>' if mark else "") + "</div>")
+    return (f'<div class="home"><div class="ring" role="img" aria-label="오늘 참여 {len(people)}명">'
+            f'<div class="htbl"><b>{escape(run_at)}</b><span>{escape(left)}</span></div>{"".join(seats)}</div></div>')
+
+
+def empty_html(icon: str, title: str, body: str) -> str:
+    return f'<div class="empty"><div class="ic" aria-hidden="true">{icon}</div><b>{escape(title)}</b>{escape(body)}</div>'
+
+
+def history_html(negs: list[dict]) -> str:
+    """최근 협상 카드: 날짜, 식당, 어떻게 정해졌는지."""
+    cards = []
+    for n in negs:
+        day = json.loads(n["context"]).get("date", n["created_at"][:10])
+        how = STATUS.get(n["status"], "중간에 멈춤" if n["status"] == "failed" else "진행 중")
+        cards.append(f'<div class="{escape(n["status"])}"><small>{escape(day_label(day))}</small>'
+                     f'<b>{escape(n["restaurant"] or "결과 없음")}</b><small>{how} · {n["rounds"] or 0}라운드</small></div>')
+    return f'<div class="hist">{"".join(cards)}</div>'
 
 
 def candidate_cards(candidates: dict[str, dict], shortlist: list[str]) -> None:
@@ -333,6 +431,7 @@ def transcript(data: dict, names: dict[str, str], details: bool = False, me: str
     if details:
         with st.expander("사람별 예상 만족도 (예측 모델 점수 1~5)"):
             predictions_table(data, names)
+    last = max((m.round for m in msgs if m.agent != "mediator"), default=0)
     for rnd in sorted({m.round for m in msgs}):
         pairs = [(m, row) for m, row in zip(msgs, data["messages"]) if m.round == rnd]
         bubbles = "".join(bubble_html(m, names, order, data["candidates"], me=me, show_score=details,
@@ -341,8 +440,12 @@ def transcript(data: dict, names: dict[str, str], details: bool = False, me: str
         if pairs[0][0].agent == "mediator":
             html(bubbles)
             continue
-        upto = [m for m in msgs if m.round <= rnd]
-        html(scene_html(rnd, upto, order, names, data["candidates"], shortlist, me=me))
+        scene = scene_html(rnd, [m for m in msgs if m.round <= rnd], order, names, data["candidates"], shortlist, me=me)
+        if rnd < last:  # 지난 라운드는 접어 둔다: 펼친 마지막 라운드가 지금 상황이다
+            with st.expander(f"{rnd}라운드 다시 보기"):
+                html(scene + bubbles)
+            continue
+        html(scene)
         with st.expander(f"{rnd}라운드 대화 자세히"):
             html(bubbles)
     if details:
@@ -356,11 +459,11 @@ def result_card(res: dict, last_message, names: dict[str, str]) -> None:
     reason = last_message.reason if res["status"] == "decided" else f"모두 {r['name']}에 동의했어요."
     conceded = ", ".join(f"{names[u]} +{p:g}" for u, p in res["concessions"].items()) or "없음"
     st.markdown(
-        f'<div class="lunch-result"><div>오늘의 점심 · {STATUS[res["status"]]} · {res["rounds"]}라운드</div>'
+        f'<div class="lunch-result"><div>점심 결과 · {STATUS[res["status"]]} · {res["rounds"]}라운드</div>'
         f'<div class="big">{escape(r["name"])}</div>'
         f'<div>{escape(r["category"])} · 도보 {r["walk_min"]}분{map_link(r, "color:white")}</div>'
         f'<div style="margin-top:10px">💬 {escape(reason)}</div>'
-        f'<div style="margin-top:6px; opacity:.9">🤝 오늘의 양보: {escape(conceded)}</div></div>',
+        f'<div style="margin-top:6px; opacity:.9">🤝 양보: {escape(conceded)}</div></div>',
         unsafe_allow_html=True)
     for i, b in enumerate(res.get("backups", []), start=2):
         st.markdown(f"**{i}순위** {escape(b['name'])} · {escape(b['category'])} · 도보 {b['walk_min']}분"
