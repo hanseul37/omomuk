@@ -31,11 +31,12 @@ def window_frame(conn, source: str, since: str = "", before: str = "9999") -> pd
     """결과 식당에 대한 (예측, 실제 별점)과 그날 입력. 하루·사람당 한 행."""
     rows = conn.execute(
         "SELECT substr(n.created_at, 1, 10) AS day, f.user_id, f.satisfaction, p.predicted_score, p.model_version, "
-        "n.context, r.category, r.walk_min, d.answers FROM feedback f "
+        "n.context, r.category, t.walk_min, d.answers FROM feedback f "
         "JOIN negotiations n ON n.id = f.negotiation_id "
         "JOIN predictions p ON p.negotiation_id = f.negotiation_id AND p.user_id = f.user_id "
         "AND p.restaurant_id = n.result_restaurant_id AND p.role = 'serve' "
         "JOIN restaurants r ON r.id = n.result_restaurant_id "
+        "JOIN team_restaurants t ON t.restaurant_id = r.id AND t.team_id = n.team_id "
         "LEFT JOIN daily_inputs d ON d.date = substr(n.created_at, 1, 10) AND d.user_id = f.user_id "
         "WHERE f.source = ? AND substr(n.created_at, 1, 10) >= ? AND substr(n.created_at, 1, 10) < ? "
         "ORDER BY day", (source, since, before)).fetchall()

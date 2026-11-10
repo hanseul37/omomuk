@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, ApiError, type Answers, type Day, type Meta, type Menu, type Pending, type Profile, type Restaurant, type Style, type User } from './api'
+import { api, ApiError, type Answers, type Day, type Meta, type Menu, type Pending, type Restaurant, type Style, type User } from './api'
 import { AVATARS, dayLabel, parseJSON, untilRun } from './lib'
 import { Transcript, useNegotiation } from './Negotiation'
 import { Button, Chip, Empty, Section, useToast } from './ui'
@@ -12,30 +12,6 @@ const MAIN = ['kinds', 'tastes', 'walk'] // 대부분은 이것만 고른다. �
 export const faces = (users: User[], day: Day | null) => {
   const order = [...(day?.participants ?? []), ...users.map((u) => u.id).filter((u) => !day?.participants.includes(u))]
   return Object.fromEntries(order.map((u, i) => [u, AVATARS[i % AVATARS.length]]))
-}
-
-// ---------- 누구세요? ----------
-export function Picker({ users, face, onPick, onNew }: { users: User[]; face: Record<string, string>; onPick: (u: string) => void; onNew: () => void }) {
-  return (
-    <div className="pt-6">
-      <div className="text-center">
-        <div className="mx-auto grid size-20 place-content-center rounded-3xl bg-gradient-to-br from-[#FFB27D] to-brand text-4xl shadow-[0_8px_24px_rgba(255,107,44,.3)]" aria-hidden>🍱</div>
-        <h1 className="mt-6 text-2xl font-extrabold tracking-tight">누구세요?</h1>
-        <p className="mt-1 text-muted">이름을 누르면 시작해요. 다음부터는 바로 들어와요.</p>
-      </div>
-      <ul className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {users.map((u) => (
-          <li key={u.id}><button onClick={() => onPick(u.id)}
-            className="card flex w-full flex-col items-center gap-2 py-6 transition hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(16,24,40,.1)]">
-            <span className="grid size-16 place-items-center rounded-full bg-fill text-4xl" aria-hidden>{face[u.id]}</span><span className="text-lg font-bold">{u.name}</span>
-          </button></li>))}
-        <li><button onClick={onNew}
-          className="flex h-full min-h-36 w-full flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-dashed border-[#D1D6DB] text-muted transition hover:border-brand hover:text-mine">
-          <span className="text-3xl" aria-hidden>＋</span><span className="font-bold">새 프로필</span>
-        </button></li>
-      </ul>
-    </div>
-  )
 }
 
 // ---------- 오늘 ----------
@@ -77,10 +53,10 @@ export function Home({ meta, me, users, names, face, day, reload }: {
   const nid = live ?? day.negotiation_id
   const { d } = useNegotiation(nid)
   const prev = day.inputs[me] ?? {}
-  useEffect(() => { api.pastInputs(me, meta.today).then(setHistory).catch(() => {}) }, [me, meta.today])
+  useEffect(() => { api.pastInputs(meta.today).then(setHistory).catch(() => {}) }, [me, meta.today])
 
   const quick = async (answers: Answers, msg: string) => {
-    await api.saveInput(meta.today, me, answers)
+    await api.saveInput(meta.today, answers)
     toast(msg)
     reload()
   }
@@ -184,7 +160,7 @@ export function Prefs({ meta, me, names, day, reload }: { meta: Meta; me: string
   const save = async () => {
     setBusy(true)
     try {
-      const r = await api.saveInput(meta.today, me, ans, true)
+      const r = await api.saveInput(meta.today, ans, true)
       setAns(r.answers)
       setNotice(r.warning ? { ok: false, text: r.warning }
         : r.understood ? { ok: true, text: `한마디를 이렇게 이해했어요: ${r.understood}. 다르면 고쳐서 다시 저장해 주세요.` }
@@ -260,15 +236,15 @@ export function History({ me, names, face }: { me: string; names: Names; face: R
 }
 
 // ---------- 별점 ----------
-export function Rate({ me, pending, reload }: { me: string; pending: Pending[]; reload: () => void }) {
+export function Rate({ pending, reload }: { pending: Pending[]; reload: () => void }) {
   const [menus, setMenus] = useState<Record<string, Menu[]>>({})
   useEffect(() => { api.menus().then(setMenus).catch(() => {}) }, [pending])
   return (
     <div>
       <h1 className="text-2xl font-extrabold tracking-tight">별점</h1>
       {!pending.length && <Empty icon="⭐" title="남길 별점이 없어요">점심을 먹고 나면 여기서 별점을 남겨 주세요. 쌓일수록 추천이 내 입맛에 맞춰져요.</Empty>}
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">{pending.map((p) => <RateCard key={p.id} p={p} me={me} known={menus[p.rid] ?? []} done={reload} />)}</div>
-      <KnownPlaces me={me} menus={menus} onChange={() => api.menus().then(setMenus)} />
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">{pending.map((p) => <RateCard key={p.id} p={p} known={menus[p.rid] ?? []} done={reload} />)}</div>
+      <KnownPlaces menus={menus} onChange={() => api.menus().then(setMenus)} />
     </div>
   )
 }
@@ -283,15 +259,15 @@ function Stars({ value, onChange, size = 'text-4xl' }: { value: number; onChange
   )
 }
 
-function RateCard({ p, me, known, done }: { p: Pending; me: string; known: Menu[]; done: () => void }) {
+function RateCard({ p, known, done }: { p: Pending; known: Menu[]; done: () => void }) {
   const toast = useToast()
   const [score, setScore] = useState(0)
   const [menu, setMenu] = useState<number | ''>('')
   const [name, setName] = useState('')
   const save = async () => {
     try {
-      const id = name.trim() ? (await api.addMenu(p.rid, name.trim(), null, me)).id : menu || null
-      await api.saveFeedback(p.id, me, score, id)
+      const id = name.trim() ? (await api.addMenu(p.rid, name.trim(), null)).id : menu || null
+      await api.saveFeedback(p.id, score, id)
       toast('별점을 저장했어요.')
       done()
     } catch (e) { toast((e as ApiError).message) }
@@ -312,7 +288,7 @@ function RateCard({ p, me, known, done }: { p: Pending; me: string; known: Menu[
   )
 }
 
-function KnownPlaces({ me, menus, onChange }: { me: string; menus: Record<string, Menu[]>; onChange: () => void }) {
+function KnownPlaces({ menus, onChange }: { menus: Record<string, Menu[]>; onChange: () => void }) {
   const toast = useToast()
   const [all, setAll] = useState<Restaurant[]>([])
   const [q, setQ] = useState('')
@@ -336,7 +312,7 @@ function KnownPlaces({ me, menus, onChange }: { me: string; menus: Record<string
           <input value={menu} onChange={(e) => setMenu(e.target.value)} placeholder="메뉴" maxLength={40} className="min-w-0 flex-1 rounded-xl border-2 border-transparent bg-fill px-3 py-2.5 outline-none focus:border-brand focus:bg-white" />
           <input value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} placeholder="가격(선택)" inputMode="numeric" className="w-28 rounded-xl border-2 border-transparent bg-fill px-3 py-2.5 outline-none focus:border-brand focus:bg-white" />
           <Button kind="soft" disabled={!menu.trim()} onClick={async () => {
-            try { await api.addMenu(r.id, menu.trim(), price ? Number(price) : null, me); toast(`${menu.trim()} 추가했어요.`); setMenu(''); setPrice(''); onChange() }
+            try { await api.addMenu(r.id, menu.trim(), price ? Number(price) : null); toast(`${menu.trim()} 추가했어요.`); setMenu(''); setPrice(''); onChange() }
             catch (e) { toast((e as ApiError).message) }
           }}>추가</Button>
         </div>
@@ -356,10 +332,10 @@ function KnownPlaces({ me, menus, onChange }: { me: string; menus: Record<string
 }
 
 // ---------- 프로필 ----------
-export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid: string | null; onSaved: (id: string) => void; onCancel?: () => void }) {
+export function ProfileForm({ meta, onSaved }: { meta: Meta; onSaved: (id: string) => void }) {
   const toast = useToast()
   const [all, setAll] = useState<Restaurant[]>([])
-  const [p, setP] = useState<Profile | null>(null)
+
   const [name, setName] = useState('')
   const [character, setCharacter] = useState('실속파')
   const [never, setNever] = useState<string[]>([])
@@ -369,9 +345,8 @@ export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid:
   const [memo, setMemo] = useState('')
   useEffect(() => { api.restaurants().then(setAll).catch(() => {}) }, [])
   useEffect(() => {
-    if (!uid) return
-    api.profile(uid).then((x) => {
-      setP(x); setName(x.name)
+    api.profile().then((x) => {
+      setName(x.name)
       const pr = x.preferences ?? {}, hc = x.hard_constraints ?? {}
       const banned = [...(hc.allergies ?? []), ...(hc.never ?? [])]
       setCharacter(pr.character || meta.default_character[x.negotiation_style])
@@ -381,7 +356,7 @@ export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid:
       setPolar(Object.fromEntries(meta.polarizing.map((f) => [f, (pr.tastes ?? []).includes(f) ? '좋아요' : banned.includes(f) ? '싫어요' : '모름'])))
       setMemo(Object.values(x.private ?? {}).join(' / '))
     }).catch(() => {})
-  }, [uid, meta])
+  }, [meta])
   const tags = useMemo(() => [...new Set(all.flatMap((r) => r.tags))].filter((t) => !meta.polarizing.includes(t) && !['호불호', '저녁'].includes(t)).sort(), [all, meta])
   // 카카오 분류에는 프랜차이즈 이름(BBQ, KFC…)도 섞여 있어, 식당 3곳 이상에 붙은 분류만 고르게 한다
   const categories = useMemo(() => {
@@ -396,7 +371,7 @@ export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid:
     const liked = meta.polarizing.filter((f) => polar[f] === '좋아요')
     const hated = meta.polarizing.filter((f) => polar[f] === '싫어요')
     try {
-      const r = await api.saveProfile(p ? uid : null, {
+      const r = await api.saveProfile({
         name: name.trim(), negotiation_style: style, hard_constraints: { allergies: never, never: hated },
         preferences: { categories: cats, tastes: [...tastes, ...liked], character }, private: memo.trim() ? { memo: memo.trim() } : {},
       })
@@ -410,8 +385,8 @@ export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid:
     </Section>)
   return (
     <div className="card p-7">
-      <h1 className="text-2xl font-extrabold tracking-tight">{uid ? '내 프로필' : '새 프로필 만들기'}</h1>
-      <p className="mt-1 text-muted">매일 이 프로필로 협상에 참여해요.</p>
+      <h1 className="text-2xl font-extrabold tracking-tight">내 프로필</h1>
+      <p className="mt-1 text-muted">매일 이 프로필로 협상에 참여해요. 알레르기와 메모는 나만 볼 수 있어요.</p>
       <label className="mt-5 block font-bold" htmlFor="pname">이름</label>
       <input id="pname" value={name} onChange={(e) => setName(e.target.value)} className="mt-2 w-full rounded-xl border-2 border-transparent bg-fill px-4 py-3 outline-none focus:border-brand focus:bg-white" />
       <Section title="내 에이전트 캐릭터" aside={<span className="text-sm text-muted">협상에서 이런 말투로 말해요</span>}>
@@ -438,7 +413,6 @@ export function ProfileForm({ meta, uid, onSaved, onCancel }: { meta: Meta; uid:
         <textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} className="w-full rounded-xl border-2 border-transparent bg-fill px-4 py-3 outline-none focus:border-brand focus:bg-white" />
       </Section>
       <div className="sticky bottom-4 mt-8 flex gap-2">
-        {onCancel && <Button kind="soft" onClick={onCancel}>취소</Button>}
         <Button className="flex-1 py-3.5 text-lg shadow-lg" onClick={save}>저장</Button>
       </div>
     </div>

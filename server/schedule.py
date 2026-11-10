@@ -17,33 +17,48 @@ ON_FAIL = {"on_failure": [flow_failed], "on_crashed": [flow_failed]}
 
 @flow(name="lunch-today", log_prints=True, **ON_FAIL)
 def today_negotiation() -> str:
-    """오늘 참여자로 협상을 큐에 넣고 끝날 때까지 지켜본다. 실행은 워커가 한다 (화면 버튼과 같은 경로).
+    """팀마다 오늘 참여자로 협상을 큐에 넣고 끝날 때까지 지켜본다. 실행은 워커가 한다 (화면 버튼과 같은 경로).
     넣기만 하고 끝내면, 워커가 죽어 있을 때 아무도 모른 채 점심 결과가 오지 않는다."""
+    from server.storage.db import connect
     from server.worker import enqueue, watch
-    job = enqueue()
-    print(f"오늘 협상을 큐에 넣었어요 (job {job})")
-    s = watch(job)
-    print(f"협상 작업 {s['status']}: 협상 #{s.get('negotiation_id')} {s.get('message') or ''}")
-    return job
+    conn = connect()
+    try:
+        teams = [r[0] for r in conn.execute("SELECT id FROM teams ORDER BY id")]
+    finally:
+        conn.close()
+    jobs = {t: enqueue(team=t) for t in teams}  # 팀마다 큐에 먼저 다 넣고 (워커가 여럿이면 같이 돈다)
+    for t, job in jobs.items():
+        s = watch(job)
+        print(f"{t}: 협상 작업 {s['status']}, 협상 #{s.get('negotiation_id')} {s.get('message') or ''}")
+    return ",".join(jobs.values())
 
 
 @flow(name="restaurants-sync", log_prints=True, **ON_FAIL)
 def restaurants_sync() -> dict:
-    """카카오에서 회사 근처 음식점을 다시 가져와 DB와 맞춘다. 한 번에 너무 많이 사라지면 실패로 남긴다."""
-    from server.kakao import fetch_restaurants, settings, sync
+    """팀마다 회사 근처 음식점을 카카오에서 다시 가져와 DB와 맞춘다. 한 팀이라도 실패하면(너무 많이 사라짐 등) 실패로 남긴다."""
     from server.storage.db import connect
-    restaurants = fetch_restaurants(**settings())
+    from server.teams import sync_team
     conn = connect()
     try:
-        counts = sync(conn, restaurants)
+        teams = [r[0] for r in conn.execute("SELECT id FROM teams ORDER BY id")]
     finally:
         conn.close()
-    print(f"식당 동기화: 새로 {counts['added']}, 문 닫음 {counts['closed']}, 다시 엶 {counts['reopened']}, "
-          f"바뀜 {counts['updated']} (가져온 {counts['total']}곳)")
-    if counts["added"] or counts["closed"]:  # 새 가게의 자동 태그(알레르기)는 사람이 확인해야 한다
-        notify("ops", "🏪 식당 변화", [f"새로 {counts['added']} · 문 닫음 {counts['closed']} · 다시 엶 {counts['reopened']}",
-                                    "새 가게의 알레르기 관련 태그를 확인해 주세요 (restaurant_changes)"])
-    return counts
+    out, failed = {}, []
+    for t in teams:
+        try:
+            counts = out[t] = sync_team(t)
+        except Exception as e:  # 한 팀 실패가 다른 팀 동기화를 막지 않게
+            failed.append(f"{t}: {type(e).__name__}: {e}")
+            continue
+        print(f"{t} 식당 동기화: 새로 {counts['added']}, 문 닫음 {counts['closed']}, 다시 엶 {counts['reopened']}, "
+              f"바뀜 {counts['updated']} (가져온 {counts['total']}곳)")
+        if counts["added"] or counts["closed"]:  # 새 가게의 자동 태그(알레르기)는 사람이 확인해야 한다
+            notify("ops", f"🏪 식당 변화 ({t})", [f"새로 {counts['added']} · 문 닫음 {counts['closed']} · "
+                                               f"다시 엶 {counts['reopened']}",
+                                               "새 가게의 알레르기 관련 태그를 확인해 주세요 (restaurant_changes)"])
+    if failed:
+        raise RuntimeError("식당 동기화 실패 — " + "; ".join(failed))
+    return out
 
 
 @flow(name="db-backup", log_prints=True, **ON_FAIL)

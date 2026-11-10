@@ -11,7 +11,7 @@ import sys
 from server.daily import participants, today
 from server.notify import notify
 from server.negotiation.engine import run_negotiation
-from server.storage.db import connect, init_db, negotiation_on, ts
+from server.storage.db import DEFAULT_TEAM, connect, init_db, negotiation_on, ts
 
 QUEUE = "negotiations"
 JOB_TIMEOUT = 15 * 60  # 협상 한 번이 이보다 오래 걸리면 실패로 본다
@@ -23,12 +23,20 @@ def redis_conn():
     return Redis.from_url(redis_url())
 
 
-def enqueue(users: list[str] | None = None, day: str | None = None, force: bool = False) -> str:
-    """협상 작업을 큐에 넣고 job id를 돌려준다. users가 없으면 그날 참여자 전원 (11시 예약과 같은 경로)."""
+def enqueue(users: list[str] | None = None, day: str | None = None, force: bool = False,
+            team: str = DEFAULT_TEAM) -> str:
+    """협상 작업을 큐에 넣고 job id를 돌려준다. users가 없으면 그 팀의 그날 참여자 전원 (11시 예약과 같은 경로)."""
     from rq import Queue
     job = Queue(QUEUE, connection=redis_conn()).enqueue(
-        "server.worker.negotiate", users, day, force, job_timeout=JOB_TIMEOUT, result_ttl=24 * 3600)
+        "server.worker.negotiate", users, day, force, team, job_timeout=JOB_TIMEOUT, result_ttl=24 * 3600)
     return job.id
+
+
+def enqueue_import(team: str) -> str:
+    """새 팀 회사 근처 식당을 카카오에서 가져오는 작업 (수십 초라 화면 요청에서 하지 않는다)."""
+    from rq import Queue
+    return Queue(QUEUE, connection=redis_conn()).enqueue(
+        "server.teams.import_restaurants", team, job_timeout=10 * 60, result_ttl=24 * 3600).id
 
 
 def job_status(job_id: str) -> dict:
@@ -66,7 +74,7 @@ def watch(job_id: str, start_wait: float = START_WAIT, finish_wait: float = FINI
         sleep(poll)
 
 
-def negotiate(users: list[str] | None, day: str | None, force: bool = False) -> int | None:
+def negotiate(users: list[str] | None, day: str | None, force: bool = False, team: str = DEFAULT_TEAM) -> int | None:
     """큐에서 꺼내 실행되는 협상 하나. 협상 id가 생기는 즉시 job.meta에 남겨 API·화면이 따라올 수 있게 한다."""
     from rq import get_current_job
     job = get_current_job()
@@ -84,14 +92,14 @@ def negotiate(users: list[str] | None, day: str | None, force: bool = False) -> 
         with conn:
             conn.execute("UPDATE negotiations SET status = 'failed' WHERE status = 'running' AND created_at < ?",
                          (ts(days=-1 / 24),))
-        people, answers = participants(conn, day)
+        people, answers = participants(conn, day, team)
         if not users and not force:
-            # 그날 실제 협상은 하나만: 워커가 여럿이면 둘이 동시에 "아직 안 했네"로 볼 수 있다.
-            # 날짜 잠금을 잡고, 기다린 쪽은 앞 협상이 끝난 뒤 아래 확인에서 건너뛴다 (연결이 닫히면 잠금도 풀린다)
-            conn.execute("SELECT pg_advisory_lock(hashtext(?))", (f"lunch-day:{day}",))
+            # 팀마다 그날 실제 협상은 하나만: 워커가 여럿이면 둘이 동시에 "아직 안 했네"로 볼 수 있다.
+            # 팀·날짜 잠금을 잡고, 기다린 쪽은 앞 협상이 끝난 뒤 아래 확인에서 건너뛴다 (연결이 닫히면 잠금도 풀린다)
+            conn.execute("SELECT pg_advisory_lock(hashtext(?))", (f"lunch-day:{team}:{day}",))
         if users:
             people, answers = users, {u: a for u, a in answers.items() if u in users}
-        elif not force and negotiation_on(conn, day):
+        elif not force and negotiation_on(conn, day, team):
             note(message="오늘 협상은 이미 끝났어요.")
             return None
         if len(people) < 2:
@@ -110,7 +118,8 @@ def negotiate(users: list[str] | None, day: str | None, force: bool = False) -> 
         if force:  # 테스트 협상은 팀이 아니라 운영 채널로 (결과 카드 모양을 확인할 수 있게)
             notify("ops", f"🧪 테스트 협상 {day}: {res['restaurant']['name']}", result_lines(res, len(people)))
         else:
-            notify("team", f"🍱 {day} 점심: {res['restaurant']['name']}", result_lines(res, len(people)), level="good")
+            notify("team", f"🍱 {day} 점심: {res['restaurant']['name']}", result_lines(res, len(people)), level="good",
+                   team=team)
         return res["id"]
     finally:
         conn.close()

@@ -9,6 +9,7 @@ x-app: &app
     LLM_PROVIDER: mock
     LUNCH_PREDICTOR: rule
     LUNCH_DATA_DIR: /e2e-data
+    AUTH_DEV: "1"  # 카카오 없이 개발용 로그인
   volumes:
     - ../../tests/data:/e2e-data:ro
 

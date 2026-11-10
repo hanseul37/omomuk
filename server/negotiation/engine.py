@@ -10,7 +10,7 @@ from server.negotiation.protocol import Message, State
 from server.predictor.interface import Predictor, get_predictor
 from server.preferences import CHARACTER_STYLE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
 from server.ml.features import FEATURE_VERSION, FeatureBuilder, dump_row, today as features_today
-from server.storage.db import attach_menus, closed_on, rating_details, ts
+from server.storage.db import attach_menus, closed_on, rating_details, team_restaurants, ts
 from server.storage.pg import PgConnection as Connection
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
@@ -31,6 +31,8 @@ def load_users(conn: Connection, user_ids: list[str]) -> dict[str, dict]:
     for u in found.values():
         for k in ("hard_constraints", "preferences", "private"):
             u[k] = json.loads(u[k])
+    if len({u["team_id"] for u in found.values()}) > 1:
+        raise ValueError("다른 팀 사람끼리는 협상할 수 없어요")
     return {u: found[u] for u in user_ids}
 
 
@@ -46,10 +48,10 @@ def violates(user: dict, restaurant: dict) -> bool:
 
 def filter_candidates(conn: Connection, users: dict[str, dict],
                       answers: dict[str, dict] | None = None, day: str | None = None) -> list[dict]:
-    # 거리는 오늘 입력한 사람 중 가장 짧은 값. 아무도 입력하지 않으면 제한 없음.
+    # 거리는 오늘 입력한 사람 중 가장 짧은 값. 아무도 입력하지 않으면 제한 없음. 걷는 시간은 그 팀 회사 기준.
     limits = [w for uid in users if (w := walk_limit((answers or {}).get(uid, {}))) is not None]
-    rows = conn.execute("SELECT * FROM restaurants WHERE is_active = 1 AND walk_min <= ? ORDER BY id",
-                        (min(limits, default=10**6),))
+    team = next(iter(users.values()))["team_id"]
+    rows = [r for r in team_restaurants(conn, team, active=True) if r["walk_min"] <= min(limits, default=10**6)]
     closed = closed_on(conn, day) if day else set()  # 정기 휴무 요일
     restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in rows if r["id"] not in closed})
     # 하드 제약은 식당 기본 태그로 거른다 (메뉴판은 빠진 메뉴가 있을 수 있다). 호불호 음식만 메뉴판 예외를 둔다.
@@ -149,6 +151,8 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
     context = {"weekday": date.fromisoformat(context.get("date") or features_today()).strftime("%a")} | context
     predictor = predictor or get_predictor(conn)
     users = load_users(conn, user_ids)
+    team = next(iter(users.values()))["team_id"]
+    context = context | {"team": team}  # 예측·피처가 그 팀 회사 기준 걷는 시간을 쓰게
     for uid, u in users.items():  # 오늘 고른 태도·캐릭터가 프로필 기본값보다 우선한다
         today = answers.get(uid, {})
         u["character"] = today.get("character") or u["preferences"].get("character")
@@ -156,10 +160,10 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
     llm_models = {"agent": model_name("agent"), "mediator": model_name("mediator")}
     with conn:
         nid = conn.execute(
-            "INSERT INTO negotiations (participants, context, prompt_version, predictor_version, llm_models, source) "
-            "VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+            "INSERT INTO negotiations (participants, context, prompt_version, predictor_version, llm_models, source, "
+            "team_id) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
             (json.dumps(user_ids), json.dumps(context, ensure_ascii=False), prompt_version(),
-             predictor.version, json.dumps(llm_models), source)).fetchone()[0]
+             predictor.version, json.dumps(llm_models), source, team)).fetchone()[0]
         conn.executemany("INSERT INTO daily_notes (negotiation_id, user_id, note) VALUES (?, ?, ?)",
                          [(nid, u, n) for u, n in notes.items() if n])
     if on_start:

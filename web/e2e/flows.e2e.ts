@@ -1,34 +1,46 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// 화면 → nginx → 앱 API → 큐 → 워커 → DB까지 실제로 거친다 (LLM만 mock). 순서대로 돈다: 취향 → 협상 → 별점.
+// 화면 → nginx → 앱 API → 큐 → 워커 → DB까지 실제로 거친다 (LLM만 mock, 로그인은 개발용).
+// 순서대로 돈다: 초대 링크로 들어가기 → 취향 → 협상 → 별점 → 새 팀원.
 test.describe.configure({ mode: 'serial' })
 
 const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
 const tab = (page: Page, name: string) => page.getByRole('navigation', { name: '메뉴' }).getByRole('button', { name }).click()
 
-test('이름을 고르면 오늘 화면에 참여자 탁자가 보인다', async ({ page }) => {
+async function login(page: Page, id: string, path = '/') {
+  await page.goto(path)
+  await page.getByLabel('개발용 로그인 (AUTH_DEV)').fill(id)
+  await page.getByRole('button', { name: '들어가기' }).click()
+}
+
+test('로그인하지 않으면 카카오 로그인 화면', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: '누구세요?' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /카카오로 시작하기/ })).toHaveAttribute('href', /\/api\/auth\/kakao\/login/)
+})
+
+test('초대 링크로 들어와 예전 프로필(수아)을 고르면 오늘 화면에 팀 탁자가 보인다', async ({ page }) => {
+  await login(page, 'e2e-sua', `/?join=${process.env.E2E_INVITE}`)
+  await expect(page.getByRole('heading', { name: /에 들어가기/ })).toBeVisible()
   await page.getByRole('button', { name: '수아' }).click()
-  await expect(page).toHaveURL(/user=u_sua/)
   await expect(page.getByRole('img', { name: /협상, 참여 3명/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: '수아 바꾸기' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /수아.*로그아웃/ })).toBeVisible()
+  await expect(page).not.toHaveURL(/join=/)
 })
 
 test('취향을 저장하면 다시 열어도 남아 있고, 탁자에 입력함으로 표시된다', async ({ page }) => {
-  await page.goto('/?user=u_sua')
+  await login(page, 'e2e-sua')
   await page.getByRole('button', { name: '국물', exact: true }).click()
   await page.getByLabel('한마디로 말해도 돼요').fill('해장하고 싶어요')
   await page.getByRole('button', { name: '저장', exact: true }).click()
   await expect(page.getByText('저장했어요.')).toBeVisible()
-  await page.reload()
+  await page.reload() // 세션 쿠키로 바로 들어온다
   await expect(page.getByRole('button', { name: '국물', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByLabel('한마디로 말해도 돼요')).toHaveValue('해장하고 싶어요')
   await expect(page.getByText('입력함')).toBeVisible()
 })
 
 test('지금 협상하면 라운드가 실시간으로 그려지고 식권이 나온다', async ({ page }) => {
-  await page.goto('/?user=u_sua')
+  await login(page, 'e2e-sua')
   await page.getByRole('button', { name: '기다리지 않고 지금 협상하기' }).click()
   await expect(page.getByText('1라운드', { exact: false }).first()).toBeVisible({ timeout: 30_000 })
   const ticket = page.locator('article')
@@ -42,7 +54,7 @@ test('지금 협상하면 라운드가 실시간으로 그려지고 식권이 �
 
 test('점심 뒤에는 별점을 묻고, 남기면 더 묻지 않는다', async ({ page }) => {
   await page.clock.setFixedTime(new Date(`${kstToday()}T14:00:00+09:00`)) // 별점은 13시 이후에 묻는다
-  await page.goto('/?user=u_sua')
+  await login(page, 'e2e-sua')
   await page.getByRole('button', { name: /어땠어요/ }).click()
   await page.getByRole('radio', { name: '4점' }).click()
   await page.getByRole('button', { name: '별점 저장' }).click()
@@ -53,13 +65,17 @@ test('점심 뒤에는 별점을 묻고, 남기면 더 묻지 않는다', async 
   await expect(page.getByText('남길 별점이 없어요')).toBeVisible()
 })
 
-test('새 프로필을 만들면 그 사람으로 들어간다', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('button', { name: '새 프로필' }).click()
-  await page.getByLabel('이름').fill('하늘')
+test('새 팀원은 초대 링크에서 이름만 넣고 들어가 내 프로필을 채운다', async ({ page }) => {
+  await login(page, 'e2e-new', `/?join=${process.env.E2E_INVITE}`)
+  await page.getByLabel('새로 들어왔어요').fill('하늘')
+  await page.getByRole('button', { name: '이 팀으로 시작하기' }).click()
+  await expect(page.getByRole('heading', { name: '내 프로필' })).toBeVisible()
   await page.getByRole('radio', { name: /모험가/ }).click()
   await page.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(page.getByRole('button', { name: '하늘 바꾸기' })).toBeVisible()
+  await expect(page.getByText('저장했어요.')).toBeVisible()
+  await page.reload()
   await tab(page, '내 프로필')
   await expect(page.getByRole('radio', { name: /모험가/ })).toHaveAttribute('aria-checked', 'true')
+  await page.getByRole('button', { name: /하늘.*로그아웃/ }).click()
+  await expect(page.getByRole('link', { name: /카카오로 시작하기/ })).toBeVisible()
 })

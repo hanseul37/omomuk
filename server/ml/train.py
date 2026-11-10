@@ -15,7 +15,8 @@ import mlflow.lightgbm
 
 from server.ml import registry
 from server.ml.registry import CHAMPION, model_name, tracking_uri  # noqa: F401 (예전 import 경로)
-from server.ml.features import FEATURE_VERSION, FEATURES, History, eaten_tags, frame, labeled, load_restaurants, load_row
+from server.ml.features import (FEATURE_VERSION, FEATURES, History, eaten_tags, frame, labeled, load_restaurants,
+                                load_row, walks)
 from server.predictor.rule_based import RuleBasedPredictor
 from server.storage.db import ROOT, connect, db_name, init_db
 from server.storage.pg import PgConnection as Connection
@@ -42,6 +43,7 @@ def build_dataset(conn: Connection, source: str):
     """(X, y, days, 기록된 피처를 쓴 비율). 예측할 때 기록한 피처가 있으면 그대로 쓰고 (training-serving skew 방지),
     없는 예전 기록만 그 전날까지의 기록으로 다시 계산한다. 그날 만족도는 다음 날부터 반영한다."""
     restaurants = load_restaurants(conn)
+    walk = walks(conn)
     rule = RuleBasedPredictor(conn)
     hist = History()
     logged = logged_features(conn)
@@ -51,7 +53,8 @@ def build_dataset(conn: Connection, source: str):
         answers = day_inputs(conn, day)
         for nid, neg_rows in groupby(day_rows, key=lambda r: r["nid"]):
             neg_rows = list(neg_rows)
-            context = json.loads(neg_rows[0]["context"]) | {"date": day}
+            team = neg_rows[0]["team_id"]
+            context = json.loads(neg_rows[0]["context"]) | {"date": day, "team": team}
             notes = {r[0]: r[1] for r in conn.execute("SELECT user_id, note FROM daily_notes WHERE negotiation_id = ?",
                                                       (nid,))}
             rid = neg_rows[0]["rid"]
@@ -62,8 +65,8 @@ def build_dataset(conn: Connection, source: str):
                     rows.append(logged[key])
                     used += 1
                 else:
-                    rows.append(hist.row(r["user_id"], restaurants[rid], answers.get(r["user_id"], {}), context,
-                                         scores[(r["user_id"], rid)]))
+                    rows.append(hist.row(r["user_id"], restaurants[rid] | {"walk_min": walk[(team, rid)]},
+                                         answers.get(r["user_id"], {}), context, scores[(r["user_id"], rid)]))
                 ys.append(r["satisfaction"])
                 days.append(day)
         for r in day_rows:

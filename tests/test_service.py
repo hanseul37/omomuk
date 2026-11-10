@@ -27,7 +27,7 @@ def two_models(tmp_path, monkeypatch, mlflow_db):
 def ask(client, db):
     conn = connect(db)
     users = [r[0] for r in conn.execute("SELECT id FROM users")]
-    rids = [r[0] for r in conn.execute("SELECT id FROM restaurants WHERE is_active = 1 LIMIT 4")]
+    rids = [r[0] for r in conn.execute("SELECT restaurant_id FROM team_restaurants WHERE is_active = 1 ORDER BY restaurant_id LIMIT 4")]
     conn.close()
     resp = client.post("/predict", json={"user_ids": users, "restaurant_ids": rids,
                                          "context": {"date": "2099-01-01", "weekday": "Mon"}})
@@ -63,7 +63,7 @@ def test_remote_predictor_uses_service_and_falls_back(tmp_path, monkeypatch, mlf
     monkeypatch.setenv("DATABASE_URL", db_url(db))
     conn = connect(db)
     users = [r[0] for r in conn.execute("SELECT id FROM users")]
-    rids = [r[0] for r in conn.execute("SELECT id FROM restaurants WHERE is_active = 1 LIMIT 3")]
+    rids = [r[0] for r in conn.execute("SELECT restaurant_id FROM team_restaurants WHERE is_active = 1 ORDER BY restaurant_id LIMIT 3")]
     remote = RemotePredictor(conn, "http://test", client=TestClient(create_app("real", check_every=0)))
     scores = remote.predict(users, rids, {})
     assert len(scores) == len(users) * len(rids) and remote.version.startswith("rule")
@@ -108,7 +108,7 @@ def test_shadow_scores_returned_and_passed_through_remote(two_models):
     conn = connect(db)
     remote = RemotePredictor(conn, "http://test", client=client)
     users = [r[0] for r in conn.execute("SELECT id FROM users")]
-    rids = [r[0] for r in conn.execute("SELECT id FROM restaurants WHERE is_active = 1 LIMIT 2")]
+    rids = [r[0] for r in conn.execute("SELECT restaurant_id FROM team_restaurants WHERE is_active = 1 ORDER BY restaurant_id LIMIT 2")]
     remote.predict(users, rids, {"date": "2099-01-01"})
     assert remote.last_shadow[0] == f"lgbm-sim-v{v2}" and len(remote.last_shadow[1]) == len(users) * len(rids)
     registry.delete_registered_model_alias("lunch-sim", "shadow")

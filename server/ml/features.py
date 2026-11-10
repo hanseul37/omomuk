@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 
 from server.preferences import avoided, best_match, options, walk_limit, wanted_tags
-from server.storage.db import attach_menus
+from server.storage.db import DEFAULT_TEAM, attach_menus
 from server.storage.pg import PgConnection as Connection
 
 TAGS = ["국물", "해장", "면", "밥", "빵", "고기", "해산물", "매운맛", "샐러드", "가벼움", "저칼로리", "담백", "기름진",
@@ -78,6 +78,11 @@ class History:
         return out
 
 
+def walks(conn: Connection) -> dict[tuple[str, str], int]:
+    """(팀, 식당) → 그 팀 회사에서 걷는 시간."""
+    return {(r[0], r[1]): r[2] for r in conn.execute("SELECT team_id, restaurant_id, walk_min FROM team_restaurants")}
+
+
 class FeatureBuilder:
     """예측 시점의 피처. 예측기(LGBMPredictor)와 협상 엔진(기록)이 같이 써서, 기록된 값 = 모델이 실제로 본 입력이 된다.
     History는 날짜가 앞으로만 가면 새 만족도만 더한다 (시뮬레이션처럼 한 인스턴스로 오래 돌 때 빠르게)."""
@@ -87,6 +92,7 @@ class FeatureBuilder:
         self.conn, self.source = conn, source
         self.rule = RuleBasedPredictor(conn)
         self.restaurants = load_restaurants(conn)
+        self.walk = walks(conn)
         self.hist, self.upto = History(), ""
 
     def sync(self, as_of: str) -> None:
@@ -100,8 +106,9 @@ class FeatureBuilder:
     def rows(self, user_ids, restaurant_ids, context: dict, rule_scores=None) -> dict[tuple[str, str], dict]:
         self.sync(context.get("date") or today())
         scores = rule_scores or self.rule.predict(user_ids, restaurant_ids, context)
-        answers = context.get("answers", {})
-        return {(u, r): self.hist.row(u, self.restaurants[r], answers.get(u, {}), context, scores[(u, r)])
+        answers, team = context.get("answers", {}), context.get("team", DEFAULT_TEAM)
+        return {(u, r): self.hist.row(u, self.restaurants[r] | {"walk_min": self.walk[(team, r)]}, answers.get(u, {}),
+                                      context, scores[(u, r)])
                 for u in user_ids for r in restaurant_ids}
 
 
@@ -134,7 +141,7 @@ def load_restaurants(conn: Connection) -> dict[str, dict]:
 def labeled(conn: Connection, source: str, before: str | None = None, since: str = "") -> list:
     """결과 식당에 대한 만족도 기록, 날짜순. day는 협상 날짜(YYYY-MM-DD)."""
     return conn.execute(
-        "SELECT substr(n.created_at, 1, 10) AS day, n.id AS nid, n.context, f.user_id, f.satisfaction, "
+        "SELECT substr(n.created_at, 1, 10) AS day, n.id AS nid, n.context, n.team_id, f.user_id, f.satisfaction, "
         "n.result_restaurant_id AS rid, m.tags AS menu_tags FROM feedback f "
         "JOIN negotiations n ON n.id = f.negotiation_id LEFT JOIN menu_items m ON m.id = f.menu_item_id "
         "WHERE f.source = ? AND n.result_restaurant_id IS NOT NULL AND substr(n.created_at, 1, 10) >= ? "

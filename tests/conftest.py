@@ -82,7 +82,7 @@ def inline_queue(monkeypatch):
     """Redis 없이: 큐에 넣는 순간 바로 실행하고 결과를 기억한다."""
     jobs = {}
 
-    def enqueue(users=None, day=None, force=False):
+    def enqueue(users=None, day=None, force=False, team="t_default"):
         meta = {}
 
         class Job:  # negotiate()가 get_current_job()으로 meta를 남기는 자리
@@ -93,7 +93,7 @@ def inline_queue(monkeypatch):
                 pass
         monkeypatch.setattr("rq.get_current_job", lambda: Job())
         from server import worker as w
-        nid = w.negotiate(users, day, force)
+        nid = w.negotiate(users, day, force, team)
         jobs[str(len(jobs))] = {"status": "finished", "negotiation_id": nid, "message": meta.get("message")}
         return str(len(jobs) - 1)
     monkeypatch.setattr("server.worker.enqueue", enqueue)
