@@ -9,7 +9,7 @@
    - 카카오 (식당 가져오기·로그인 공용): `KAKAO_REST_API_KEY`, 선택 `KAKAO_CLIENT_SECRET`. 기본 팀 위치: `COMPANY_ADDRESS`
    - 로그인 세션: `SESSION_SECRET` (긴 무작위 문자열, 예: `python -c "import secrets; print(secrets.token_hex(32))"`). 없으면 API를 다시 띄울 때마다 모두 로그아웃됩니다
    - 화면 주소: `LUNCH_UI_URL` (카카오 로그인 Redirect URI와 알림 링크. 기본 `http://localhost:8501`)
-   - 알림(Teams): `LUNCH_NOTIFY_TEAM_URL`(협상 결과), `LUNCH_NOTIFY_OPS_URL`(실패·이상), `LUNCH_UI_URL`(알림의 화면 링크, 선택). 없으면 로그만 남깁니다. 만드는 법은 [11. 알림](#11-알림-teams)
+   - 알림(Teams): `LUNCH_NOTIFY_TEAM_URL`(기본 팀 협상 결과, 다른 팀은 팀 설정에서 등록), `LUNCH_NOTIFY_OPS_URL`(실패·이상), `LUNCH_UI_URL`(알림의 화면 링크, 선택). 없으면 로그만 남깁니다. 만드는 법은 [11. 알림](#11-알림-teams)
 3. 외부 서버에 올릴 때는 `docker-compose.yml`의 `# CHANGEME` 비밀번호를 `.env` 값으로 바꿉니다.
    (`POSTGRES_PASSWORD`, `REDIS_AUTH`, `MINIO_ROOT_PASSWORD`, `LANGFUSE_*`)
 
@@ -80,14 +80,16 @@ Langfuse 묶음(약 2.4GB)은 `docker compose stop`으로 꺼지지 않습니다
 
 ## 4. 처음 한 번
 ### 카카오 로그인 켜기
-식당 검색에 쓰는 같은 카카오 앱(developers.kakao.com → 내 애플리케이션)에서 합니다.
-1. **카카오 로그인** → 활성화 설정 ON
-2. **카카오 로그인 → Redirect URI**에 `http://localhost:8501/api/auth/kakao/callback` 등록
-   (다른 주소로 열면 `LUNCH_UI_URL`과 같은 주소로 바꿔 등록합니다. 예: `http://<이 PC IP>:8501/api/auth/kakao/callback`)
-3. **동의 항목** → 닉네임(profile_nickname) "필수 동의"
-4. **앱 설정 → 플랫폼 → Web**에 사이트 도메인 `http://localhost:8501` 등록
-5. 보안 → Client Secret을 켰다면 그 값을 `.env`의 `KAKAO_CLIENT_SECRET`에 넣습니다.
-6. `.env`에 `SESSION_SECRET`을 넣고 `docker compose up -d`
+식당 검색에 쓰는 같은 카카오 앱(developers.kakao.com → 내 애플리케이션)에서 합니다. 왼쪽 **≡ 메뉴**로 아래 화면을 엽니다.
+1. **제품 설정 → 카카오 로그인 → 일반**: 사용 설정 상태 **ON** (OFF면 로그인 때 `KOE004`)
+2. **앱 설정 → 앱 → 플랫폼 키 → REST API 키** (`.env`의 `KAKAO_REST_API_KEY`와 같은 키)
+   - **카카오 로그인 리다이렉트 URI**에 `http://localhost:8501/api/auth/kakao/callback` → [저장]. 글자가 하나라도 다르면 `KOE006`.
+     다른 주소로 열면 `LUNCH_UI_URL`과 같은 주소로 등록합니다 (예: `http://<이 PC IP>:8501/api/auth/kakao/callback`).
+   - **클라이언트 시크릿**: REST API 키는 기본으로 켜져 있어 꼭 필요합니다. 코드를 `.env`의 `KAKAO_CLIENT_SECRET`에 넣습니다.
+3. **제품 설정 → 카카오 로그인 → 동의항목**: 닉네임 [설정] → 필수 동의. 다른 항목은 켜지 않습니다.
+4. `.env`에 `SESSION_SECRET`을 넣고 `docker compose up -d`
+
+서버에서 로그인하는 방식(REST API)이라 Web 플랫폼·JavaScript 키 설정은 필요 없습니다.
 
 ### 팀 만들기와 초대
 - 처음 들어온 사람은 카카오로 로그인한 뒤 **새 팀 만들기**에서 팀 이름·회사 이름·회사 주소·내 이름을 넣습니다.
@@ -97,9 +99,9 @@ Langfuse 묶음(약 2.4GB)은 `docker compose stop`으로 꺼지지 않습니다
 - 위쪽 **팀원 초대**를 누르면 초대 링크(`/?join=<코드>`)가 복사됩니다. 링크로 들어온 사람은 로그인 뒤 이름만 넣고 바로 팀에 들어갑니다.
 - 여러 팀 이전부터 있던 팀(기본 팀 `t_default`)의 팀원은 카카오와 아직 연결되지 않았습니다. 기본 팀 초대 링크로 들어와 **이미 팀에 내 프로필이 있나요?**에서 자기 이름을 고르면 연결됩니다.
   기본 팀 초대 코드: `docker compose exec postgres psql -U lunch -d lunch -tAc "SELECT invite_code FROM teams WHERE id = 't_default'"`
-- 기본 팀의 근처 음식점은 처음 뜰 때 `data/restaurants.json`으로 DB에 들어갑니다.
-- 이후 식당은 매주 월요일 06:00 동기화가 카카오와 맞춥니다. 바로 맞추려면 `docker compose run --rm api lunch import-restaurants`(이미지 다시 빌드 필요 없음).
-  바뀐 내용은 `restaurant_changes` 테이블에 남습니다. 새로 들어온 가게의 알레르기 관련 태그는 꼭 직접 확인하세요.
+- 식당은 매주 월요일 06:00 동기화가 팀마다 카카오와 맞춥니다. 바로 맞추려면 팀 설정에서 주소를 다시 저장하거나,
+  기본 팀은 `docker compose run --rm api lunch import-restaurants`(`.env`의 `COMPANY_ADDRESS` 기준)를 실행합니다.
+  바뀐 내용은 `restaurant_changes` 테이블에 팀별로 남습니다. 새로 들어온 가게의 알레르기 관련 태그는 꼭 직접 확인하세요.
 
 ## 5. 예약 실행 (Prefect)
 - **평일 11:00 `lunch-today`**: 팀마다 그날 참여자로 협상을 큐에 넣고 끝날 때까지 지켜봅니다. 2분 안에 아무 워커도 꺼내지 않거나(워커가 죽음) 20분 안에 끝나지 않으면 예약을 실패로 남겨 운영 알림이 갑니다.
@@ -179,7 +181,7 @@ champion(지금 쓰는 모델)·shadow(점수만 옆에 적어 두는 시험 중
 - 화면 테스트: `cd web && npm test` (단위), `npm run e2e` (끝-끝: 운영과 따로 뜨는 테스트 스택 127.0.0.1:8601에 실제 브라우저로, 먼저 `docker compose build api web`).
 - 테스트: `uv run python -m pytest -q` (mock LLM). Docker로 임시 Postgres를 띄우고 테스트마다 새 데이터베이스를 씁니다.
   CI처럼 서버가 이미 있으면 `TEST_DATABASE_URL`을, 실제 Redis 큐 테스트에는 `TEST_REDIS_URL`을 지정합니다.
-- 화면 띄우기: 화면은 API만 부르므로 API와 워커를 먼저 띄웁니다.
+- 화면 띄우기: 화면은 API만 부르므로 API와 워커를 먼저 띄웁니다. 카카오 앱 없이 시험하려면 `AUTH_DEV=1`로 API를 띄우면 로그인 화면에 개발용 로그인이 나옵니다 (운영에서는 켜지 않습니다).
   ```
   uv run --env-file .env lunch api        # http://localhost:8700
   uv run --env-file .env lunch worker     # 협상 실행 (Redis 필요)

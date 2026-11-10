@@ -15,7 +15,7 @@
 - docs/operations.md : 호스트 PC 운영 (화면 서버, 11:00 자동 협상 작업 스케줄러)
 
 ## 현재 단계
-**7단계 완료 (Evidently 드리프트 감시 → 재학습 트리거), 다음은 8단계(선택)** (2단계는 팀 실사용, 4단계 lunch-real 모델은 실사용 데이터 필요. 단계가 끝나면 이 줄을 갱신할 것)
+**8단계(선택) 진행 중: Optuna, 여러 팀·카카오 로그인·팀 설정 완료. 다음은 여러 팀 데이터로 음식 단위 협업 필터링 실험** (실제 별점이 쌓이기 전에는 데모 DB(lunch_demo)로 LightGBM을 돌린다. 단계가 끝나면 이 줄을 갱신할 것)
 
 ## 핵심 설계 원칙 (반드시 지킬 것)
 1. 매 단계가 끝날 때 처음부터 끝까지 돌아가는 시스템이 있어야 한다.
@@ -55,8 +55,8 @@
 Food/                    # 저장소 루트
   CLAUDE.md
   docs/
-  web/                   # 화면 (React): src/App.tsx, Onboarding.tsx(로그인·팀), screens.tsx, Negotiation.tsx, lib.ts, api.ts. 앱 API만 부른다
-  data/                  # restaurants.json (회사 근처 음식점)
+  web/                   # 화면 (React): src/App.tsx, Onboarding.tsx(로그인·팀), Team.tsx(팀 설정), screens.tsx, Negotiation.tsx, lib.ts, api.ts. 앱 API만 부른다
+  data/                  # 로컬 전용 (git·이미지에 없음): restaurants.json(기본 팀 초기 식당), 시뮬레이션 정답, 감시 리포트
   prompts/               # agent.md, mediator.md, note.md, judge.md
   evals/                 # cases.json (LLM 평가 케이스), baseline.json (관문 기준값)
   server/                # 백엔드 (파이썬 패키지 server, 명령어는 lunch). 화면은 web/
