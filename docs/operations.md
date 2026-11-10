@@ -81,7 +81,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 ## 5. 예약 실행 (Prefect)
 - **평일 11:00 `lunch-today`**: 그날 참여자로 협상을 큐에 넣습니다.
   프로필이 있으면 입력하지 않아도 모두 참여하고('오늘 빠져요'만 제외), 2명 이상일 때 하루 한 번만 돕니다.
-- **매일 02:00 `lunch-retrain`(real)**: shadow 판정 → 드리프트·skew 감시 → 새 별점 50건 이상이거나 드리프트면 재학습 → 관문 → shadow 배포
+- **매일 02:00 `lunch-retrain`(real)**: shadow 판정 → 드리프트(취향이 바뀌어 오차가 커졌나)·skew(피처 계산이 어긋났나) 감시 → 새 별점 50건 이상이거나 드리프트면 재학습 → 관문 → shadow 배포
 - **매일 03:00 `db-backup`**: `lunch`·`mlflow` 데이터베이스를 `pg_dump`로 떠서 MinIO `backups` 버킷에 올립니다. 올리기 전에 앱 DB 백업을 임시 DB(`lunch_restore_check`)에 되살려 표마다 행 수가 같은지 확인하고, 14일 지난 백업은 지웁니다. 실패하면 운영 알림.
 - **매일 09:00 `schedule-check`**: 예약마다 앞으로 잡힌 실행이 있는지 봅니다. 예약이 활성이어도 스케줄러가 조용히 실패하면 실행이 안 생기기 때문입니다. 없으면 운영 알림.
 - **일요일 05:00 `cleanup`**: 30일 지난 드리프트 리포트(`data/reports/drift-*.html`)와, 작업이 중간에 죽어 남은 임시 데이터베이스(`lunch_gate_*`, `lunch_restore_check`)를 지웁니다. 협상·예측·별점 행은 하루 수십 행이라 지우지 않습니다. 재학습과 드리프트 감시가 전 기록을 씁니다.
@@ -90,6 +90,7 @@ PowerShell에서는 `$env:LANGFUSE_ENABLED="true"; docker compose --profile lang
 - 시각을 바꾸려면 `server/schedule.py`의 cron을 고치고 `docker compose up -d --build scheduler`를 실행합니다.
 
 ## 6. 모델
+champion(지금 쓰는 모델)·shadow(점수만 옆에 적어 두는 시험 중인 모델)·관문의 뜻과 교체 과정은 [아키텍처: MLOps 구성](architecture.md#mlops-구성)에 예시와 함께 있습니다.
 - 실제 협상 모델은 `lunch-real`입니다. 별점이 쌓이기 전에는 규칙 기반으로 돕니다.
 - 가상 팀으로 파이프라인 시험: `docker compose run --rm api sh -c "lunch simulate --days 400 && lunch pipeline run"`
   (가상 팀은 `lunch_sim` 데이터베이스를 쓰고, 관문용 임시 데이터베이스는 쓰고 지웁니다)

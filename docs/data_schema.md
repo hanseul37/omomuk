@@ -3,7 +3,8 @@
 Postgres를 씁니다. 스키마의 원본은 `server/storage/migrations`이고, 이 문서는 요약입니다.
 
 ## users
-- id, name, negotiation_style (peacemaker | negotiator | stubborn), created_at
+- id, name, negotiation_style (peacemaker 양보형 | negotiator 절충형 | stubborn 고집형), created_at
+- negotiation_style은 얼마나 쉽게 물러서는지(허용 폭)를 정합니다. 프로필에 캐릭터가 있으면 캐릭터에서 정해집니다 ([협상 프로토콜](negotiation_protocol.md#규칙)).
 
 ## profiles
 - user_id, hard_constraints (json: 알레르기, 절대 안 먹는 것), preferences (json: 선호 카테고리·맛),
@@ -45,6 +46,8 @@ Postgres를 씁니다. 스키마의 원본은 `server/storage/migrations`이고,
 ## predictions: 모든 예측을 기록
 - id, negotiation_id, user_id, restaurant_id, predicted_score, model_version, created_at
 - features (예측할 때 쓴 피처 JSON), feature_version (피처 목록 해시), role (serve: 협상에 쓴 점수 | shadow: 비교용 기록)
+- 한 협상에서 참여자 × 후보(9곳)마다 한 행입니다. 5명이면 serve 45행, shadow 모델이 있으면 shadow 45행이 더 남습니다.
+  점심 뒤 별점(feedback)을 같은 협상·사람의 결과 식당 행과 이어 붙여 예측이 얼마나 맞았는지 잽니다.
 
 ## feedback
 - id, negotiation_id, user_id, satisfaction (1~5), menu_item_id (먹은 메뉴, 선택), source (real | sim), created_at
