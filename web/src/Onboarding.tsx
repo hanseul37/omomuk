@@ -22,10 +22,10 @@ export function Login({ meta, onDone }: { meta: Meta; onDone: () => void }) {
   return (
     <div className="mx-auto max-w-md pt-10">
       <Hero title="점심 뭐 먹지" sub={join ? '초대받은 팀에 들어가려면 먼저 로그인해 주세요.' : '팀원마다 AI 대리인이 협상해서 오늘 점심을 정해요.'} />
-      {/* 카카오 로그인 버튼 디자인 가이드: 노란 배경(#FEE500), 검은 글자 */}
+      {/* 카카오 로그인 버튼 디자인 가이드: 노란 배경(#FEE500), 검은 말풍선 심볼, 85% 검은 글자 */}
       <a href={api.loginUrl()} className="mt-8 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FEE500] py-3.5 text-lg font-semibold text-black/85 hover:brightness-95">
-        <span aria-hidden>💬</span>카카오로 시작하기</a>
-      <p className="mt-3 text-center text-sm text-muted">카카오 회원 번호와 닉네임만 받아요. 이메일·전화번호는 받지 않아요.</p>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path fill="#000" d="M12 3C6.48 3 2 6.48 2 10.77c0 2.77 1.86 5.2 4.66 6.57-.2.75-.74 2.72-.85 3.14-.13.52.19.51.4.37.17-.11 2.64-1.79 3.71-2.52.68.1 1.37.15 2.08.15 5.52 0 10-3.48 10-7.71S17.52 3 12 3z" /></svg>
+        카카오로 시작하기</a>
       {meta.dev_login && (
         <form className="mt-8 rounded-2xl bg-fill p-4" onSubmit={async (e) => {
           e.preventDefault()
@@ -67,7 +67,7 @@ function Join({ code, nickname, onDone }: { code: string; nickname: string; onDo
   if (!info) return <p className="py-24 text-center text-muted">초대 정보를 불러오는 중…</p>
   return (
     <div className="mx-auto max-w-md pt-10">
-      <Hero title={`${info.team.name}에 들어가기`} sub={`${info.team.company} · ${info.team.address}`} />
+      <Hero title={`${info.team.name}에 들어가기`} sub={[info.team.company, info.team.address].filter(Boolean).join(' · ')} />
       {info.unclaimed.length > 0 && (
         <div className="card mt-8 p-5">
           <p className="font-bold">이미 팀에 내 프로필이 있나요?</p>
