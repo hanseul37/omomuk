@@ -250,7 +250,12 @@ def create_app() -> FastAPI:
                 team = teams.create_team(conn, t.name, t.company, t.address, origin)
             except ValueError as e:
                 raise HTTPException(422, str(e))
-            uid = new_member(conn, a["kakao_id"], team["id"], t.profile)
+            try:
+                uid = new_member(conn, a["kakao_id"], team["id"], t.profile)
+            except Exception:  # 두 탭에서 동시에 만들면 카카오 계정이 겹친다: 빈 팀을 남기지 않는다
+                with conn:
+                    conn.execute("DELETE FROM teams WHERE id = ?", (team["id"],))
+                raise HTTPException(409, "이미 팀이 있어요")
         try:
             job = worker.enqueue_import(team["id"])
         except Exception as e:  # 팀은 만들어졌다. 식당은 다음 주 동기화나 다시 시도로 채운다
@@ -352,11 +357,14 @@ def create_app() -> FastAPI:
             raise HTTPException(503, f"협상 큐에 넣지 못했어요: {e}")
 
     @app.get("/jobs/{job_id}")
-    def job(job_id: str, a: dict = Depends(account)):
+    def job(job_id: str, m: dict = Depends(member)):
         try:
-            return worker.job_status(job_id)
+            s = worker.job_status(job_id)
         except Exception as e:
             raise HTTPException(404, f"없는 작업이에요: {e}")
+        if s.get("team") != m["team_id"]:  # 다른 팀 작업은 없는 것처럼
+            raise HTTPException(404, "없는 작업이에요")
+        return s
 
     @app.get("/negotiations")
     def list_all(limit: int = 50, m: dict = Depends(member)):
@@ -481,7 +489,9 @@ def create_app() -> FastAPI:
     def menus(m: dict = Depends(member)):
         with db() as conn:
             ours = {r["id"] for r in team_restaurants(conn, m["team_id"])}
-            return {rid: ms for rid, ms in menus_by_restaurant(conn).items() if rid in ours}
+            # 식당을 같이 쓰는 다른 팀이 올린 메뉴도 보이므로, 누가 올렸는지(created_by)는 빼고 보낸다
+            return {rid: [{k: v for k, v in x.items() if k != "created_by"} for x in ms]
+                    for rid, ms in menus_by_restaurant(conn).items() if rid in ours}
 
     @app.post("/restaurants/{rid}/menus")
     def add_menu(rid: str, menu: MenuIn, m: dict = Depends(member)):

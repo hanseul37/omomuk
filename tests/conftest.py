@@ -94,7 +94,7 @@ def inline_queue(monkeypatch):
         monkeypatch.setattr("rq.get_current_job", lambda: Job())
         from server import worker as w
         nid = w.negotiate(users, day, force, team)
-        jobs[str(len(jobs))] = {"status": "finished", "negotiation_id": nid, "message": meta.get("message")}
+        jobs[str(len(jobs))] = {"status": "finished", "negotiation_id": nid, "message": meta.get("message"), "team": team}
         return str(len(jobs) - 1)
     monkeypatch.setattr("server.worker.enqueue", enqueue)
     monkeypatch.setattr("server.worker.job_status", lambda job_id: jobs[job_id])

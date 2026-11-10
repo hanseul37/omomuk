@@ -28,7 +28,8 @@ def enqueue(users: list[str] | None = None, day: str | None = None, force: bool 
     """협상 작업을 큐에 넣고 job id를 돌려준다. users가 없으면 그 팀의 그날 참여자 전원 (11시 예약과 같은 경로)."""
     from rq import Queue
     job = Queue(QUEUE, connection=redis_conn()).enqueue(
-        "server.worker.negotiate", users, day, force, team, job_timeout=JOB_TIMEOUT, result_ttl=24 * 3600)
+        "server.worker.negotiate", users, day, force, team, job_timeout=JOB_TIMEOUT, result_ttl=24 * 3600,
+        meta={"team": team})
     return job.id
 
 
@@ -36,15 +37,17 @@ def enqueue_import(team: str, relocate: bool = False) -> str:
     """팀 회사 근처 식당을 카카오에서 가져오는 작업 (수십 초라 화면 요청에서 하지 않는다)."""
     from rq import Queue
     return Queue(QUEUE, connection=redis_conn()).enqueue(
-        "server.teams.import_restaurants", team, relocate, job_timeout=10 * 60, result_ttl=24 * 3600).id
+        "server.teams.import_restaurants", team, relocate, job_timeout=10 * 60, result_ttl=24 * 3600,
+        meta={"team": team}).id
 
 
 def job_status(job_id: str) -> dict:
-    """{status: queued|started|finished|failed, negotiation_id, message}"""
+    """{status: queued|started|finished|failed, negotiation_id, message, team}"""
     from rq.job import Job
     job = Job.fetch(job_id, connection=redis_conn())
     status = job.get_status(refresh=True)
     return {"status": getattr(status, "value", status), "negotiation_id": job.meta.get("negotiation_id"),
+            "team": job.meta.get("team"),
             "message": job.meta.get("message") or (str(job.latest_result().exc_string).splitlines()[-1]
                                                    if status == "failed" and job.latest_result() else None)}
 
