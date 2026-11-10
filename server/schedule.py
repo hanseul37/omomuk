@@ -11,6 +11,7 @@ from server.pipeline import retrain
 from server.storage.db import db_url
 
 TZ = "Asia/Seoul"
+TUNE_TRIALS = 30  # 매일 재학습의 Optuna 시도 횟수. 별점 수백 건이면 몇 초
 ON_FAIL = {"on_failure": [flow_failed], "on_crashed": [flow_failed]}
 
 
@@ -92,7 +93,7 @@ def run(today_cron: str = "0 11 * * 1-5", retrain_cron: str = "0 2 * * *", sync_
     serve(
         today_negotiation.to_deployment(name="today", schedules=[Cron(today_cron, timezone=TZ)]),
         retrain.with_options(**ON_FAIL).to_deployment(name="retrain-real", schedules=[Cron(retrain_cron, timezone=TZ)],
-                              parameters={"db": db, "source": "real"}),
+                              parameters={"db": db, "source": "real", "tune": TUNE_TRIALS}),
         db_backup.to_deployment(name="nightly", schedules=[Cron(backup_cron, timezone=TZ)]),
         restaurants_sync.to_deployment(name="weekly", schedules=[Cron(sync_cron, timezone=TZ)]),
         schedule_check.to_deployment(name="daily", schedules=[Cron(check_cron, timezone=TZ)]),

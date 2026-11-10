@@ -46,6 +46,17 @@ def test_same_data_gives_same_fingerprint(trained, tmp_path):
     assert again["data"] == m["data"]  # 데이터가 그대로면 지문도 같다: 재학습이 새 데이터를 봤는지 이걸로 안다
 
 
+def test_tune_picks_params_without_seeing_test_days(trained, tmp_path, monkeypatch):
+    db, m = trained
+    seen = []
+    real_tune = ml_train.tune_params
+    monkeypatch.setattr(ml_train, "tune_params", lambda X, y, days, trials: seen.append(days) or real_tune(X, y, days, trials))
+    t = ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns", tune=5)
+    assert max(seen[0]) < m["data"]["evaluation"]["from"]  # 튜닝은 평가 구간(관문)을 보지 않는다
+    assert t["tune_trials"] == 5 and t["tune_val_mae"] <= t["tune_val_mae_default"]  # 첫 시도가 기본 설정이라 그보다 나쁘지 않다
+    assert MlflowClient().get_run(t["run_id"]).data.params["num_leaves"] == str(t["params"]["num_leaves"])
+
+
 def test_pair_accuracy_compares_order_within_each_person():
     users = ["a", "a", "a", "b", "b"]
     actual = [5, 3, 4, 2, 2]  # b는 별점이 같아 짝이 없다
