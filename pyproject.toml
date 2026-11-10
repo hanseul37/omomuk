@@ -17,6 +17,7 @@ dependencies = [
     "lightgbm>=4.7.0",
     "mlflow>=3.17.2",
     "openai>=3.37.0",
+    "optuna>=5.0.0",
     "pandas>=2.2,<3",
     "prefect>=3.9.0",
     "psycopg[binary]>=3.3.6",

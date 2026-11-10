@@ -40,6 +40,7 @@
 |---|---|
 | 만족도 예측 오차 (예측이 실제 별점과 평균 몇 점 차이 나는지, 가상 팀) | 규칙 기반 1.11 → LightGBM **0.43** |
 | 순서 맞히기 (한 사람의 두 끼 중 더 좋았던 쪽을 맞힌 비율, 데모 팀) | 규칙 기반 0.746 → LightGBM **0.829** ([계산 방법](docs/architecture.md#모델을-재는-두-가지-숫자)) |
+| 설정 자동 찾기 (Optuna 30회, 데모 팀) | 별점 오차 0.542 → **0.514~0.521**, 순서 맞히기 0.829 → **0.836~0.854** ([방법](docs/architecture.md#설정-자동-찾기-optuna)) |
 | 협상 결과 만족도 (정해진 식당에 가상 팀이 준 별점 평균) | 규칙 기반으로 협상 3.54 → LightGBM으로 협상 **4.35** |
 | 취향 변화 대응 | 팀 취향을 일부러 바꾼 실험에서 4주 안에 감지 → 재학습 → shadow 비교 → 교체 ([드리프트](docs/architecture.md#mlops-구성)) |
 | LLM 발언 품질 | 검사를 끝내 못 넘어 정해진 문장으로 대신한 발언 25.5% → **1.4%**, 협상 시간 95초 → 35초, LLM 심사 점수(1~5) 2.94 → 3.22 |
@@ -52,7 +53,7 @@
 - **앱**: Python 3.13, FastAPI, Redis(RQ)
 - **화면**: React, TypeScript, Vite, Tailwind CSS, nginx
 - **LLM**: NVIDIA Build (OpenAI 호환), Langfuse
-- **ML**: LightGBM, MLflow, Prefect, Evidently
+- **ML**: LightGBM, Optuna, MLflow, Prefect, Evidently
 - **데이터**: PostgreSQL, Alembic, MinIO
 - **배포·CI**: Docker Compose, GitLab CI
 

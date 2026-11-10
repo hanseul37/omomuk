@@ -48,8 +48,8 @@ def monitor(db: str, source: str, report_dir=None) -> dict:
 
 
 @task
-def train_challenger(db: str, source: str, artifact_dir=None, test_from: str | None = None) -> dict:
-    return train(db, source, artifact_dir=artifact_dir, test_from=test_from)
+def train_challenger(db: str, source: str, artifact_dir=None, test_from: str | None = None, tune: int = 0) -> dict:
+    return train(db, source, artifact_dir=artifact_dir, test_from=test_from, tune=tune)
 
 
 @task
@@ -141,11 +141,13 @@ def record(source: str, version: str, result: dict, promote: bool, alias: str = 
 def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margin: float = 0.0,
             gate_days: int = 120, gate_seed: int = 11, gate_team: int = 6, tolerance: float = TOLERANCE,
             artifact_dir: str | None = None, report_dir: str | None = None, shadow: bool = True,
-            shadow_min: int = SHADOW_MIN, drift_aware: bool = True, drift_min: int = DRIFT_MIN_LABELS) -> dict:
+            shadow_min: int = SHADOW_MIN, drift_aware: bool = True, drift_min: int = DRIFT_MIN_LABELS,
+            tune: int = 0) -> dict:
     """status: skipped(새 데이터 부족, 드리프트 없음) | waiting(드리프트 뒤 데이터 모으는 중) | rejected(관문 탈락)
     | shadow(관문 통과, 실제 별점으로 판정 대기) | promoted(첫 모델이거나 shadow=False). margin: challenger가 이만큼 더 좋아야 통과.
     드리프트가 감지되면 바뀐 뒤 별점이 drift_min건 쌓일 때 재학습하고, 바뀐 뒤 구간 안에서 학습·채점을 나눈다.
-    drift_aware=False면 예전처럼 감지 즉시 평소 관문으로 재학습한다 (비교 실험용). 먼저 대기 중인 shadow를 판정한다."""
+    drift_aware=False면 예전처럼 감지 즉시 평소 관문으로 재학습한다 (비교 실험용). 먼저 대기 중인 shadow를 판정한다.
+    tune: challenger 설정을 Optuna로 몇 번 시도해 고를지 (0이면 기본 설정)."""
     review = shadow_review(db, source, shadow_min)
     now, before = new_labels(db, source)
     drift = monitor(db, source, report_dir)
@@ -177,8 +179,10 @@ def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margi
         print(f"만족도 기록 {now}건 (학습에 {MIN_ROWS}건 필요) → 재학습 안 함")
         return {"status": "skipped", "labels": now, "champion_labels": before, "monitor": drift,
                 "shadow_review": review}
-    m = train_challenger(db, source, artifact_dir, test_from)
+    m = train_challenger(db, source, artifact_dir, test_from, tune)
     version = m["version"]
+    if "tune_val_mae" in m:
+        print(f"튜닝 {m['tune_trials']}회: 검증 오차 기본 설정 {m['tune_val_mae_default']:.3f} → 고른 설정 {m['tune_val_mae']:.3f}")
     best = min(m["rule_mae"], m.get("champion_mae", float("inf")))
     # 순서 맞히기는 비교 대상(champion, 없으면 규칙 기반)보다 크게 나빠지지 않아야 한다. 짝이 없으면 보지 않는다
     pair, base_pair = m.get("pair_acc"), m.get("champion_pair_acc", m.get("rule_pair_acc"))

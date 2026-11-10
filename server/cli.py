@@ -39,12 +39,14 @@ def main(argv=None) -> None:
     tr = sub.add_parser("train", help="만족도 모델(LightGBM)을 학습하고 MLflow에 기록·등록한다")
     tr.add_argument("--db", default="lunch_sim", help="데이터베이스 이름 또는 주소")
     tr.add_argument("--source", choices=["sim", "real"], default="sim")
+    tr.add_argument("--tune", type=int, default=0, help="Optuna로 설정을 몇 번 시도해 고를지 (0이면 기본 설정)")
     pl = sub.add_parser("pipeline", help="재학습 파이프라인 (Prefect): 학습 → 관문 → champion 승격")
     pl.add_argument("action", choices=["run", "serve"], help="run: 한 번 실행, serve: 예약 실행 대기")
     pl.add_argument("--db", default="lunch_sim", help="데이터베이스 이름 또는 주소")
     pl.add_argument("--source", choices=["sim", "real"], default="sim")
     pl.add_argument("--min-new", type=int, default=50, help="champion 이후 새 만족도가 이만큼 쌓여야 재학습")
     pl.add_argument("--cron", default="0 2 * * *", help="serve 일정, 한국 시간 (기본 매일 02:00)")
+    pl.add_argument("--tune", type=int, default=0, help="challenger 설정을 Optuna로 몇 번 시도해 고를지 (예약 실행은 30)")
     mo = sub.add_parser("monitor", help="예측 오차·입력 분포 드리프트 감시 (Evidently)")
     mo.add_argument("action", choices=["check", "experiment", "compare", "llm"],
                     help="check: 지금 DB 점검, experiment: 드리프트 주입 → 감지 → 재학습 → 복구 실험, "
@@ -94,7 +96,7 @@ def main(argv=None) -> None:
         os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
         os.environ.setdefault("PREFECT_SERVER_ANALYTICS_ENABLED", "false")  # 외부로 통계를 보내지 않는다
         from server.pipeline import retrain
-        params = {"db": args.db, "source": args.source, "min_new": args.min_new}
+        params = {"db": args.db, "source": args.source, "min_new": args.min_new, "tune": args.tune}
         if args.action == "serve":
             from prefect.schedules import Cron
             # 시간대를 안 주면 UTC로 해석돼 02:00이 한국 11:00(점심 협상 시각)이 된다.
@@ -302,12 +304,15 @@ def train_cmd(args) -> None:
     if args.source == "real":  # 모델 이름이 학습한 DB를 따르게 (데모 데이터가 lunch-real로 들어가지 않게)
         os.environ["DATABASE_URL"] = db_url(args.db)
     try:
-        m = train(args.db, args.source)
+        m = train(args.db, args.source, tune=args.tune)
     except ValueError as e:
         sys.exit(f"학습 실패: {e}")
     print(f"학습 {m['train_rows']}건, 평가 {m['test_rows']}건 → {model_name(args.source)} v{m['version']}")
     print(f"평가 MAE: 모델 {m['mae']:.3f} | 규칙 기반 {m['rule_mae']:.3f} | 평균값 {m['mean_mae']:.3f}  "
           f"(RMSE 모델 {m['rmse']:.3f}, 규칙 {m['rule_rmse']:.3f})")
+    if "tune_val_mae" in m:
+        print(f"튜닝 {m['tune_trials']}회: 검증 오차 기본 설정 {m['tune_val_mae_default']:.3f} → 고른 설정 {m['tune_val_mae']:.3f}")
+        print("고른 설정: " + ", ".join(f"{k}={v:.3g}" for k, v in m["params"].items() if k != "verbose"))
     if "pair_acc" in m:
         print(f"순서 맞히기: 모델 {m['pair_acc']:.3f} | 규칙 기반 {m['rule_pair_acc']:.3f}  (0.5면 찍기 수준)")
     print("중요 피처: " + ", ".join(list(m["importance"])[:6]))
