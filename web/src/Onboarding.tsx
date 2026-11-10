@@ -97,12 +97,9 @@ function CreateTeam({ nickname, onDone }: { nickname: string; onDone: (fresh: bo
     try {
       const r = await api.createTeam({ name: f.team.trim(), company: f.company.trim(), address: f.address.trim(), profile: starter(f.me.trim()) })
       setBusy('근처 식당을 가져오는 중… (수십 초)')
-      for (;;) { // 식당 가져오기는 워커가 한다. 실패해도 팀은 만들어졌으니 들어가고, 식당은 주간 동기화가 채운다
-        await new Promise((ok) => setTimeout(ok, 1500))
-        const j = await api.job(r.job_id)
-        if (j.status === 'finished') { toast(j.message ?? '근처 식당을 가져왔어요.'); break }
-        if (j.status === 'failed') { toast(`근처 식당을 가져오지 못했어요: ${j.message ?? ''}`); break }
-      }
+      // 식당 가져오기는 워커가 한다. 실패해도 팀은 만들어졌으니 들어가고, 식당은 팀 설정·주간 동기화로 다시 채운다
+      const j = await api.waitJob(r.job_id)
+      toast(j.status === 'finished' ? j.message ?? '근처 식당을 가져왔어요.' : `근처 식당을 가져오지 못했어요: ${j.message ?? ''}`)
       onDone(true)
     } catch (err) { setBusy(null); toast((err as ApiError).message) }
   }

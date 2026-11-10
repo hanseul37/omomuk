@@ -3,10 +3,11 @@ import { api, type Day, type Me, type Meta, type Pending, type User } from './ap
 import { afterLunch, dayLabel } from './lib'
 import { Login, Onboarding } from './Onboarding'
 import { faces, History, Home, Prefs, ProfileForm, Rate } from './screens'
+import { inviteLink, TeamSettings } from './Team'
 import { ToastHost, useToast } from './ui'
 
-type Tab = 'home' | 'prefs' | 'history' | 'rate' | 'me'
-const TABS: [Tab, string][] = [['home', '오늘'], ['prefs', '내 취향'], ['history', '지난 점심'], ['rate', '별점'], ['me', '내 프로필']]
+type Tab = 'home' | 'prefs' | 'history' | 'rate' | 'me' | 'team'
+const TABS: [Tab, string][] = [['home', '오늘'], ['prefs', '내 취향'], ['history', '지난 점심'], ['rate', '별점'], ['me', '내 프로필'], ['team', '팀 설정']]
 
 export default function App() {
   return <ToastHost><Shell /></ToastHost>
@@ -44,7 +45,7 @@ function Shell() {
 
   const logout = async () => { await api.logout().catch(() => {}); setWho(null); setTab('home') }
   const invite = async () => {
-    const link = `${location.origin}/?join=${who?.team?.invite_code}`
+    const link = inviteLink(who?.team?.invite_code)
     try { await navigator.clipboard.writeText(link); toast('초대 링크를 복사했어요. 팀원에게 보내 주세요.') }
     catch { toast(`초대 링크: ${link}`) }
   }
@@ -74,6 +75,7 @@ function Shell() {
       {tab === 'history' && <History me={me} names={names} face={face} />}
       {tab === 'rate' && <Rate pending={pending} reload={reload} />}
       {tab === 'me' && <div className="max-w-4xl"><ProfileForm meta={meta} onSaved={() => { reload(); toast('저장했어요.') }} /></div>}
+      {tab === 'team' && <TeamSettings onChanged={reload} />}
     </Frame>
   )
 }

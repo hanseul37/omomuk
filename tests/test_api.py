@@ -157,6 +157,37 @@ def test_team_creation_and_invite(db, monkeypatch):
     assert late.post(f"/invites/{default_code}/join", json={"claim": "u_minho"}).status_code == 409  # 이미 연결됨
 
 
+def test_team_settings(db, monkeypatch):
+    """팀 이름·주소 고치기(주소가 바뀌면 식당 다시 가져오기), 초대 코드 새로 만들기, 팀 알림 웹훅."""
+    from server import notify as notify_mod, teams
+    monkeypatch.setattr(teams, "locate", lambda address: (127.0, 37.5))
+    imported = []
+    monkeypatch.setattr(worker, "enqueue_import", lambda team, relocate=False: imported.append((team, relocate)) or "job-2")
+    c = client()
+    before = c.get("/team").json()
+    assert before["name"] == "우리 팀" and before["restaurants"] > 0 and before["notify"] is False
+    assert c.put("/team", json={"name": "플랫폼팀", "company": "플래티어", "address": "판교역로 1"}).json()["job_id"] == "job-2"
+    assert imported == [("t_default", True)] and c.get("/team").json()["name"] == "플랫폼팀"  # 주소가 바뀌면 식당 다시
+    assert c.put("/team", json={"name": "플랫폼개발팀", "company": "플래티어", "address": "판교역로 1"}).json() == {"job_id": None}
+    assert len(imported) == 1  # 주소가 그대로면 식당을 다시 가져오지 않는다
+    assert c.put("/team", json={"name": " ", "company": "x", "address": "판교역로 1"}).status_code == 422
+
+    old = before["invite_code"]
+    new = c.post("/team/invite").json()["invite_code"]
+    assert new != old and client(as_user=None, kakao_id="kakao:9").get(f"/invites/{old}").status_code == 404
+
+    assert c.put("/team/notify", json={"url": "http://10.0.0.1/hook"}).status_code == 422  # Teams 웹훅만
+    url = "https://prod-01.westus.logic.azure.com/workflows/abc"
+    assert c.put("/team/notify", json={"url": url}).json()["notify"] is True
+    team_info = c.get("/team").json()
+    assert team_info["notify"] is True and url not in str(team_info)  # 주소는 다시 내보내지 않는다
+    sent = []
+    monkeypatch.setattr(notify_mod.httpx, "post", lambda u, json, timeout: sent.append(u) or type(
+        "R", (), {"raise_for_status": lambda self: None})())
+    assert c.post("/team/notify/test").json()["sent"] and sent == [url]
+    assert c.put("/team/notify", json={"url": ""}).json()["notify"] is False
+
+
 def test_other_team_cannot_see_or_touch(db, inline_queue):
     from tests.test_notify import add_team
     conn = connect()

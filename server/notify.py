@@ -27,9 +27,12 @@ def card(title: str, lines: list[str], level: str = "info") -> dict:
 def notify(to: str, title: str, lines: list[str] = (), level: str = "info", client: httpx.Client | None = None,
            team: str | None = None) -> bool:
     """보냈으면 True. 주소가 없거나 실패하면 False (로그만).
-    팀 채널 웹훅은 .env에 하나뿐이라 기본 팀 것이다. 화면에서 만든 다른 팀은 앱 안에서만 결과를 본다."""
-    from server.storage.db import DEFAULT_TEAM
-    url = None if to == "team" and team not in (None, DEFAULT_TEAM) else os.environ.get(URL_ENV[to])
+    팀 채널은 팀 설정에서 등록한 웹훅으로, 없으면 기본 팀만 .env의 LUNCH_NOTIFY_TEAM_URL로 간다."""
+    if to == "team" and team:
+        from server.teams import notify_url
+        url = notify_url(team)
+    else:
+        url = os.environ.get(URL_ENV[to])
     if not url:
         print(f"[알림:{to}] {title} | {' / '.join(lines)}", file=sys.stderr)
         return False

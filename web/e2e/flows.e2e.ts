@@ -79,3 +79,18 @@ test('새 팀원은 초대 링크에서 이름만 넣고 들어가 내 프로필
   await page.getByRole('button', { name: /하늘.*로그아웃/ }).click()
   await expect(page.getByRole('link', { name: /카카오로 시작하기/ })).toBeVisible()
 })
+
+test('팀 설정에서 팀 이름을 바꾸면 위쪽에 바로 보이고, 새 초대 링크를 만들 수 있다', async ({ page }) => {
+  await login(page, 'e2e-sua')
+  await tab(page, '팀 설정')
+  await page.getByLabel('팀 이름').fill('점심연구팀')
+  await page.getByLabel('회사 이름').fill('예시회사')
+  await page.getByRole('button', { name: '저장', exact: true }).first().click()
+  await expect(page.getByText('저장했어요.')).toBeVisible()
+  await expect(page.getByText(/점심연구팀 ·/)).toBeVisible()
+  const before = await page.getByLabel('초대 링크').inputValue()
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: '새 링크 만들기' }).click()
+  await expect(page.getByText('새 초대 링크를 만들었어요.')).toBeVisible()
+  expect(await page.getByLabel('초대 링크').inputValue()).not.toBe(before)
+})

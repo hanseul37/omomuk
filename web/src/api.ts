@@ -75,7 +75,19 @@ export const api = {
   logout: () => call('POST', '/auth/logout'),
   createTeam: (body: { name: string; company: string; address: string; profile: NewProfile }) =>
     call<{ team: Team; user_id: string; job_id: string }>('POST', '/teams', body),
-  team: () => call<Team & { restaurants: number }>('GET', '/team'),
+  team: () => call<Team & { restaurants: number; notify: boolean }>('GET', '/team'),
+  editTeam: (body: { name: string; company: string; address: string }) => call<{ job_id: string | null }>('PUT', '/team', body),
+  renewInvite: () => call<{ invite_code: string }>('POST', '/team/invite'),
+  setNotify: (url: string) => call<{ notify: boolean }>('PUT', '/team/notify', { url }),
+  testNotify: () => call<{ sent: boolean }>('POST', '/team/notify/test'),
+  /** 워커 작업(식당 가져오기 등)이 끝날 때까지 기다린다. */
+  waitJob: async (id: string): Promise<Job> => {
+    for (;;) {
+      await new Promise((ok) => setTimeout(ok, 1500))
+      const j = await api.job(id)
+      if (j.status === 'finished' || j.status === 'failed') return j
+    }
+  },
   invite: (code: string) => call<{ team: Team; unclaimed: User[] }>('GET', `/invites/${code}`),
   join: (code: string, body: { claim?: string; profile?: NewProfile }) =>
     call<{ user_id: string }>('POST', `/invites/${code}/join`, body),

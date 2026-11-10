@@ -4,7 +4,7 @@ Postgres를 씁니다. 스키마의 원본은 `server/storage/migrations`이고,
 
 ## teams: 서비스를 쓰는 팀
 - id (`t_<무작위>`, 여러 팀 이전 데이터는 `t_default`), name, company, address, lng, lat (회사 좌표), radius_m (식당을 찾는 반경, 기본 800m),
-  invite_code (초대 링크 `/?join=<코드>`), created_at
+  invite_code (초대 링크 `/?join=<코드>`, 팀 설정에서 새로 만들면 예전 링크는 막힘), notify_url (팀 Teams 알림 웹훅, 팀 설정에서 등록), created_at
 - 팀을 만들면 회사 주소를 카카오 주소 검색으로 좌표로 바꾸고, 그 주변 식당을 가져와 team_restaurants를 채웁니다.
 
 ## users
