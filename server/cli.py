@@ -63,6 +63,9 @@ def main(argv=None) -> None:
     ap.add_argument("--port", type=int, default=8700)
     sub.add_parser("worker", help="협상 워커: Redis 큐(REDIS_URL)에서 협상을 꺼내 실행한다")
     sub.add_parser("schedule", help="예약 실행 (Prefect): 평일 11:00 오늘 협상, 매일 02:00 재학습")
+    cf = sub.add_parser("cf", help="협업 필터링 실험: 여러 동네·팀 가상 데이터로 새 사람 예측에 도움이 되는지 비교")
+    cf.add_argument("--seeds", default="3,5,7", help="쉼표로 구분한 seed")
+    cf.add_argument("--rho", default="0.8,0", help="취향이 입맛 유형을 따르는 정도 (0이면 대조군)")
     ev = sub.add_parser("eval", help="LLM 평가: 고정 케이스로 실제 LLM 협상을 돌려 버전끼리 비교 (evals/)")
     ev.add_argument("--runs", type=int, default=1, help="케이스마다 몇 번 돌릴지 (LLM 응답이 매번 달라 평균을 낸다)")
     ev.add_argument("--cases", help="쉼표로 구분한 케이스 id (기본: 전부)")
@@ -155,6 +158,16 @@ def main(argv=None) -> None:
     if args.cmd == "worker":
         from server.worker import run_worker
         return run_worker()
+    if args.cmd == "cf":
+        from server.cf_experiment import run
+        res = run(tuple(int(s) for s in args.seeds.split(",")), tuple(float(r) for r in args.rho.split(",")))
+        print("rho seed | 새 사람 첫 10끼 순서 맞히기(별점 오차): 규칙 / LightGBM / +협업 필터링 | 전체 순서 맞히기")
+        for r in res:
+            m = lambda k, f: f"{r[k][f'new_{f}']:.3f}"
+            print(f"{r['rho']:.1f} {r['seed']:>4} | " + " / ".join(f"{m(k, 'pair')}({m(k, 'mae')})" for k in
+                  ("규칙", "LightGBM", "LightGBM + 협업 필터링")) +
+                  f" | {r['LightGBM']['pair']:.3f} / {r['LightGBM + 협업 필터링']['pair']:.3f}")
+        return
     if args.cmd == "eval":
         return eval_cmd(args)
     if args.cmd == "db":

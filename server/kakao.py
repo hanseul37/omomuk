@@ -243,7 +243,7 @@ def sync(conn, fetched: list[dict], team: str = DEFAULT_TEAM, max_close_ratio: f
                 if i not in known:
                     conn.execute(
                         "INSERT INTO restaurants (id, name, category, tags, address, place_url, dishes) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",  # 다른 팀 가져오기와 겹칠 때
                         (i, r["name"], r["category"], dump(r["tags"]), r.get("address"), r.get("place_url"),
                          dump(r.get("dishes", []))))
                 conn.execute("INSERT INTO team_restaurants (team_id, restaurant_id, walk_min, is_active) VALUES (?, ?, ?, 1)",

@@ -15,6 +15,12 @@ TUNE_TRIALS = 30  # 매일 재학습의 Optuna 시도 횟수. 별점 수백 건�
 ON_FAIL = {"on_failure": [flow_failed], "on_crashed": [flow_failed]}
 
 
+def active_teams(conn) -> list[str]:
+    """팀원이 있는 팀. 빈 팀(새 설치의 기본 팀 등)은 협상도 식당 동기화도 하지 않는다 (주소가 없어 매주 실패 알림이 가지 않게)."""
+    return [r[0] for r in conn.execute("SELECT t.id FROM teams t WHERE EXISTS "
+                                       "(SELECT 1 FROM users u WHERE u.team_id = t.id) ORDER BY t.id")]
+
+
 @flow(name="lunch-today", log_prints=True, **ON_FAIL)
 def today_negotiation() -> str:
     """팀마다 오늘 참여자로 협상을 큐에 넣고 끝날 때까지 지켜본다. 실행은 워커가 한다 (화면 버튼과 같은 경로).
@@ -23,7 +29,7 @@ def today_negotiation() -> str:
     from server.worker import enqueue, watch
     conn = connect()
     try:
-        teams = [r[0] for r in conn.execute("SELECT id FROM teams ORDER BY id")]
+        teams = active_teams(conn)
     finally:
         conn.close()
     jobs = {t: enqueue(team=t) for t in teams}  # 팀마다 큐에 먼저 다 넣고 (워커가 여럿이면 같이 돈다)
@@ -40,7 +46,7 @@ def restaurants_sync() -> dict:
     from server.teams import sync_team
     conn = connect()
     try:
-        teams = [r[0] for r in conn.execute("SELECT id FROM teams ORDER BY id")]
+        teams = active_teams(conn)
     finally:
         conn.close()
     out, failed = {}, []

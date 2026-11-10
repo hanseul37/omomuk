@@ -135,3 +135,13 @@ def test_negotiation_result_goes_to_team_but_test_runs_do_not(database, monkeypa
     worker.negotiate(users, "2026-10-31")
     (to, title, lines), = calls
     assert to == "team" and "2026-10-31 점심" in title and "라운드" in lines[0]
+
+
+def test_empty_teams_are_skipped_by_schedule(database):
+    """팀원이 없는 팀(새 설치의 빈 기본 팀)은 11시 협상·주간 식당 동기화에서 빠진다 (주소가 없어 매주 실패하지 않게)."""
+    from server.schedule import active_teams
+    from server.storage.db import connect, seed
+    conn = connect()
+    seed(conn)
+    conn.execute("INSERT INTO teams (id, name, invite_code) VALUES ('t_empty', '빈 팀', 'code-empty')")
+    assert active_teams(conn) == ["t_default"]

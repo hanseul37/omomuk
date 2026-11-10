@@ -81,12 +81,13 @@ export const api = {
   setNotify: (url: string) => call<{ notify: boolean }>('PUT', '/team/notify', { url }),
   testNotify: () => call<{ sent: boolean }>('POST', '/team/notify/test'),
   /** 워커 작업(식당 가져오기 등)이 끝날 때까지 기다린다. */
-  waitJob: async (id: string): Promise<Job> => {
-    for (;;) {
+  waitJob: async (id: string, limitMs = 10 * 60_000): Promise<Job> => {
+    for (const end = Date.now() + limitMs; Date.now() < end;) {
       await new Promise((ok) => setTimeout(ok, 1500))
       const j = await api.job(id)
-      if (j.status === 'finished' || j.status === 'failed') return j
+      if (['finished', 'failed', 'stopped', 'canceled'].includes(j.status)) return j
     }
+    return { status: 'failed', negotiation_id: null, message: '10분이 지나도 끝나지 않았어요' }
   },
   invite: (code: string) => call<{ team: Team; unclaimed: User[] }>('GET', `/invites/${code}`),
   join: (code: string, body: { claim?: string; profile?: NewProfile }) =>

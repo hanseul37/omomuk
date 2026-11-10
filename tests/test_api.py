@@ -99,7 +99,8 @@ def test_screen_endpoints(db, inline_queue):
 
     rid = c.get("/restaurants").json()[0]["id"]
     mid = c.post(f"/restaurants/{rid}/menus", json={"name": "우동", "price": 9000}).json()["id"]
-    assert any(m["id"] == mid and m["created_by"] == "u_sua" for m in c.get("/menus").json()[rid])
+    assert any(m["id"] == mid and "created_by" not in m for m in c.get("/menus").json()[rid])  # 올린 사람은 안 보냄
+    assert connect().execute("SELECT created_by FROM menu_items WHERE id = ?", (mid,)).fetchone()[0] == "u_sua"
     assert c.post(f"/restaurants/{rid}/menus", json={"name": " "}).status_code == 422
 
     nid = c.get(f"/jobs/{c.post('/negotiations', json={'users': ALL, 'date': '2026-10-30'}).json()['job_id']}").json()[
@@ -202,6 +203,7 @@ def test_other_team_cannot_see_or_touch(db, inline_queue):
     assert b.post("/feedback", json={"negotiation_id": nid, "satisfaction": 5}).status_code == 403
     assert not set(b.get("/days/2026-10-30").json()["inputs"]) & set(ALL)
     assert b.post("/restaurants/nope/menus", json={"name": "우동"}).status_code == 404
+    assert b.get("/jobs/0").status_code == 404  # 다른 팀의 협상 작업 상태는 볼 수 없다
 
 
 def test_kakao_callback_logs_in(db, monkeypatch):
