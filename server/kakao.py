@@ -8,6 +8,8 @@ import os
 
 import httpx
 
+from server.storage.db import DEFAULT_TEAM
+
 API = "https://dapi.kakao.com/v2/local/search"
 FOOD = "FD6"
 MAX_PER_QUERY = 45        # 카카오는 검색 하나당 최대 45건(15건 × 3쪽)까지만 준다
@@ -211,6 +213,7 @@ def import_to(path, api_key: str, radius_m: int, address: str | None = None,
 
 
 SYNC_FIELDS = ("name", "category", "walk_min", "address", "place_url", "dishes")
+SHARED_FIELDS = ("name", "category", "address", "place_url", "dishes")  # 식당 자체 정보 (팀이 같이 씀)
 MAX_CLOSE_RATIO = 0.1  # 한 번에 이보다 많이 사라지면 API 이상으로 보고 반영하지 않는다
 
 
@@ -218,13 +221,16 @@ class SyncError(RuntimeError):
     pass
 
 
-def sync(conn, fetched: list[dict], max_close_ratio: float = MAX_CLOSE_RATIO) -> dict:
-    """카카오에서 새로 가져온 목록을 DB 식당과 맞춘다 (DB가 원본). 바뀐 것은 restaurant_changes에 남긴다.
-    새 가게는 추가, 목록에서 사라진 가게는 지우지 않고 is_active=0 (지난 별점·예측이 참조한다),
-    다시 나타나면 is_active=1, 이름·분류·거리 등이 바뀌면 갱신. 태그는 직접 고쳤을 수 있어 기존 가게는 그대로 둔다."""
+def sync(conn, fetched: list[dict], team: str = DEFAULT_TEAM, max_close_ratio: float = MAX_CLOSE_RATIO) -> dict:
+    """카카오에서 그 팀 회사 근처로 새로 가져온 목록을 그 팀의 식당과 맞춘다 (DB가 원본). 바뀐 것은 restaurant_changes에 남긴다.
+    새 가게는 추가, 목록에서 사라진 가게는 지우지 않고 그 팀에서 is_active=0 (지난 별점·예측이 참조한다),
+    다시 나타나면 is_active=1, 이름·분류·거리 등이 바뀌면 갱신. 태그는 직접 고쳤을 수 있어 기존 가게는 그대로 둔다.
+    다른 팀이 이미 가져온 같은 가게(카카오 장소 id가 같음)는 식당 정보·메뉴판을 같이 쓰고 이 팀의 걷는 시간만 더한다."""
     dump = lambda v: json.dumps(v, ensure_ascii=False)
     rows = {r["id"]: dict(r, dishes=json.loads(r["dishes"])) for r in conn.execute(
-        f"SELECT id, is_active, {', '.join(SYNC_FIELDS)} FROM restaurants")}
+        f"SELECT r.id, t.is_active, t.walk_min, {', '.join('r.' + k for k in SHARED_FIELDS)} FROM restaurants r "
+        f"JOIN team_restaurants t ON t.restaurant_id = r.id WHERE t.team_id = ?", (team,))}
+    known = {r[0] for r in conn.execute("SELECT id FROM restaurants")}
     new = {r["id"]: r for r in fetched}
     active = [i for i, r in rows.items() if r["is_active"]]
     closed = [i for i in active if i not in new]
@@ -234,27 +240,35 @@ def sync(conn, fetched: list[dict], max_close_ratio: float = MAX_CLOSE_RATIO) ->
     with conn:
         for i, r in new.items():
             if i not in rows:
-                conn.execute(
-                    "INSERT INTO restaurants (id, name, category, walk_min, tags, is_active, address, place_url, dishes) "
-                    "VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)",
-                    (i, r["name"], r["category"], r["walk_min"], dump(r["tags"]), r.get("address"),
-                     r.get("place_url"), dump(r.get("dishes", []))))
+                if i not in known:
+                    conn.execute(
+                        "INSERT INTO restaurants (id, name, category, tags, address, place_url, dishes) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (i, r["name"], r["category"], dump(r["tags"]), r.get("address"), r.get("place_url"),
+                         dump(r.get("dishes", []))))
+                conn.execute("INSERT INTO team_restaurants (team_id, restaurant_id, walk_min, is_active) VALUES (?, ?, ?, 1)",
+                             (team, i, r["walk_min"]))
                 log.append((i, "added", None, dump({k: r.get(k) for k in SYNC_FIELDS})))
                 continue
             old = rows[i]
             now = {k: r.get(k, [] if k == "dishes" else None) for k in SYNC_FIELDS}
             diff = {k: (old[k], now[k]) for k in SYNC_FIELDS if old[k] != now[k]}
+            if shared := {k: v for k, v in diff.items() if k in SHARED_FIELDS}:
+                conn.execute(f"UPDATE restaurants SET {', '.join(f'{k} = ?' for k in shared)} WHERE id = ?",
+                             [dump(v[1]) if k == "dishes" else v[1] for k, v in shared.items()] + [i])
+            if "walk_min" in diff:
+                conn.execute("UPDATE team_restaurants SET walk_min = ? WHERE team_id = ? AND restaurant_id = ?",
+                             (diff["walk_min"][1], team, i))
             if diff:
-                conn.execute(f"UPDATE restaurants SET {', '.join(f'{k} = ?' for k in diff)} WHERE id = ?",
-                             [dump(v[1]) if k == "dishes" else v[1] for k, v in diff.items()] + [i])
                 log.append((i, "updated", dump({k: v[0] for k, v in diff.items()}), dump({k: v[1] for k, v in diff.items()})))
             if not old["is_active"]:
-                conn.execute("UPDATE restaurants SET is_active = 1 WHERE id = ?", (i,))
+                conn.execute("UPDATE team_restaurants SET is_active = 1 WHERE team_id = ? AND restaurant_id = ?", (team, i))
                 log.append((i, "reopened", None, None))
         for i in closed:
-            conn.execute("UPDATE restaurants SET is_active = 0 WHERE id = ?", (i,))
+            conn.execute("UPDATE team_restaurants SET is_active = 0 WHERE team_id = ? AND restaurant_id = ?", (team, i))
             log.append((i, "closed", None, None))
-        conn.executemany("INSERT INTO restaurant_changes (restaurant_id, change, before, after) VALUES (?, ?, ?, ?)", log)
+        conn.executemany("INSERT INTO restaurant_changes (restaurant_id, change, before, after, team_id) "
+                         "VALUES (?, ?, ?, ?, ?)", [row + (team,) for row in log])
     for _, change, _, _ in log:
         counts[change] += 1
     return counts | {"total": len(new)}

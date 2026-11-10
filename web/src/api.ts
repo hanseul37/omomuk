@@ -1,12 +1,16 @@
-// 앱 API(src/lunch/api.py) 호출. 운영은 nginx, 개발은 Vite가 /api를 앱 API로 넘긴다.
+// 앱 API(server/api.py) 호출. 운영은 nginx, 개발은 Vite가 /api를 앱 API로 넘긴다.
+// 로그인은 카카오(세션 쿠키). 모든 데이터는 로그인한 사람의 팀 안에서만 보인다.
 
 export type Question = { id: string; label: string; multi: boolean; options: string[] }
 export type Character = { name: string; style: Style; desc: string }
 export type Style = 'peacemaker' | 'negotiator' | 'stubborn'
 export type Meta = {
   today: string; run_at: string; questions: Question[]; note_label: string; polarizing: string[]
-  default_character: Record<Style, string>; characters: Character[]
+  default_character: Record<Style, string>; characters: Character[]; dev_login?: boolean
 }
+export type Team = { id: string; name: string; company: string; address: string; invite_code?: string }
+export type Me = { account: { nickname: string }; user: { id: string; name: string; team_id: string } | null; team: Team | null }
+export type NewProfile = { name: string; negotiation_style: Style; hard_constraints: object; preferences: object; private?: object }
 export type User = { id: string; name: string }
 export type Answers = Record<string, unknown> & { skip?: boolean; note?: string }
 export type Day = { inputs: Record<string, Answers>; participants: string[]; negotiation_id: number | null }
@@ -38,7 +42,7 @@ export type Pending = { id: number; restaurant: string; rid: string; created_at:
 export type Menu = { id: number; name: string; price?: number | null }
 export type Job = { status: string; negotiation_id: number | null; message: string | null }
 
-export class ApiError extends Error {}
+export class ApiError extends Error { status = 0 }
 
 async function call<T>(method: string, path: string, body?: unknown, params?: Record<string, string>): Promise<T> {
   const q = params ? `?${new URLSearchParams(params)}` : ''
@@ -53,34 +57,48 @@ async function call<T>(method: string, path: string, body?: unknown, params?: Re
   }
   if (!r.ok) {
     const detail = await r.json().then((j) => j.detail).catch(() => null)
-    throw new ApiError(typeof detail === 'string' ? detail : `요청이 실패했어요 (${r.status})`)
+    const e = new ApiError(typeof detail === 'string' ? detail : `요청이 실패했어요 (${r.status})`)
+    e.status = r.status
+    throw e
   }
   return r.json()
 }
 
+/** 처음 만든 프로필: 이름만 받고 나머지는 팀 식당을 가져온 뒤 '내 프로필'에서 채운다. */
+export const starter = (name: string): NewProfile => ({ name, negotiation_style: 'negotiator', hard_constraints: {}, preferences: {} })
+
 export const api = {
   meta: () => call<Meta>('GET', '/meta'),
+  me: () => call<Me>('GET', '/me').catch((e: ApiError) => { if (e.status === 401) return null; throw e }),
+  loginUrl: () => `/api/auth/kakao/login?next=${encodeURIComponent(location.pathname + location.search)}`,
+  devLogin: (kakao_id: string) => call('POST', '/auth/dev-login', { kakao_id, nickname: kakao_id }),
+  logout: () => call('POST', '/auth/logout'),
+  createTeam: (body: { name: string; company: string; address: string; profile: NewProfile }) =>
+    call<{ team: Team; user_id: string; job_id: string }>('POST', '/teams', body),
+  team: () => call<Team & { restaurants: number }>('GET', '/team'),
+  invite: (code: string) => call<{ team: Team; unclaimed: User[] }>('GET', `/invites/${code}`),
+  join: (code: string, body: { claim?: string; profile?: NewProfile }) =>
+    call<{ user_id: string }>('POST', `/invites/${code}/join`, body),
   users: () => call<User[]>('GET', '/users'),
   day: (day: string) => call<Day>('GET', `/days/${day}`),
-  pastInputs: (uid: string, before: string) => call<Answers[]>('GET', `/users/${uid}/past-inputs`, undefined, { before }),
-  saveInput: (day: string, uid: string, answers: Answers, parse = false) =>
+  pastInputs: (before: string) => call<Answers[]>('GET', '/me/past-inputs', undefined, { before }),
+  saveInput: (day: string, answers: Answers, parse = false) =>
     call<{ answers: Answers; understood: string | null; warning: string | null }>(
-      'PUT', `/days/${day}/inputs/${uid}`, answers, parse ? { parse: '1' } : undefined),
-  profile: (uid: string) => call<Profile>('GET', `/users/${uid}/profile`),
-  saveProfile: (uid: string | null, p: Omit<Profile, 'private'> & { private: Record<string, string> }) =>
-    uid ? call<{ id: string }>('PUT', `/users/${uid}/profile`, p) : call<{ id: string }>('POST', '/users', p),
+      'PUT', `/days/${day}/inputs/me`, answers, parse ? { parse: '1' } : undefined),
+  profile: () => call<Profile>('GET', '/me/profile'),
+  saveProfile: (p: Omit<Profile, 'private'> & { private: Record<string, string> }) => call<{ id: string }>('PUT', '/me/profile', p),
   negotiations: () => call<NegotiationRow[]>('GET', '/negotiations'),
   detail: (nid: number) => call<Detail>('GET', `/negotiations/${nid}/detail`),
   start: (body: { users?: string[]; date?: string; force?: boolean }) =>
     call<{ job_id: string }>('POST', '/negotiations', body),
   job: (id: string) => call<Job>('GET', `/jobs/${id}`),
-  pending: (uid: string) => call<Pending[]>('GET', '/feedback/pending', undefined, { user: uid }),
-  saveFeedback: (nid: number, uid: string, satisfaction: number, menu_item_id?: number | null) =>
-    call('POST', '/feedback', { negotiation_id: nid, user_id: uid, satisfaction, menu_item_id }),
+  pending: () => call<Pending[]>('GET', '/feedback/pending'),
+  saveFeedback: (nid: number, satisfaction: number, menu_item_id?: number | null) =>
+    call('POST', '/feedback', { negotiation_id: nid, satisfaction, menu_item_id }),
   restaurants: () => call<Restaurant[]>('GET', '/restaurants'),
   menus: () => call<Record<string, Menu[]>>('GET', '/menus'),
-  addMenu: (rid: string, name: string, price: number | null, uid: string) =>
-    call<{ id: number }>('POST', `/restaurants/${rid}/menus`, { name, price, user_id: uid }),
+  addMenu: (rid: string, name: string, price: number | null) =>
+    call<{ id: number }>('POST', `/restaurants/${rid}/menus`, { name, price }),
   setClosedWeekdays: (rid: string, weekdays: number[]) =>
     call('PUT', `/restaurants/${rid}/closed-weekdays`, { weekdays }),
   eventsUrl: (nid: number) => `/api/negotiations/${nid}/events`,

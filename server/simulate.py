@@ -13,7 +13,7 @@ from pathlib import Path
 from server.negotiation.engine import run_negotiation
 from server.predictor.rule_based import RuleBasedPredictor
 from server.preferences import AVOID_CATEGORIES, QUESTIONS, avoided, wanted_tags
-from server.storage.db import connect, db_name, recreate_database, seed
+from server.storage.db import DEFAULT_TEAM, connect, db_name, recreate_database, seed, team_restaurants
 
 TAGS = ["국물", "해장", "면", "밥", "빵", "고기", "해산물", "매운맛", "샐러드", "가벼움", "저칼로리", "담백", "기름진",
         "든든", "가성비"]
@@ -44,12 +44,12 @@ def make_team(rng: random.Random, size: int, categories: list[str]) -> list[dict
     return team
 
 
-def team_from(conn, rng: random.Random, categories: list[str]) -> list[dict]:
+def team_from(conn, rng: random.Random, categories: list[str], team_id: str = DEFAULT_TEAM) -> list[dict]:
     """이미 있는 팀원(프로필)을 가상 팀원으로: 숨은 취향은 프로필의 좋아하는 분류·맛에서 출발하고 노이즈를 섞는다.
     데모 DB를 실제 팀원 이름·프로필로 채울 때 쓴다 (lunch demo)."""
     team = []
     for u in conn.execute("SELECT u.id, u.name, u.negotiation_style, p.hard_constraints, p.preferences FROM users u "
-                          "JOIN profiles p ON p.user_id = u.id ORDER BY u.id"):
+                          "JOIN profiles p ON p.user_id = u.id WHERE u.team_id = ? ORDER BY u.id", (team_id,)):
         pref, hc = json.loads(u["preferences"] or "{}"), json.loads(u["hard_constraints"] or "{}")
         liked_c, liked_t = set(pref.get("categories", [])), set(pref.get("tastes", []))
         team.append({
@@ -116,8 +116,7 @@ def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 
     # 운영 DB와 섞이지 않게 별도 데이터베이스를 매번 새로 만든다 (seed로 언제든 다시 만들 수 있다)
     conn = connect(recreate_database(db))
     seed(conn)
-    restaurants = [dict(r, tags=json.loads(r["tags"]))
-                   for r in conn.execute("SELECT * FROM restaurants WHERE is_active = 1 ORDER BY id")]
+    restaurants = [dict(r, tags=json.loads(r["tags"])) for r in team_restaurants(conn, DEFAULT_TEAM, active=True)]
     if not restaurants:
         raise ValueError("식당이 없어요. 먼저 lunch import-restaurants 를 실행하세요.")
     by_id = {r["id"]: r for r in restaurants}
@@ -135,9 +134,9 @@ def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 
     with conn:
         for p in team:
             # 기존 팀원으로 만들 때는 seed가 넣은 같은 사람이 있을 수 있다: 덮어쓴다
-            conn.execute("INSERT INTO users (id, name, negotiation_style) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE "
-                         "SET name = excluded.name, negotiation_style = excluded.negotiation_style",
-                         (p["id"], p["name"], p["negotiation_style"]))
+            conn.execute("INSERT INTO users (id, name, negotiation_style, team_id) VALUES (?, ?, ?, ?) "
+                         "ON CONFLICT (id) DO UPDATE SET name = excluded.name, negotiation_style = excluded.negotiation_style",
+                         (p["id"], p["name"], p["negotiation_style"], DEFAULT_TEAM))
             conn.execute("INSERT INTO profiles (user_id, hard_constraints, preferences) VALUES (?, ?, ?) "
                          "ON CONFLICT (user_id) DO UPDATE SET hard_constraints = excluded.hard_constraints, "
                          "preferences = excluded.preferences",

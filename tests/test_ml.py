@@ -87,7 +87,7 @@ def test_lgbm_predictor_in_range(trained):
     db, _ = trained
     conn = connect(db)
     users = [r[0] for r in conn.execute("SELECT id FROM users")]
-    rids = [r[0] for r in conn.execute("SELECT id FROM restaurants WHERE is_active = 1 LIMIT 5")]
+    rids = [r[0] for r in conn.execute("SELECT restaurant_id FROM team_restaurants WHERE is_active = 1 ORDER BY restaurant_id LIMIT 5")]
     p = LGBMPredictor(conn, "sim")
     scores = p.predict(users, rids, {"date": "2099-01-01", "weekday": "Mon"})
     assert p.version == "lgbm-sim-v1" and len(scores) == len(users) * len(rids)

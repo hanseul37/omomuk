@@ -6,7 +6,9 @@
 1. Docker Desktop(Windows·macOS) 또는 Docker Engine(리눅스)
 2. 저장소 루트에 `.env` 파일을 만들고 비밀값을 넣습니다. compose가 읽기 때문에 비어 있어도 파일은 있어야 합니다. 커밋하지 마세요.
    - LLM: `LLM_PROVIDER=nvidia`, `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL` (없으면 mock 발언)
-   - 음식점 가져오기: `KAKAO_REST_API_KEY`, `COMPANY_ADDRESS`
+   - 카카오 (식당 가져오기·로그인 공용): `KAKAO_REST_API_KEY`, 선택 `KAKAO_CLIENT_SECRET`. 기본 팀 위치: `COMPANY_ADDRESS`
+   - 로그인 세션: `SESSION_SECRET` (긴 무작위 문자열, 예: `python -c "import secrets; print(secrets.token_hex(32))"`). 없으면 API를 다시 띄울 때마다 모두 로그아웃됩니다
+   - 화면 주소: `LUNCH_UI_URL` (카카오 로그인 Redirect URI와 알림 링크. 기본 `http://localhost:8501`)
    - 알림(Teams): `LUNCH_NOTIFY_TEAM_URL`(협상 결과), `LUNCH_NOTIFY_OPS_URL`(실패·이상), `LUNCH_UI_URL`(알림의 화면 링크, 선택). 없으면 로그만 남깁니다. 만드는 법은 [11. 알림](#11-알림-teams)
 3. 외부 서버에 올릴 때는 `docker-compose.yml`의 `# CHANGEME` 비밀번호를 `.env` 값으로 바꿉니다.
    (`POSTGRES_PASSWORD`, `REDIS_AUTH`, `MINIO_ROOT_PASSWORD`, `LANGFUSE_*`)
@@ -77,18 +79,34 @@ Langfuse 묶음(약 2.4GB)은 `docker compose stop`으로 꺼지지 않습니다
   ```
 
 ## 4. 처음 한 번
-- 화면에서 각자 "내 프로필"을 만듭니다. 회사 근처 음식점 576곳은 처음 뜰 때 `data/restaurants.json`으로 DB에 들어갑니다.
+### 카카오 로그인 켜기
+식당 검색에 쓰는 같은 카카오 앱(developers.kakao.com → 내 애플리케이션)에서 합니다.
+1. **카카오 로그인** → 활성화 설정 ON
+2. **카카오 로그인 → Redirect URI**에 `http://localhost:8501/api/auth/kakao/callback` 등록
+   (다른 주소로 열면 `LUNCH_UI_URL`과 같은 주소로 바꿔 등록합니다. 예: `http://<이 PC IP>:8501/api/auth/kakao/callback`)
+3. **동의 항목** → 닉네임(profile_nickname) "필수 동의"
+4. **앱 설정 → 플랫폼 → Web**에 사이트 도메인 `http://localhost:8501` 등록
+5. 보안 → Client Secret을 켰다면 그 값을 `.env`의 `KAKAO_CLIENT_SECRET`에 넣습니다.
+6. `.env`에 `SESSION_SECRET`을 넣고 `docker compose up -d`
+
+### 팀 만들기와 초대
+- 처음 들어온 사람은 카카오로 로그인한 뒤 **새 팀 만들기**에서 팀 이름·회사 이름·회사 주소·내 이름을 넣습니다.
+  주소로 회사 위치를 찾고, 워커가 반경 800m 안 음식점을 카카오에서 가져옵니다(수십 초). 끝나면 "내 프로필"에서 못 먹는 것·좋아하는 음식을 채웁니다.
+- 위쪽 **팀원 초대**를 누르면 초대 링크(`/?join=<코드>`)가 복사됩니다. 링크로 들어온 사람은 로그인 뒤 이름만 넣고 바로 팀에 들어갑니다.
+- 여러 팀 이전부터 있던 팀(기본 팀 `t_default`)의 팀원은 카카오와 아직 연결되지 않았습니다. 기본 팀 초대 링크로 들어와 **이미 팀에 내 프로필이 있나요?**에서 자기 이름을 고르면 연결됩니다.
+  기본 팀 초대 코드: `docker compose exec postgres psql -U lunch -d lunch -tAc "SELECT invite_code FROM teams WHERE id = 't_default'"`
+- 기본 팀의 근처 음식점은 처음 뜰 때 `data/restaurants.json`으로 DB에 들어갑니다.
 - 이후 식당은 매주 월요일 06:00 동기화가 카카오와 맞춥니다. 바로 맞추려면 `docker compose run --rm api lunch import-restaurants`(이미지 다시 빌드 필요 없음).
   바뀐 내용은 `restaurant_changes` 테이블에 남습니다. 새로 들어온 가게의 알레르기 관련 태그는 꼭 직접 확인하세요.
 
 ## 5. 예약 실행 (Prefect)
-- **평일 11:00 `lunch-today`**: 그날 참여자로 협상을 큐에 넣고 끝날 때까지 지켜봅니다. 2분 안에 아무 워커도 꺼내지 않거나(워커가 죽음) 20분 안에 끝나지 않으면 예약을 실패로 남겨 운영 알림이 갑니다.
+- **평일 11:00 `lunch-today`**: 팀마다 그날 참여자로 협상을 큐에 넣고 끝날 때까지 지켜봅니다. 2분 안에 아무 워커도 꺼내지 않거나(워커가 죽음) 20분 안에 끝나지 않으면 예약을 실패로 남겨 운영 알림이 갑니다.
   프로필이 있으면 입력하지 않아도 모두 참여하고('오늘 빠져요'만 제외), 2명 이상일 때 하루 한 번만 돕니다.
 - **매일 02:00 `lunch-retrain`(real)**: shadow 판정 → 드리프트(취향이 바뀌어 오차가 커졌나)·skew(피처 계산이 어긋났나) 감시 → 새 별점 50건 이상이거나 드리프트면 재학습(Optuna로 설정 30가지를 시험해 고름, `server/schedule.py`의 `TUNE_TRIALS`) → 관문 → shadow 배포
 - **매일 03:00 `db-backup`**: `lunch`·`mlflow` 데이터베이스를 `pg_dump`로 떠서 MinIO `backups` 버킷에 올립니다. 올리기 전에 앱 DB 백업을 임시 DB(`lunch_restore_check`)에 되살려 표마다 행 수가 같은지 확인하고, 14일 지난 백업은 지웁니다. 실패하면 운영 알림.
 - **매일 09:00 `schedule-check`**: 예약마다 앞으로 잡힌 실행이 있는지 봅니다. 예약이 활성이어도 스케줄러가 조용히 실패하면 실행이 안 생기기 때문입니다. 없으면 운영 알림.
 - **일요일 05:00 `cleanup`**: 30일 지난 드리프트 리포트(`data/reports/drift-*.html`)와, 작업이 중간에 죽어 남은 임시 데이터베이스(`lunch_gate_*`, `lunch_restore_check`)를 지웁니다. 협상·예측·별점 행은 하루 수십 행이라 지우지 않습니다. 재학습과 드리프트 감시가 전 기록을 씁니다.
-- **월요일 06:00 `restaurants-sync`**: 카카오에서 근처 음식점을 다시 가져와 DB와 맞춥니다(추가·문 닫음·다시 엶·변경). 한 번에 10% 넘게 사라지면 반영하지 않고 실패로 남습니다. `.env`의 `KAKAO_REST_API_KEY`, `COMPANY_ADDRESS`가 필요합니다.
+- **월요일 06:00 `restaurants-sync`**: 팀마다 회사 근처 음식점을 카카오에서 다시 가져와 DB와 맞춥니다(추가·문 닫음·다시 엶·변경). 한 팀에서 한 번에 10% 넘게 사라지면 그 팀은 반영하지 않고 실패로 남습니다(다른 팀은 계속). `.env`의 `KAKAO_REST_API_KEY`가 필요하고, 기본 팀은 `COMPANY_ADDRESS`를 씁니다.
 - Prefect 화면의 Deployments에서 다음 실행 시각을 보고, "Run"으로 바로 실행할 수 있습니다.
 - 시각을 바꾸려면 `server/schedule.py`의 cron을 고치고 `docker compose up -d --build scheduler`를 실행합니다.
 
@@ -180,7 +198,7 @@ Teams Workflows의 웹훅으로 Adaptive Card를 보냅니다. 주소만 바꾸�
 
 | 받는 곳 | 환경 변수 | 언제 |
 |---|---|---|
-| 팀 | `LUNCH_NOTIFY_TEAM_URL` | 협상이 끝났을 때 (결과 식당, 2·3순위, 화면 링크). 화면의 테스트 협상은 운영 채널로 감 |
+| 팀 | `LUNCH_NOTIFY_TEAM_URL` | 기본 팀의 협상이 끝났을 때 (결과 식당, 2·3순위, 화면 링크). 화면의 테스트 협상은 운영 채널로 감. 화면에서 만든 다른 팀은 결과를 앱 안에서 봅니다 |
 | 운영 | `LUNCH_NOTIFY_OPS_URL` | 테스트 협상 결과, 협상 실패, 11시 협상을 워커가 시작하지 않음·멈춤, LLM 발언 품질 기준 넘음, 모델 롤백, 예약 작업(협상·재학습·식당 동기화·점검) 실패, 예정된 실행 없음, 새 가게·문 닫은 가게 |
 
 **웹훅 주소 만들기**

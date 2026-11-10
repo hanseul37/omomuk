@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type Detail, type Meta } from './api'
 import { Transcript } from './Negotiation'
-import { Picker, Prefs } from './screens'
+import { Onboarding } from './Onboarding'
+import { Prefs } from './screens'
+import { ToastHost } from './ui'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
@@ -43,12 +45,25 @@ describe('협상 화면', () => {
   })
 })
 
-describe('사람 고르기와 취향', () => {
-  it('이름을 누르면 그 사람으로 들어간다', () => {
-    const onPick = vi.fn()
-    render(<Picker users={[{ id: 'b', name: '수아' }]} face={{ b: '🐼' }} onPick={onPick} onNew={() => {}} />)
-    fireEvent.click(screen.getByRole('button', { name: '수아' }))
-    expect(onPick).toHaveBeenCalledWith('b')
+describe('팀 들어가기와 취향', () => {
+  it('초대 링크로 들어오면 그 팀의 예전 프로필을 내 것으로 고를 수 있다', async () => {
+    history.replaceState(null, '', '/?join=abc')
+    vi.spyOn(api, 'invite').mockResolvedValue({ team: { id: 't', name: '판교팀', company: '어느회사', address: '판교역로' },
+      unclaimed: [{ id: 'b', name: '수아' }] })
+    const join = vi.spyOn(api, 'join').mockResolvedValue({ user_id: 'b' })
+    const done = vi.fn()
+    render(<ToastHost><Onboarding nickname="맛집탐험가" onDone={done} /></ToastHost>)
+    fireEvent.click(await screen.findByRole('button', { name: '수아' }))
+    await waitFor(() => expect(join).toHaveBeenCalledWith('abc', { claim: 'b' }))
+    expect(done).toHaveBeenCalled()
+    expect(location.search).toBe('')  // 들어간 뒤에는 초대 코드를 주소에서 지운다
+  })
+
+  it('초대 링크 없이 오면 새 팀 만들기 (카카오 닉네임을 이름 기본값으로)', () => {
+    history.replaceState(null, '', '/')
+    render(<ToastHost><Onboarding nickname="맛집탐험가" onDone={() => {}} /></ToastHost>)
+    expect(screen.getByRole('heading', { name: '새 팀 만들기' })).toBeTruthy()
+    expect((screen.getByLabelText('팀에서 쓸 내 이름') as HTMLInputElement).value).toBe('맛집탐험가')
   })
 
   it('고른 칩과 한마디를 저장하고, 한마디는 서버에서 해석하게 한다', async () => {
@@ -63,6 +78,6 @@ describe('사람 고르기와 취향', () => {
     fireEvent.click(screen.getByRole('button', { name: '국물' }))
     fireEvent.change(screen.getByLabelText('한마디로 말해도 돼요'), { target: { value: '해장하고 싶어요' } })
     fireEvent.click(screen.getByRole('button', { name: '저장' }))
-    await waitFor(() => expect(save).toHaveBeenCalledWith('2026-11-09', 'b', { kinds: ['국물'], note: '해장하고 싶어요' }, true))
+    await waitFor(() => expect(save).toHaveBeenCalledWith('2026-11-09', { kinds: ['국물'], note: '해장하고 싶어요' }, true))
   })
 })

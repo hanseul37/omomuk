@@ -1,3 +1,5 @@
+import json
+
 import httpx
 
 from server import notify, worker
@@ -61,6 +63,40 @@ def test_two_workers_run_one_real_negotiation_per_day(database, monkeypatch):
     assert conn.execute("SELECT COUNT(*) FROM negotiations").fetchone()[0] == 1
 
 
+def add_team(conn, team: str, copy_from: str = "t_default") -> list[str]:
+    """기본 팀의 식당·사람을 복사한 두 번째 팀. 사람 id는 팀 이름을 붙여 새로 만든다."""
+    with conn:
+        conn.execute("INSERT INTO teams (id, name, invite_code) VALUES (?, ?, ?)", (team, team, f"code-{team}"))
+        conn.execute("INSERT INTO team_restaurants (team_id, restaurant_id, walk_min, is_active) "
+                     "SELECT ?, restaurant_id, walk_min, is_active FROM team_restaurants WHERE team_id = ?", (team, copy_from))
+        users = [r[0] for r in conn.execute("SELECT id FROM users WHERE team_id = ?", (copy_from,))]
+        for u in users:
+            conn.execute("INSERT INTO users (id, name, negotiation_style, team_id) SELECT ?, name, negotiation_style, ? "
+                         "FROM users WHERE id = ?", (f"{u}_{team}", team, u))
+            conn.execute("INSERT INTO profiles (user_id, hard_constraints, preferences, private) "
+                         "SELECT ?, hard_constraints, preferences, private FROM profiles WHERE user_id = ?", (f"{u}_{team}", u))
+    return [f"{u}_{team}" for u in users]
+
+
+def test_each_team_gets_its_own_negotiation_on_the_same_day(database, monkeypatch):
+    """두 번째 팀의 11시 협상이 첫 팀 결과를 보고 '이미 끝났어요'로 건너뛰지 않는다. 결과 알림은 기본 팀 채널로만."""
+    from server.storage.db import connect, negotiation_on, seed
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    conn = connect()
+    seed(conn)
+    b_users = add_team(conn, "t_b")
+    sent = []
+    monkeypatch.setattr(worker, "notify", lambda to, title, lines=(), level="info", team=None: sent.append((to, team)))
+    monkeypatch.setattr("rq.get_current_job", lambda: None)
+    a = worker.negotiate(None, "2026-11-02", team="t_default")
+    b = worker.negotiate(None, "2026-11-02", team="t_b")
+    assert a and b and a != b
+    assert negotiation_on(conn, "2026-11-02", "t_b")["id"] == b
+    assert set(json.loads(conn.execute("SELECT participants FROM negotiations WHERE id = ?", (b,)).fetchone()[0])) == set(b_users)
+    assert worker.negotiate(None, "2026-11-02", team="t_b") is None  # 그 팀 안에서는 여전히 하루 한 번
+    assert sent == [("team", "t_default"), ("team", "t_b")]
+
+
 def test_negotiation_records_the_model_that_actually_scored(database, monkeypatch):
     """예측 서비스가 시작할 땐 lgbm이라 했지만 점수는 규칙 기반으로 대신 냈다면, 협상 기록도 규칙 기반이어야 한다."""
     from server.negotiation.engine import run_negotiation
@@ -89,7 +125,7 @@ def test_negotiation_result_goes_to_team_but_test_runs_do_not(database, monkeypa
     seed(conn)
     conn.close()
     calls = []
-    monkeypatch.setattr(worker, "notify", lambda to, title, lines=(), level="info": calls.append((to, title, lines)))
+    monkeypatch.setattr(worker, "notify", lambda to, title, lines=(), level="info", team=None: calls.append((to, title, lines)))
     monkeypatch.setattr("rq.get_current_job", lambda: None)
     users = ["u_jihoon", "u_sua", "u_minho"]
     worker.negotiate(users, "2026-10-30", force=True)

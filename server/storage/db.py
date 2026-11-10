@@ -1,5 +1,6 @@
 import json
 import os
+import secrets
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -9,8 +10,9 @@ from server.storage.pg import PgConnection as Connection, Row
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
-TABLES = ["users", "profiles", "restaurants", "negotiations", "daily_notes",
+TABLES = ["teams", "users", "profiles", "restaurants", "team_restaurants", "negotiations", "daily_notes",
           "messages", "predictions", "feedback", "concessions", "daily_inputs", "menu_items"]
+DEFAULT_TEAM = "t_default"  # 여러 팀 이전부터 있던 데이터의 팀 (마이그레이션 0007), 시뮬레이션·테스트의 기본 팀
 MAX_MENU_NAME = 40
 MAX_PRICE = 1_000_000
 
@@ -94,38 +96,56 @@ def data_dir() -> Path:
     return Path(os.environ.get("LUNCH_DATA_DIR") or DATA_DIR)
 
 
-def seed(conn: Connection, data_dir_=None) -> None:
-    """data/restaurants.json(가져오기 결과)과 personas.json(있을 때만)을 DB에 넣는다."""
+def seed(conn: Connection, data_dir_=None, team: str = DEFAULT_TEAM) -> None:
+    """data/restaurants.json(가져오기 결과)과 personas.json(있을 때만)을 그 팀으로 DB에 넣는다.
+    팀이 없으면 만든다 (빈 DB·시뮬레이션). 화면에서 만든 팀은 식당을 카카오에서 바로 가져온다 (teams.py)."""
     base = Path(data_dir_ or data_dir())
     load = lambda name: json.loads((base / name).read_text(encoding="utf-8")) if (base / name).exists() else None
     personas, restaurants = load("personas.json") or [], load("restaurants.json")
     dump = lambda v: json.dumps(v, ensure_ascii=False)
     with conn:
+        conn.execute("INSERT INTO teams (id, name, invite_code) VALUES (?, '우리 팀', ?) ON CONFLICT(id) DO NOTHING",
+                     (team, secrets.token_urlsafe(6)))
         for p in personas:
-            # 화면에서 고친 프로필을 덮어쓰지 않도록 없을 때만 넣는다. 식당은 기준 데이터라 매번 갱신한다.
-            conn.execute("INSERT INTO users (id, name, negotiation_style) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING",
-                         (p["id"], p["name"], p["negotiation_style"]))
+            # 화면에서 고친 프로필을 덮어쓰지 않도록 없을 때만 넣는다.
+            conn.execute("INSERT INTO users (id, name, negotiation_style, team_id) VALUES (?, ?, ?, ?) "
+                         "ON CONFLICT(id) DO NOTHING", (p["id"], p["name"], p["negotiation_style"], team))
             conn.execute(
                 "INSERT INTO profiles (user_id, hard_constraints, preferences, private) "
                 "VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING",
                 (p["id"], dump(p["hard_constraints"]), dump(p["preferences"]), dump(p["private"])),
             )
-        # 식당은 DB가 원본이다. 파일은 빈 DB를 처음 채우는 초기값이고, 이후 변경은 주기 동기화(kakao.sync)가 맡는다.
-        if restaurants is None or conn.execute("SELECT 1 FROM restaurants LIMIT 1").fetchone():
+        # 식당은 DB가 원본이다. 파일은 빈 팀을 처음 채우는 초기값이고, 이후 변경은 주기 동기화(kakao.sync)가 맡는다.
+        if restaurants is None or conn.execute("SELECT 1 FROM team_restaurants WHERE team_id = ? LIMIT 1",
+                                               (team,)).fetchone():
             return
         for r in restaurants:
             conn.execute(
-                "INSERT INTO restaurants (id, name, category, walk_min, tags, is_active, address, place_url, dishes) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, "
-                "category = excluded.category, walk_min = excluded.walk_min, tags = excluded.tags, "
-                "is_active = excluded.is_active, address = excluded.address, place_url = excluded.place_url, "
-                "dishes = excluded.dishes",
-                (r["id"], r["name"], r["category"], r["walk_min"], dump(r["tags"]), int(r["is_active"]),
-                 r.get("address"), r.get("place_url"), dump(r.get("dishes", []))),
-            )
-        # JSON에서 빠진 식당은 지우지 않고 끈다 (과거 협상·예측 기록이 참조한다).
-        ids = [r["id"] for r in restaurants]
-        conn.execute(f"UPDATE restaurants SET is_active = 0 WHERE id NOT IN ({','.join('?' * len(ids))})", ids)
+                "INSERT INTO restaurants (id, name, category, tags, address, place_url, dishes) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
+                (r["id"], r["name"], r["category"], dump(r["tags"]), r.get("address"), r.get("place_url"),
+                 dump(r.get("dishes", []))))
+            conn.execute("INSERT INTO team_restaurants (team_id, restaurant_id, walk_min, is_active) VALUES (?, ?, ?, ?)",
+                         (team, r["id"], r["walk_min"], int(r["is_active"])))
+
+
+def team_restaurants(conn: Connection, team: str, active: bool = False, ids=None) -> list[Row]:
+    """그 팀에서 본 식당: 식당 정보 + 그 팀 회사에서 걷는 시간(walk_min)·그 동네 목록에 있는지(is_active)."""
+    where, params = ["t.team_id = ?"] + (["t.is_active = 1"] if active else []), [team]
+    if ids is not None:
+        ids = list(ids)
+        if not ids:
+            return []
+        where.append(f"r.id IN ({','.join('?' * len(ids))})")
+        params += ids
+    return conn.execute(f"SELECT r.*, t.walk_min, t.is_active FROM restaurants r "
+                        f"JOIN team_restaurants t ON t.restaurant_id = r.id WHERE {' AND '.join(where)} "
+                        f"ORDER BY r.id", params).fetchall()
+
+
+def team_of(conn: Connection, user_id: str) -> str | None:
+    row = conn.execute("SELECT team_id FROM users WHERE id = ?", (user_id,)).fetchone()
+    return row[0] if row else None
 
 
 def save_feedback(conn: Connection, negotiation_id: int, user_id: str, satisfaction: int,
@@ -192,13 +212,13 @@ def attach_menus(conn: Connection, restaurants: dict[str, dict]) -> dict[str, di
     return restaurants
 
 
-def pending_feedback(conn: Connection, days: int = 2) -> list[dict]:
-    """최근 결과가 난 협상 중 아직 만족도를 안 낸 참여자 목록."""
+def pending_feedback(conn: Connection, team: str = DEFAULT_TEAM, days: int = 2) -> list[dict]:
+    """그 팀의 최근 결과가 난 협상 중 아직 만족도를 안 낸 참여자 목록."""
     rows = conn.execute(
         "SELECT n.id, n.created_at, n.participants, n.context, r.id AS rid, r.name AS restaurant FROM negotiations n "
         "JOIN restaurants r ON r.id = n.result_restaurant_id "
-        "WHERE n.status IN ('agreed', 'decided') AND n.source = 'real' AND n.created_at >= ? "
-        "ORDER BY n.id DESC", (ts(days=-days),)).fetchall()
+        "WHERE n.status IN ('agreed', 'decided') AND n.source = 'real' AND n.team_id = ? AND n.created_at >= ? "
+        "ORDER BY n.id DESC", (team, ts(days=-days))).fetchall()
     out = []
     for n in rows:
         if json.loads(n["context"]).get("test"):  # 테스트 협상에는 별점을 묻지 않는다 (학습 데이터에 섞이지 않게)
@@ -212,12 +232,14 @@ def pending_feedback(conn: Connection, days: int = 2) -> list[dict]:
 
 
 def save_profile(conn: Connection, user_id: str, name: str, negotiation_style: str,
-                 hard_constraints: dict, preferences: dict, private: dict) -> None:
+                 hard_constraints: dict, preferences: dict, private: dict, team: str = DEFAULT_TEAM,
+                 kakao_id: str | None = None) -> None:
+    """팀·카카오 회원 번호는 처음 만들 때만 정한다 (고칠 때는 그대로 둔다)."""
     dump = lambda v: json.dumps(v, ensure_ascii=False)
     with conn:
-        conn.execute("INSERT INTO users (id, name, negotiation_style) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE "
-                     "SET name = excluded.name, negotiation_style = excluded.negotiation_style",
-                     (user_id, name, negotiation_style))
+        conn.execute("INSERT INTO users (id, name, negotiation_style, team_id, kakao_id) VALUES (?, ?, ?, ?, ?) "
+                     "ON CONFLICT(id) DO UPDATE SET name = excluded.name, negotiation_style = excluded.negotiation_style",
+                     (user_id, name, negotiation_style, team, kakao_id))
         conn.execute(
             "INSERT INTO profiles (user_id, hard_constraints, preferences, private) VALUES (?, ?, ?, ?) "
             "ON CONFLICT(user_id) DO UPDATE SET hard_constraints = excluded.hard_constraints, "
@@ -277,17 +299,18 @@ def past_inputs(conn: Connection, user_id: str, before: str) -> list[dict]:
     return [a for r in rows if not (a := json.loads(r["answers"])).get("skip")]
 
 
-def negotiation_on(conn: Connection, day: str) -> Row | None:
-    """그날 결과가 난 마지막 협상."""
+def negotiation_on(conn: Connection, day: str, team: str = DEFAULT_TEAM) -> Row | None:
+    """그 팀의 그날 결과가 난 마지막 협상."""
     # JSON 함수는 DB마다 달라서 최근 것만 읽어 파이썬에서 고른다
-    rows = conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') ORDER BY id DESC LIMIT 200")
+    rows = conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') AND team_id = ? "
+                        "ORDER BY id DESC LIMIT 200", (team,))
     return next((r for r in rows if (c := json.loads(r["context"])).get("date") == day and not c.get("test")), None)
 
 
-def list_negotiations(conn: Connection, limit: int = 50) -> list[Row]:
+def list_negotiations(conn: Connection, team: str = DEFAULT_TEAM, limit: int = 50) -> list[Row]:
     return conn.execute("SELECT n.*, r.name AS restaurant FROM negotiations n "
-                        "LEFT JOIN restaurants r ON r.id = n.result_restaurant_id ORDER BY n.id DESC LIMIT ?",
-                        (limit,)).fetchall()
+                        "LEFT JOIN restaurants r ON r.id = n.result_restaurant_id WHERE n.team_id = ? "
+                        "ORDER BY n.id DESC LIMIT ?", (team, limit)).fetchall()
 
 
 def load_negotiation(conn: Connection, nid: int) -> dict:
@@ -297,8 +320,8 @@ def load_negotiation(conn: Connection, nid: int) -> dict:
         "SELECT user_id, restaurant_id, predicted_score FROM predictions WHERE negotiation_id = ? AND role = 'serve' "
         "ORDER BY id", (nid,))}
     rids = list(dict.fromkeys(r for _, r in preds))  # 막 시작한 협상은 아직 예측이 없어 비어 있다
-    restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"])) for r in conn.execute(
-        f"SELECT * FROM restaurants WHERE id IN ({','.join('?' * len(rids))})", rids)}) if rids else {}
+    restaurants = attach_menus(conn, {r["id"]: dict(r, tags=json.loads(r["tags"]))
+                                      for r in team_restaurants(conn, neg["team_id"], ids=rids)})
     return {
         "negotiation": neg,
         "messages": conn.execute("SELECT * FROM messages WHERE negotiation_id = ? ORDER BY id", (nid,)).fetchall(),

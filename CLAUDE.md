@@ -55,7 +55,7 @@
 Food/                    # 저장소 루트
   CLAUDE.md
   docs/
-  web/                   # 화면 (React): src/App.tsx, screens.tsx, Negotiation.tsx, lib.ts, api.ts. 앱 API만 부른다
+  web/                   # 화면 (React): src/App.tsx, Onboarding.tsx(로그인·팀), screens.tsx, Negotiation.tsx, lib.ts, api.ts. 앱 API만 부른다
   data/                  # restaurants.json (회사 근처 음식점)
   prompts/               # agent.md, mediator.md, note.md, judge.md
   evals/                 # cases.json (LLM 평가 케이스), baseline.json (관문 기준값)
@@ -65,6 +65,8 @@ Food/                    # 저장소 루트
     ml/                  # features.py (학습·예측 공용 피처), train.py (lunch train), registry.py (MLflow 별칭·태그·버전 이름은 여기서만)
     llm/                 # client.py (OpenAI 호환), mock.py, rate_limit.py, tracing.py (Langfuse)
     storage/             # db.py, pg.py (Postgres 연결), migrate.py + migrations/ (Alembic, 스키마의 원본)
+    auth.py              # 카카오 로그인(OAuth)·서명한 세션 쿠키 (DB에는 kakao_id만)
+    teams.py             # 팀 만들기(주소 → 좌표 → 근처 식당), 초대 코드, 팀별 식당 동기화
     preferences.py       # 오늘의 취향 질문과 답변 → 태그·제약 변환 규칙
     note.py              # 오늘의 한마디(자유 입력) → 취향 답변 (LLM 해석, 계산은 코드)
     daily.py             # 하루 한 번 협상 (run-today, 화면 버튼 공용)

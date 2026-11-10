@@ -7,20 +7,32 @@ from server import worker
 from server.storage.db import connect, save_daily_input, seed
 
 ALL = ["u_jihoon", "u_sua", "u_minho"]
+PROFILE = {"name": "하늘", "negotiation_style": "negotiator", "hard_constraints": {}, "preferences": {"character": "모험가"}}
 
 
 @pytest.fixture
 def db(database, monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "mock")
+    monkeypatch.setenv("AUTH_DEV", "1")  # 카카오 없이 로그인 (/auth/dev-login)
     conn = connect()
     seed(conn)
     conn.close()
     return database
 
 
-def client():
+def client(as_user: str | None = "u_sua", kakao_id: str | None = None) -> TestClient:
+    """as_user로 로그인한 화면. 샘플 팀원은 카카오와 연결돼 있지 않아 테스트용 회원 번호를 붙인다."""
     from server.api import create_app
-    return TestClient(create_app())
+    c = TestClient(create_app())
+    if as_user:
+        kakao_id = kakao_id or f"dev:{as_user}"
+        conn = connect()
+        with conn:
+            conn.execute("UPDATE users SET kakao_id = ? WHERE id = ?", (kakao_id, as_user))
+        conn.close()
+    if kakao_id:
+        assert c.post("/auth/dev-login", json={"kakao_id": kakao_id}).json()["ok"]
+    return c
 
 
 def test_negotiation_through_api(db, inline_queue):
@@ -75,20 +87,19 @@ def test_screen_endpoints(db, inline_queue):
     """화면이 쓰는 읽기·쓰기가 모두 API로 된다 (화면은 DB를 모른다)."""
     c = client()
     assert {"u_sua", "u_minho"} <= {u["id"] for u in c.get("/users").json()}
-    uid = c.post("/users", json={"name": "하늘", "negotiation_style": "negotiator", "hard_constraints": {},
-                                 "preferences": {"character": "모험가"}}).json()["id"]
-    assert c.get(f"/users/{uid}/profile").json()["preferences"]["character"] == "모험가"
-    assert c.get("/users/u_nobody/profile").status_code == 404
+    me = c.get("/me").json()
+    assert me["user"]["id"] == "u_sua" and me["team"]["invite_code"]
+    assert c.get("/me/profile").json()["name"] == "수아"
 
-    assert c.put("/days/2026-10-30/inputs/u_sua", json={"kinds": ["면"]}).json()["saved"]
+    assert c.put("/days/2026-10-30/inputs/me", json={"kinds": ["면"]}).json()["saved"]
     day = c.get("/days/2026-10-30").json()
     assert day["inputs"]["u_sua"] == {"kinds": ["면"]} and "u_sua" in day["participants"] and not day["negotiation_id"]
-    assert c.get("/users/u_sua/past-inputs", params={"before": "2026-10-31"}).json() == [{"kinds": ["면"]}]
+    assert c.get("/me/past-inputs", params={"before": "2026-10-31"}).json() == [{"kinds": ["면"]}]
     assert c.post("/notes/parse", json={"note": "국물 땡겨요"}).json()["parsed"] == {"kinds": ["국물"]}
 
     rid = c.get("/restaurants").json()[0]["id"]
-    mid = c.post(f"/restaurants/{rid}/menus", json={"name": "우동", "price": 9000, "user_id": "u_sua"}).json()["id"]
-    assert any(m["id"] == mid for m in c.get("/menus").json()[rid])
+    mid = c.post(f"/restaurants/{rid}/menus", json={"name": "우동", "price": 9000}).json()["id"]
+    assert any(m["id"] == mid and m["created_by"] == "u_sua" for m in c.get("/menus").json()[rid])
     assert c.post(f"/restaurants/{rid}/menus", json={"name": " "}).status_code == 422
 
     nid = c.get(f"/jobs/{c.post('/negotiations', json={'users': ALL, 'date': '2026-10-30'}).json()['job_id']}").json()[
@@ -96,7 +107,85 @@ def test_screen_endpoints(db, inline_queue):
     full = c.get(f"/negotiations/{nid}/detail").json()
     assert full["messages"][0]["raw"] and full["candidates"] and len(full["predictions"][0]) == 3
     assert c.get("/negotiations").json()[0]["id"] == nid
-    assert c.post("/feedback", json={"negotiation_id": nid, "user_id": "u_sua", "satisfaction": 6}).status_code == 422
+    assert c.post("/feedback", json={"negotiation_id": nid, "satisfaction": 6}).status_code == 422
+    assert c.post("/feedback", json={"negotiation_id": nid, "satisfaction": 4}).json()["saved"]
+
+
+def test_login_required_and_private_data_is_mine_only(db):
+    anon = client(as_user=None)
+    assert anon.get("/me").status_code == 401 and anon.get("/users").status_code == 401
+    assert anon.get("/meta").status_code == 200  # 질문 목록은 로그인 전에도 (로그인 화면)
+    c = client()
+    assert c.put("/me/profile", json=PROFILE | {"name": "수아", "private": {"note": "다이어트 중"}}).json()["id"] == "u_sua"
+    other = client("u_minho")
+    assert other.get("/me/profile").json()["name"] == "민호"  # 내 프로필만 볼 수 있다 (남의 비공개 메모 X)
+    assert c.post("/auth/logout").json()["ok"] and c.get("/me").status_code == 401
+    forged = TestClient(c.app)
+    forged.cookies.set("lunch_session", "eyJrYWthb19pZCI6ImRldjp1X3N1YSJ9.0000")  # 서명이 틀린 쿠키
+    assert forged.get("/me").status_code == 401
+
+
+def test_team_creation_and_invite(db, monkeypatch):
+    """새 팀: 회사 주소로 위치를 찾고 근처 식당 가져오기를 시작. 초대 링크로 새 사람·예전 프로필이 들어온다."""
+    from server import teams
+    monkeypatch.setattr(teams, "locate", lambda address: (127.12, 37.48))
+    imported = []
+    monkeypatch.setattr(worker, "enqueue_import", lambda team: imported.append(team) or "job-1")
+    boss = client(as_user=None, kakao_id="kakao:1")
+    assert boss.get("/me").json()["user"] is None and boss.get("/users").status_code == 403  # 아직 팀 없음
+    made = boss.post("/teams", json={"name": "판교팀", "company": "어느회사", "address": "판교역로 1",
+                                     "profile": PROFILE | {"name": "팀장"}}).json()
+    team, code = made["team"]["id"], made["team"]["invite_code"]
+    assert imported == [team] and made["job_id"] == "job-1"
+    assert boss.post("/teams", json={"name": "또", "company": "또", "address": "또", "profile": PROFILE}).status_code == 409
+    assert [u["name"] for u in boss.get("/users").json()] == ["팀장"]  # 기본 팀 사람은 안 보인다
+    assert boss.get("/negotiations").json() == [] and boss.get("/restaurants").json() == []
+
+    new = client(as_user=None, kakao_id="kakao:2")
+    info = new.get(f"/invites/{code}").json()
+    assert info["team"]["name"] == "판교팀" and "invite_code" not in info["team"] and info["unclaimed"] == []
+    assert new.post(f"/invites/{code}/join", json={"profile": PROFILE | {"name": "새팀원"}}).json()["user_id"]
+    assert {u["name"] for u in boss.get("/users").json()} == {"팀장", "새팀원"}
+    assert new.get("/invites/nope").status_code == 404
+
+    # 예전부터 있던 기본 팀의 프로필은 카카오와 연결되지 않은 채라, 초대 링크로 들어와 자기 것을 고른다
+    old = client(as_user=None, kakao_id="kakao:3")
+    default_code = connect().execute("SELECT invite_code FROM teams WHERE id = 't_default'").fetchone()[0]
+    assert "u_minho" in {u["id"] for u in old.get(f"/invites/{default_code}").json()["unclaimed"]}
+    assert old.post(f"/invites/{default_code}/join", json={"claim": "u_minho"}).json()["user_id"] == "u_minho"
+    late = client(as_user=None, kakao_id="kakao:4")
+    assert late.post(f"/invites/{default_code}/join", json={"claim": "u_minho"}).status_code == 409  # 이미 연결됨
+
+
+def test_other_team_cannot_see_or_touch(db, inline_queue):
+    from tests.test_notify import add_team
+    conn = connect()
+    add_team(conn, "t_b")
+    conn.close()
+    a = client()
+    nid = a.get(f"/jobs/{a.post('/negotiations', json={'date': '2026-10-30'}).json()['job_id']}").json()["negotiation_id"]
+    b = client("u_sua_t_b")
+    assert b.get(f"/negotiations/{nid}").status_code == 404 and b.get(f"/negotiations/{nid}/detail").status_code == 404
+    assert b.get(f"/negotiations/{nid}/events").status_code == 404 and b.get("/negotiations").json() == []
+    assert b.post("/negotiations", json={"users": ["u_sua", "u_minho"]}).status_code == 403
+    assert b.post("/feedback", json={"negotiation_id": nid, "satisfaction": 5}).status_code == 403
+    assert not set(b.get("/days/2026-10-30").json()["inputs"]) & set(ALL)
+    assert b.post("/restaurants/nope/menus", json={"name": "우동"}).status_code == 404
+
+
+def test_kakao_callback_logs_in(db, monkeypatch):
+    from server import auth
+    monkeypatch.setenv("KAKAO_REST_API_KEY", "test-key")
+    monkeypatch.setattr(auth, "kakao_account", lambda code: {"kakao_id": "kakao:42", "nickname": "맛집탐험가"})
+    c = client(as_user=None)
+    go = c.get("/auth/kakao/login", params={"next": "/?join=abc"}, follow_redirects=False)
+    assert go.status_code == 307 and "kauth.kakao.com" in go.headers["location"]
+    state = go.headers["location"].split("state=")[1]
+    assert c.get("/auth/kakao/callback", params={"code": "x", "state": "wrong"}, follow_redirects=False).status_code == 400
+    back = c.get("/auth/kakao/callback", params={"code": "x", "state": state}, follow_redirects=False)
+    assert back.headers["location"] == "/?join=abc"  # 초대 링크로 돌아간다
+    assert c.get("/me").json()["account"]["nickname"] == "맛집탐험가"
+    assert auth.safe_next("https://evil.example") == "/" and auth.safe_next("//evil") == "/"  # 다른 사이트로 보내지 않는다
 
 
 def test_regular_closed_day_is_not_a_candidate(db, inline_queue):
@@ -114,18 +203,18 @@ def test_regular_closed_day_is_not_a_candidate(db, inline_queue):
     assert candidates and rid not in candidates
     assert next(r for r in c.get("/restaurants").json() if r["id"] == rid)["closed_weekdays"] == [1]
     assert c.put(f"/restaurants/{rid}/closed-weekdays", json={"weekdays": [9]}).status_code == 422
-    assert c.put("/restaurants/nope/closed-weekdays", json={"weekdays": [1]}).status_code == 422
+    assert c.put("/restaurants/nope/closed-weekdays", json={"weekdays": [1]}).status_code == 404
 
 
 def test_meta_and_note_parsed_on_save(db):
     c = client()
     m = c.get("/meta").json()
     assert m["run_at"] and any(q["id"] == "kinds" for q in m["questions"]) and m["characters"][0]["desc"]
-    r = c.put("/days/2026-11-09/inputs/u_sua", params={"parse": 1}, json={"note": "국물 땡겨요", "tastes": []}).json()
+    r = c.put("/days/2026-11-09/inputs/me", params={"parse": 1}, json={"note": "국물 땡겨요", "tastes": []}).json()
     # mock은 선택지 단어만 골라낸다: 한마디가 '국물' 선택으로 들어가고, 이해한 내용을 돌려준다
     assert r["answers"]["kinds"] == ["국물"] and r["understood"] and r["warning"] is None
     assert "tastes" not in r["answers"]  # 빈 선택은 저장하지 않는다
-    r = c.put("/days/2026-11-09/inputs/u_sua", params={"parse": 1}, json={"note": "국물 땡겨요"}).json()
+    r = c.put("/days/2026-11-09/inputs/me", params={"parse": 1}, json={"note": "국물 땡겨요"}).json()
     assert r["understood"] is None and r["answers"]["note_parsed"] == {"kinds": ["국물"]}  # 같은 한마디는 다시 해석 안 함
 
 

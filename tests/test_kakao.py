@@ -132,7 +132,7 @@ def test_sync_adds_closes_reopens_updates_and_logs():
     conn = connect()
     seed(conn)  # 샘플 식당 (tests/data)
     rows = [dict(r) for r in conn.execute("SELECT id, name, category, walk_min, address, place_url, dishes, tags "
-                                          "FROM restaurants WHERE is_active = 1 ORDER BY id")]
+                                          "FROM (SELECT r.*, t.walk_min, t.is_active FROM restaurants r JOIN team_restaurants t ON t.restaurant_id = r.id) AS restaurants WHERE is_active = 1 ORDER BY id")]
     fetched = [dict(r, dishes=json.loads(r["dishes"]), tags=json.loads(r["tags"])) for r in rows]
     gone, moved = fetched[0]["id"], fetched[1]["id"]
     fetched = fetched[1:]                                   # 한 곳이 목록에서 사라짐
@@ -141,7 +141,7 @@ def test_sync_adds_closes_reopens_updates_and_logs():
                     "dishes": [], "address": "어딘가", "place_url": None})
     c = kakao.sync(conn, fetched, max_close_ratio=0.5)
     assert c | {"total": 0} == {"added": 1, "closed": 1, "reopened": 0, "updated": 1, "total": 0}
-    r = {x["id"]: x for x in conn.execute("SELECT id, is_active, walk_min, tags FROM restaurants")}
+    r = {x["id"]: x for x in conn.execute("SELECT id, is_active, walk_min, tags FROM (SELECT r.*, t.walk_min, t.is_active FROM restaurants r JOIN team_restaurants t ON t.restaurant_id = r.id) AS restaurants")}
     assert r[gone]["is_active"] == 0 and r["k_new"]["is_active"] == 1
     assert r[moved]["walk_min"] == 99 and "바뀐태그" not in r[moved]["tags"]
     log = conn.execute("SELECT restaurant_id, change, before, after FROM restaurant_changes ORDER BY id").fetchall()
@@ -149,7 +149,7 @@ def test_sync_adds_closes_reopens_updates_and_logs():
     assert json.loads(next(x for x in log if x["change"] == "updated")["after"]) == {"walk_min": 99}
 
     c = kakao.sync(conn, fetched + [{**rows[0], "dishes": json.loads(rows[0]["dishes"]), "tags": []}], max_close_ratio=0.5)
-    assert c["reopened"] == 1 and conn.execute("SELECT is_active FROM restaurants WHERE id = ?", (gone,)).fetchone()[0] == 1
+    assert c["reopened"] == 1 and conn.execute("SELECT is_active FROM (SELECT r.*, t.walk_min, t.is_active FROM restaurants r JOIN team_restaurants t ON t.restaurant_id = r.id) AS restaurants WHERE id = ?", (gone,)).fetchone()[0] == 1
     assert kakao.sync(conn, fetched + [{**rows[0], "dishes": json.loads(rows[0]["dishes"])}], max_close_ratio=0.5) == \
         {"added": 0, "closed": 0, "reopened": 0, "updated": 0, "total": len(fetched) + 1}  # 다시 돌려도 변화 없음
 
@@ -157,8 +157,27 @@ def test_sync_adds_closes_reopens_updates_and_logs():
 def test_sync_refuses_mass_closing():
     conn = connect()
     seed(conn)
-    before = conn.execute("SELECT COUNT(*) FROM restaurants WHERE is_active = 1").fetchone()[0]
+    before = conn.execute("SELECT COUNT(*) FROM (SELECT r.*, t.walk_min, t.is_active FROM restaurants r JOIN team_restaurants t ON t.restaurant_id = r.id) AS restaurants WHERE is_active = 1").fetchone()[0]
     with pytest.raises(kakao.SyncError, match="반영하지 않았어요"):
         kakao.sync(conn, [])  # 카카오가 빈 목록을 주면 전부 문 닫은 것으로 보이지만 반영하지 않는다
-    assert conn.execute("SELECT COUNT(*) FROM restaurants WHERE is_active = 1").fetchone()[0] == before
+    assert conn.execute("SELECT COUNT(*) FROM (SELECT r.*, t.walk_min, t.is_active FROM restaurants r JOIN team_restaurants t ON t.restaurant_id = r.id) AS restaurants WHERE is_active = 1").fetchone()[0] == before
     assert conn.execute("SELECT COUNT(*) FROM restaurant_changes").fetchone()[0] == 0
+
+
+def test_second_team_shares_restaurant_info_but_keeps_its_own_walk():
+    """가까운 두 팀: 같은 가게(카카오 id)는 식당 정보·메뉴판을 같이 쓰고, 걷는 시간·목록은 팀마다 따로."""
+    from server.storage.db import add_menu_item, team_restaurants
+    conn = connect()
+    seed(conn)
+    conn.execute("INSERT INTO teams (id, name, invite_code) VALUES ('t_b', '옆 팀', 'code-b')")
+    a = [dict(r) for r in team_restaurants(conn, "t_default", active=True)]
+    shared = dict(a[0], walk_min=a[0]["walk_min"] + 7, dishes=json.loads(a[0]["dishes"]), tags=json.loads(a[0]["tags"]))
+    own = {"id": "k_only_b", "name": "옆 팀 근처", "category": "한식", "walk_min": 2, "tags": ["국물"], "dishes": []}
+    c = kakao.sync(conn, [shared, own], team="t_b")
+    assert c["added"] == 2 and conn.execute("SELECT COUNT(*) FROM restaurants WHERE id = ?", (a[0]["id"],)).fetchone()[0] == 1
+    b = {r["id"]: r for r in team_restaurants(conn, "t_b")}
+    assert set(b) == {a[0]["id"], "k_only_b"} and b[a[0]["id"]]["walk_min"] == a[0]["walk_min"] + 7
+    assert "k_only_b" not in {r["id"] for r in team_restaurants(conn, "t_default")}  # 다른 팀 목록에는 안 보인다
+    add_menu_item(conn, a[0]["id"], "잔치국수")
+    from server.storage.db import menus_by_restaurant
+    assert menus_by_restaurant(conn)[a[0]["id"]][0]["name"] == "잔치국수"  # 메뉴판은 같은 가게라 같이 쓴다

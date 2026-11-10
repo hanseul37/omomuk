@@ -37,7 +37,7 @@ def test_predictor_uses_answers(conn):
 def test_today_walk_filters_candidates(conn):
     res = run_negotiation(conn, ALL, answers={"u_sua": {"walk": "5분"}})
     walks = [r[0] for r in conn.execute(
-        "SELECT walk_min FROM restaurants JOIN predictions p ON p.restaurant_id = restaurants.id "
+        "SELECT walk_min FROM (SELECT r.*, t.walk_min, t.is_active FROM restaurants r JOIN team_restaurants t ON t.restaurant_id = r.id) AS restaurants JOIN predictions p ON p.restaurant_id = restaurants.id "
         "WHERE p.negotiation_id = ?", (res["id"],))]
     assert walks and max(walks) <= 5
 
