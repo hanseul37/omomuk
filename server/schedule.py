@@ -17,10 +17,13 @@ ON_FAIL = {"on_failure": [flow_failed], "on_crashed": [flow_failed]}
 
 @flow(name="lunch-today", log_prints=True, **ON_FAIL)
 def today_negotiation() -> str:
-    """오늘 참여자로 협상을 큐에 넣는다. 실행은 워커가 한다 (화면 버튼과 같은 경로)."""
-    from server.worker import enqueue
+    """오늘 참여자로 협상을 큐에 넣고 끝날 때까지 지켜본다. 실행은 워커가 한다 (화면 버튼과 같은 경로).
+    넣기만 하고 끝내면, 워커가 죽어 있을 때 아무도 모른 채 점심 결과가 오지 않는다."""
+    from server.worker import enqueue, watch
     job = enqueue()
     print(f"오늘 협상을 큐에 넣었어요 (job {job})")
+    s = watch(job)
+    print(f"협상 작업 {s['status']}: 협상 #{s.get('negotiation_id')} {s.get('message') or ''}")
     return job
 
 

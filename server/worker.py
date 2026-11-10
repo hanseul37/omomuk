@@ -41,6 +41,31 @@ def job_status(job_id: str) -> dict:
                                                    if status == "failed" and job.latest_result() else None)}
 
 
+START_WAIT = 2 * 60   # 이 안에 아무 워커도 작업을 꺼내지 않으면 워커가 죽은 것으로 본다
+FINISH_WAIT = 20 * 60  # 협상이 이보다 오래 끝나지 않으면 멈춘 것으로 본다
+
+
+def watch(job_id: str, start_wait: float = START_WAIT, finish_wait: float = FINISH_WAIT, poll: float = 10,
+          status=None, sleep=None, clock=None) -> dict:
+    """작업이 끝날 때까지 지켜본다. 워커가 꺼내지 않거나 협상이 멈추면 RuntimeError (11시 예약을 실패로 남겨 운영 알림).
+    협상 자체의 실패는 워커가 이미 알리므로 여기서는 상태만 돌려준다."""
+    import time
+    status, sleep, clock = status or job_status, sleep or time.sleep, clock or time.monotonic
+    begin = clock()
+    while True:
+        s = status(job_id)
+        if s["status"] in ("finished", "failed", "stopped", "canceled"):
+            return s
+        waited = clock() - begin
+        if s["status"] in ("queued", "scheduled", "deferred") and waited >= start_wait:
+            raise RuntimeError(f"협상 작업을 {start_wait / 60:.0f}분 동안 아무 워커도 꺼내지 않았어요. "
+                               "워커 컨테이너를 확인해 주세요 (docker compose ps worker)")
+        if waited >= finish_wait:
+            raise RuntimeError(f"협상이 {finish_wait / 60:.0f}분째 끝나지 않았어요 (작업 {job_id}, 상태 {s['status']}). "
+                               "docker compose logs worker를 확인해 주세요")
+        sleep(poll)
+
+
 def negotiate(users: list[str] | None, day: str | None, force: bool = False) -> int | None:
     """큐에서 꺼내 실행되는 협상 하나. 협상 id가 생기는 즉시 job.meta에 남겨 API·화면이 따라올 수 있게 한다."""
     from rq import get_current_job
@@ -60,6 +85,10 @@ def negotiate(users: list[str] | None, day: str | None, force: bool = False) -> 
             conn.execute("UPDATE negotiations SET status = 'failed' WHERE status = 'running' AND created_at < ?",
                          (ts(days=-1 / 24),))
         people, answers = participants(conn, day)
+        if not users and not force:
+            # 그날 실제 협상은 하나만: 워커가 여럿이면 둘이 동시에 "아직 안 했네"로 볼 수 있다.
+            # 날짜 잠금을 잡고, 기다린 쪽은 앞 협상이 끝난 뒤 아래 확인에서 건너뛴다 (연결이 닫히면 잠금도 풀린다)
+            conn.execute("SELECT pg_advisory_lock(hashtext(?))", (f"lunch-day:{day}",))
         if users:
             people, answers = users, {u: a for u, a in answers.items() if u in users}
         elif not force and negotiation_on(conn, day):
