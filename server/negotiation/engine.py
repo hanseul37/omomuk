@@ -191,6 +191,9 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
         candidates = pick_candidates(candidates, user_ids, preds)
         log_predictions(conn, nid, predictor, source, user_ids, [r["id"] for r in candidates], preds,
                         context | {"notes": notes, "answers": answers})
+        # 시작할 때 적은 버전은 예상이다. 예측 서비스가 규칙 기반으로 대신했거나 그사이 champion이 바뀌면 다르다
+        with conn:
+            conn.execute("UPDATE negotiations SET predictor_version = ? WHERE id = ?", (predictor.version, nid))
         s = State(users, {r["id"]: r for r in candidates}, preds, recent_points(conn, user_ids, context.get("date")), notes,
                   answers, ratings=rating_details(conn, context.get("date")))
         # 1라운드 전에는 그룹 점수 상위로 임시 압축. 1라운드가 끝나면 제안을 반영해 다시 정한다.

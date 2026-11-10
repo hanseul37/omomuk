@@ -41,7 +41,7 @@ Langfuse 묶음(약 2.4GB)은 `docker compose stop`으로 꺼지지 않습니다
 |---|---|
 | `web` | 화면 (React, nginx). DB 없이 `/api/`로 앱 API만 부름. `.env`를 받지 않음 |
 | `api` | 화면이 쓰는 모든 읽기·쓰기, 협상 등록(큐), 상태·발언 조회, SSE |
-| `worker` | 큐에서 협상을 꺼내 실행 (`docker compose up -d --scale worker=2`로 늘림) |
+| `worker` | 큐에서 협상을 꺼내 실행 (`docker compose up -d --scale worker=2`로 늘림. 여럿이어도 그날 실제 협상은 날짜 잠금으로 하나만) |
 | `predictor` | 예상 만족도 (MLflow champion·shadow 모델, 없으면 규칙 기반) |
 | `scheduler` | Prefect 예약: 평일 11:00 오늘 협상, 매일 02:00 재학습 (한국 시간) |
 | `mlflow` | 실험·레지스트리 서버. 메타데이터는 Postgres, 모델 파일은 MinIO |
@@ -82,7 +82,7 @@ Langfuse 묶음(약 2.4GB)은 `docker compose stop`으로 꺼지지 않습니다
   바뀐 내용은 `restaurant_changes` 테이블에 남습니다. 새로 들어온 가게의 알레르기 관련 태그는 꼭 직접 확인하세요.
 
 ## 5. 예약 실행 (Prefect)
-- **평일 11:00 `lunch-today`**: 그날 참여자로 협상을 큐에 넣습니다.
+- **평일 11:00 `lunch-today`**: 그날 참여자로 협상을 큐에 넣고 끝날 때까지 지켜봅니다. 2분 안에 아무 워커도 꺼내지 않거나(워커가 죽음) 20분 안에 끝나지 않으면 예약을 실패로 남겨 운영 알림이 갑니다.
   프로필이 있으면 입력하지 않아도 모두 참여하고('오늘 빠져요'만 제외), 2명 이상일 때 하루 한 번만 돕니다.
 - **매일 02:00 `lunch-retrain`(real)**: shadow 판정 → 드리프트(취향이 바뀌어 오차가 커졌나)·skew(피처 계산이 어긋났나) 감시 → 새 별점 50건 이상이거나 드리프트면 재학습(Optuna로 설정 30가지를 시험해 고름, `server/schedule.py`의 `TUNE_TRIALS`) → 관문 → shadow 배포
 - **매일 03:00 `db-backup`**: `lunch`·`mlflow` 데이터베이스를 `pg_dump`로 떠서 MinIO `backups` 버킷에 올립니다. 올리기 전에 앱 DB 백업을 임시 DB(`lunch_restore_check`)에 되살려 표마다 행 수가 같은지 확인하고, 14일 지난 백업은 지웁니다. 실패하면 운영 알림.
@@ -181,7 +181,7 @@ Teams Workflows의 웹훅으로 Adaptive Card를 보냅니다. 주소만 바꾸�
 | 받는 곳 | 환경 변수 | 언제 |
 |---|---|---|
 | 팀 | `LUNCH_NOTIFY_TEAM_URL` | 협상이 끝났을 때 (결과 식당, 2·3순위, 화면 링크). 화면의 테스트 협상은 운영 채널로 감 |
-| 운영 | `LUNCH_NOTIFY_OPS_URL` | 테스트 협상 결과, 협상 실패, LLM 발언 품질 기준 넘음, 모델 롤백, 예약 작업(협상·재학습·식당 동기화·점검) 실패, 예정된 실행 없음, 새 가게·문 닫은 가게 |
+| 운영 | `LUNCH_NOTIFY_OPS_URL` | 테스트 협상 결과, 협상 실패, 11시 협상을 워커가 시작하지 않음·멈춤, LLM 발언 품질 기준 넘음, 모델 롤백, 예약 작업(협상·재학습·식당 동기화·점검) 실패, 예정된 실행 없음, 새 가게·문 닫은 가게 |
 
 **웹훅 주소 만들기**
 1. Teams 왼쪽 앱 목록에서 **Workflows**를 엽니다. 보이지 않으면 웹의 make.powerautomate.com에서 만듭니다.
