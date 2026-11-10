@@ -3,7 +3,8 @@
 
   uv run lunch api            (기본 0.0.0.0:8700, docker compose에서는 api 컨테이너)
   로그인  GET /auth/kakao/login?next=, GET /auth/kakao/callback, POST /auth/logout, GET /me
-  팀     POST /teams (만들기 + 근처 식당 가져오기), GET /team, GET·POST /invites/{코드}[/join]
+  팀     POST /teams (만들기 + 근처 식당 가져오기), GET·PUT /team, POST /team/invite (새 초대 코드),
+         PUT /team/notify (Teams 웹훅), POST /team/notify/test, GET·POST /invites/{코드}[/join]
   협상   POST /negotiations → {job_id}, GET /jobs/{job_id}, GET /negotiations, GET /negotiations/{id},
          GET /negotiations/{id}/detail (화면용 전체), /messages?after=N, /events (SSE)
   사람   GET /users (우리 팀), GET·PUT /me/profile, GET /me/past-inputs?before=날짜
@@ -53,6 +54,16 @@ class TeamIn(BaseModel):
     company: str
     address: str
     profile: ProfileIn   # 만드는 사람의 프로필
+
+
+class TeamEditIn(BaseModel):
+    name: str
+    company: str
+    address: str
+
+
+class NotifyIn(BaseModel):
+    url: str | None = None   # 비우면 알림 끔
 
 
 class JoinIn(BaseModel):
@@ -248,11 +259,57 @@ def create_app() -> FastAPI:
 
     @app.get("/team")
     def my_team(m: dict = Depends(member)):
+        """팀 설정 화면. 알림 웹훅 주소는 돌려주지 않는다 (등록했는지만)."""
         with db() as conn:
             t = teams.get_team(conn, m["team_id"])
             n = conn.execute("SELECT COUNT(*) FROM team_restaurants WHERE team_id = ? AND is_active = 1",
                              (m["team_id"],)).fetchone()[0]
-        return public_team(t, invite=True) | {"restaurants": n}
+        return public_team(t, invite=True) | {"restaurants": n, "notify": bool(teams.notify_url(m["team_id"]))}
+
+    @app.put("/team")
+    def edit_team(t: TeamEditIn, m: dict = Depends(member)):
+        """팀 이름·회사·주소. 주소가 바뀌면 위치를 다시 찾고 근처 식당을 다시 가져온다 (job_id)."""
+        with db() as conn:
+            old = teams.get_team(conn, m["team_id"])
+        moved = " ".join(t.address.split()) != old["address"]
+        try:
+            origin = teams.locate(t.address) if moved else None
+        except KakaoError as e:
+            raise HTTPException(422, f"회사 주소를 찾지 못했어요: {e}")
+        with db() as conn:
+            try:
+                teams.update_team(conn, m["team_id"], t.name, t.company, t.address, origin)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+        if not moved:
+            return {"job_id": None}
+        try:
+            return {"job_id": worker.enqueue_import(m["team_id"], relocate=True)}
+        except Exception as e:
+            raise HTTPException(503, f"주소는 바꿨지만 근처 식당 다시 가져오기를 시작하지 못했어요: {e}")
+
+    @app.post("/team/invite")
+    def renew_invite(m: dict = Depends(member)):
+        with db() as conn:
+            return {"invite_code": teams.new_invite(conn, m["team_id"])}
+
+    @app.put("/team/notify")
+    def put_notify(n: NotifyIn, m: dict = Depends(member)):
+        with db() as conn:
+            try:
+                teams.set_notify_url(conn, m["team_id"], n.url)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+        return {"notify": bool(teams.notify_url(m["team_id"]))}  # 기본 팀은 .env 주소가 남아 있으면 계속 켜짐
+
+    @app.post("/team/notify/test")
+    def test_notify(m: dict = Depends(member)):
+        from server.notify import notify
+        with db() as conn:
+            name = teams.get_team(conn, m["team_id"])["name"]
+        if not notify("team", f"🍱 {name} 알림 시험", [f"{m['name']}님이 팀 설정에서 보낸 시험 알림이에요."], team=m["team_id"]):
+            raise HTTPException(502, "알림을 보내지 못했어요. 웹훅 주소와 Teams Workflows 설정을 확인해 주세요")
+        return {"sent": True}
 
     @app.get("/invites/{code}")
     def invite(code: str, a: dict = Depends(account)):

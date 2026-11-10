@@ -32,11 +32,11 @@ def enqueue(users: list[str] | None = None, day: str | None = None, force: bool 
     return job.id
 
 
-def enqueue_import(team: str) -> str:
-    """새 팀 회사 근처 식당을 카카오에서 가져오는 작업 (수십 초라 화면 요청에서 하지 않는다)."""
+def enqueue_import(team: str, relocate: bool = False) -> str:
+    """팀 회사 근처 식당을 카카오에서 가져오는 작업 (수십 초라 화면 요청에서 하지 않는다)."""
     from rq import Queue
     return Queue(QUEUE, connection=redis_conn()).enqueue(
-        "server.teams.import_restaurants", team, job_timeout=10 * 60, result_ttl=24 * 3600).id
+        "server.teams.import_restaurants", team, relocate, job_timeout=10 * 60, result_ttl=24 * 3600).id
 
 
 def job_status(job_id: str) -> dict:
