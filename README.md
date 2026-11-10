@@ -62,12 +62,21 @@
 
 ## 실행
 
+`.env`에 카카오 앱 키(로그인·식당 검색 공용)와 세션 키를 넣고 띄웁니다. 카카오 앱 설정은 [운영: 카카오 로그인 켜기](docs/operations.md#카카오-로그인-켜기)에 있습니다.
+
 ```bash
-touch .env
+KAKAO_REST_API_KEY=...        # 카카오 앱 REST API 키
+KAKAO_CLIENT_SECRET=...       # 같은 키의 클라이언트 시크릿
+SESSION_SECRET=...            # 긴 무작위 문자열
+LLM_PROVIDER=nvidia           # 없으면 mock 발언
+NVIDIA_API_KEY=... AGENT_MODEL=... MEDIATOR_MODEL=...
+```
+
+```bash
 docker compose up -d --build
 ```
 
-http://localhost:8501
+http://localhost:8501 → 카카오로 로그인 → 새 팀 만들기(회사 주소를 넣으면 근처 식당을 가져옵니다) → 팀 설정의 초대 링크를 팀원에게 보냅니다.
 
 ## 문서
 

@@ -14,7 +14,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY server ./server
 COPY prompts ./prompts
-COPY data/restaurants.json ./data/
+# 식당은 팀을 만들 때 카카오에서 가져온다 (data/restaurants.json은 저장소에 없고 이미지에도 넣지 않는다)
 RUN uv sync --locked --no-dev
 
 EXPOSE 8700 8600 5000 4200
