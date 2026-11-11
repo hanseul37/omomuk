@@ -74,7 +74,9 @@ def build_dataset(conn: Connection, source: str):
     return frame(rows), ys, days, used / max(1, len(ys))
 
 
-MIN_LABELS = 10  # 만족도 기록이 이보다 적은 사람은 모델 대신 규칙 기반 점수를 쓴다
+# 만족도 기록이 이보다 적은 사람은 모델 대신 규칙 기반 점수를 쓴다. 예전 10에서 0으로:
+# 협업 필터링 실험(lunch cf)에서 모델이 새 사람의 첫 10끼도 규칙 점수보다 9번 모두 잘 맞혔다 (트러블슈팅 36번)
+MIN_LABELS = 0
 
 
 def served_scores(model, X) -> list[float]:
