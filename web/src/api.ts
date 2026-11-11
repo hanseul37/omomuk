@@ -89,9 +89,8 @@ export const api = {
     }
     return { status: 'failed', negotiation_id: null, message: '10분이 지나도 끝나지 않았어요' }
   },
-  invite: (code: string) => call<{ team: Team; unclaimed: User[] }>('GET', `/invites/${code}`),
-  join: (code: string, body: { claim?: string; profile?: NewProfile }) =>
-    call<{ user_id: string }>('POST', `/invites/${code}/join`, body),
+  invite: (code: string) => call<{ team: Team }>('GET', `/invites/${code}`),
+  join: (code: string, profile: NewProfile) => call<{ user_id: string }>('POST', `/invites/${code}/join`, { profile }),
   users: () => call<User[]>('GET', '/users'),
   day: (day: string) => call<Day>('GET', `/days/${day}`),
   pastInputs: (before: string) => call<Answers[]>('GET', '/me/past-inputs', undefined, { before }),

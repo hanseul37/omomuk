@@ -67,8 +67,7 @@ class NotifyIn(BaseModel):
 
 
 class JoinIn(BaseModel):
-    claim: str | None = None          # 이미 있는 (카카오와 연결 안 된) 프로필을 내 것으로
-    profile: ProfileIn | None = None  # 또는 새 프로필
+    profile: ProfileIn  # 초대 링크로 들어오면 늘 새 프로필 (남의 예전 프로필을 가져갈 수 없게)
 
 
 class DevLoginIn(BaseModel):
@@ -318,29 +317,18 @@ def create_app() -> FastAPI:
 
     @app.get("/invites/{code}")
     def invite(code: str, a: dict = Depends(account)):
-        """초대 링크로 들어온 사람에게: 팀 이름·회사, 아직 카카오와 연결되지 않은 프로필 (예전부터 있던 팀원)."""
+        """초대 링크로 들어온 사람에게 보여 줄 팀 이름·회사·주소."""
         with db() as conn:
             if (t := teams.by_invite(conn, code)) is None:
                 raise HTTPException(404, "초대 링크가 맞지 않아요")
-            unclaimed = [dict(r) for r in conn.execute(
-                "SELECT id, name FROM users WHERE team_id = ? AND kakao_id IS NULL ORDER BY name", (t["id"],))]
-        return {"team": public_team(t), "unclaimed": unclaimed}
+        return {"team": public_team(t)}
 
     @app.post("/invites/{code}/join")
     def join(code: str, j: JoinIn, a: dict = Depends(account)):
         with db() as conn:
             if (t := teams.by_invite(conn, code)) is None:
                 raise HTTPException(404, "초대 링크가 맞지 않아요")
-            no_team_yet(conn, a)
-            if j.claim:
-                with conn:
-                    n = conn.execute("UPDATE users SET kakao_id = ? WHERE id = ? AND team_id = ? AND kakao_id IS NULL",
-                                     (a["kakao_id"], j.claim, t["id"])).rowcount
-                if not n:
-                    raise HTTPException(409, "이미 다른 계정과 연결된 프로필이에요")
-                return {"user_id": j.claim}
-            if j.profile is None:
-                raise HTTPException(422, "프로필을 고르거나 새로 만들어 주세요")
+            no_team_yet(conn, a)  # 이미 팀이 있는 계정은 로그인만으로 자기 프로필로 들어간다
             return {"user_id": new_member(conn, a["kakao_id"], t["id"], j.profile)}
 
     # ---------- 협상 ----------

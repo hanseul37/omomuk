@@ -46,16 +46,17 @@ describe('협상 화면', () => {
 })
 
 describe('팀 들어가기와 취향', () => {
-  it('초대 링크로 들어오면 그 팀의 예전 프로필을 내 것으로 고를 수 있다', async () => {
+  it('초대 링크로 들어오면 이름을 넣고 그 팀에 새 프로필로 들어간다', async () => {
     history.replaceState(null, '', '/?join=abc')
-    vi.spyOn(api, 'invite').mockResolvedValue({ team: { id: 't', name: '판교팀', company: '어느회사', address: '판교역로' },
-      unclaimed: [{ id: 'b', name: '수아' }] })
-    const join = vi.spyOn(api, 'join').mockResolvedValue({ user_id: 'b' })
+    vi.spyOn(api, 'invite').mockResolvedValue({ team: { id: 't', name: '판교팀', company: '어느회사', address: '판교역로' } })
+    const join = vi.spyOn(api, 'join').mockResolvedValue({ user_id: 'u_new' })
     const done = vi.fn()
     render(<ToastHost><Onboarding nickname="맛집탐험가" onDone={done} /></ToastHost>)
-    fireEvent.click(await screen.findByRole('button', { name: '수아' }))
-    await waitFor(() => expect(join).toHaveBeenCalledWith('abc', { claim: 'b' }))
-    expect(done).toHaveBeenCalled()
+    expect(await screen.findByRole('heading', { name: '판교팀에 들어가기' })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('팀에서 쓸 이름'), { target: { value: '하늘' } })
+    fireEvent.click(screen.getByRole('button', { name: '이 팀으로 시작하기' }))
+    await waitFor(() => expect(join).toHaveBeenCalledWith('abc', expect.objectContaining({ name: '하늘' })))
+    expect(done).toHaveBeenCalledWith(true)
     expect(location.search).toBe('')  // 들어간 뒤에는 초대 코드를 주소에서 지운다
   })
 
