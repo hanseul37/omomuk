@@ -71,14 +71,16 @@ def test_train_logs_order_metrics(trained):
     assert 0.5 < m["pair_acc"] <= 1 and 0 <= m["rule_pair_acc"] <= 1  # 가상 팀에서 모델은 순서를 동전 던지기보다 잘 맞힌다
 
 
-def test_gate_scores_like_serving():
+def test_gate_scores_like_serving(monkeypatch):
     import pandas as pd
 
     class Model:  # 모델은 늘 4.9, 범위 밖이면 잘린다
         def predict(self, X):
             return [4.9, 7.0, 4.9]
-    X = pd.DataFrame({"rule_score": [2.0, 3.0, 3.5], "u_n": [3, 12, 10]})
-    # 기록 3건인 사람은 협상에서 규칙 점수를 쓰므로 관문도 규칙 점수(2.0)로 채점한다
+    X = pd.DataFrame({"rule_score": [2.0, 3.0, 3.5], "u_n": [0, 12, 10]})
+    assert ml_train.served_scores(Model(), X) == [4.9, 5.0, 4.9]  # 기록이 없는 새 사람도 모델 점수
+    monkeypatch.setattr(ml_train, "MIN_LABELS", 10)
+    # 기준을 올리면 기록이 적은 사람은 협상에서 규칙 점수를 쓰므로 관문도 규칙 점수(2.0)로 채점한다
     assert ml_train.served_scores(Model(), X) == [2.0, 5.0, 4.9]
 
 
