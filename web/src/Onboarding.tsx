@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, ApiError, starter, type Meta, type Team, type User } from './api'
+import { api, ApiError, starter, type Meta, type Team } from './api'
 import { Button, useToast } from './ui'
 
 const input = 'mt-2 w-full rounded-xl border-2 border-transparent bg-fill px-4 py-3 outline-none focus:border-brand focus:bg-white'
@@ -55,12 +55,12 @@ function clearJoin() {
 
 function Join({ code, nickname, onDone }: { code: string; nickname: string; onDone: (fresh: boolean) => void }) {
   const toast = useToast()
-  const [info, setInfo] = useState<{ team: Team; unclaimed: User[] } | null>(null)
+  const [info, setInfo] = useState<{ team: Team } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState(nickname)
   useEffect(() => { api.invite(code).then(setInfo).catch((e) => setError(e.message)) }, [code])
-  const go = async (body: Parameters<typeof api.join>[1]) => {
-    try { await api.join(code, body); clearJoin(); onDone(!body.claim) } catch (e) { toast((e as ApiError).message) }
+  const go = async () => {
+    try { await api.join(code, starter(name.trim())); clearJoin(); onDone(true) } catch (e) { toast((e as ApiError).message) }
   }
   if (error) return <div className="mx-auto max-w-md pt-10"><Hero title="초대 링크를 열 수 없어요" sub={error} />
     <Button className="mt-6 w-full" kind="soft" onClick={() => { clearJoin(); location.reload() }}>새 팀 만들기로</Button></div>
@@ -68,15 +68,8 @@ function Join({ code, nickname, onDone }: { code: string; nickname: string; onDo
   return (
     <div className="mx-auto max-w-md pt-10">
       <Hero title={`${info.team.name}에 들어가기`} sub={[info.team.company, info.team.address].filter(Boolean).join(' · ')} />
-      {info.unclaimed.length > 0 && (
-        <div className="card mt-8 p-5">
-          <p className="font-bold">이미 팀에 내 프로필이 있나요?</p>
-          <p className="text-sm text-muted">고르면 이 카카오 계정과 연결돼요. 한 번 연결하면 다른 계정이 쓸 수 없어요.</p>
-          <div className="mt-3 flex flex-wrap gap-2">{info.unclaimed.map((u) => (
-            <Button key={u.id} kind="soft" onClick={() => go({ claim: u.id })}>{u.name}</Button>))}</div>
-        </div>)}
-      <form className="card mt-4 p-5" onSubmit={(e) => { e.preventDefault(); if (name.trim()) go({ profile: starter(name.trim()) }) }}>
-        <label className="font-bold" htmlFor="jname">{info.unclaimed.length ? '새로 들어왔어요' : '팀에서 쓸 이름'}</label>
+      <form className="card mt-8 p-5" onSubmit={(e) => { e.preventDefault(); if (name.trim()) go() }}>
+        <label className="font-bold" htmlFor="jname">팀에서 쓸 이름</label>
         <input id="jname" value={name} onChange={(e) => setName(e.target.value)} className={input} />
         <Button className="mt-4 w-full py-3" disabled={!name.trim()}>이 팀으로 시작하기</Button>
       </form>

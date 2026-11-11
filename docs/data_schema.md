@@ -10,7 +10,7 @@ Postgres를 씁니다. 스키마의 원본은 `server/storage/migrations`이고,
 ## users
 - id, name, negotiation_style (peacemaker 양보형 | negotiator 절충형 | stubborn 고집형), created_at
 - team_id (한 사람은 한 팀), kakao_id (카카오 회원 번호 `kakao:<번호>`, 로그인 연결. 비밀번호·이메일은 저장하지 않음)
-- 예전부터 있던 팀원은 kakao_id가 비어 있고, 초대 링크로 처음 로그인할 때 "이 프로필이 나예요"로 연결합니다.
+- 카카오 계정 하나는 프로필 하나(팀 하나)입니다. 초대 링크로 들어오면 늘 새 프로필을 만들고, kakao_id가 빈 예전 프로필(데모 팀원)은 누구도 가져갈 수 없습니다.
 - negotiation_style은 얼마나 쉽게 물러서는지(허용 폭)를 정합니다. 프로필에 캐릭터가 있으면 캐릭터에서 정해집니다 ([협상 프로토콜](negotiation_protocol.md#규칙)).
 
 ## profiles

@@ -144,18 +144,19 @@ def test_team_creation_and_invite(db, monkeypatch):
 
     new = client(as_user=None, kakao_id="kakao:2")
     info = new.get(f"/invites/{code}").json()
-    assert info["team"]["name"] == "판교팀" and "invite_code" not in info["team"] and info["unclaimed"] == []
+    assert info == {"team": {k: info["team"][k] for k in ("id", "name", "company", "address")}}  # 팀원 목록·초대 코드는 안 보임
+    assert info["team"]["name"] == "판교팀"
     assert new.post(f"/invites/{code}/join", json={"profile": PROFILE | {"name": "새팀원"}}).json()["user_id"]
     assert {u["name"] for u in boss.get("/users").json()} == {"팀장", "새팀원"}
     assert new.get("/invites/nope").status_code == 404
 
-    # 예전부터 있던 기본 팀의 프로필은 카카오와 연결되지 않은 채라, 초대 링크로 들어와 자기 것을 고른다
+    # 초대 링크로는 늘 새 프로필: 아직 카카오와 연결되지 않은 예전 프로필(u_minho)을 가져갈 수 없다
     old = client(as_user=None, kakao_id="kakao:3")
     default_code = connect().execute("SELECT invite_code FROM teams WHERE id = 't_default'").fetchone()[0]
-    assert "u_minho" in {u["id"] for u in old.get(f"/invites/{default_code}").json()["unclaimed"]}
-    assert old.post(f"/invites/{default_code}/join", json={"claim": "u_minho"}).json()["user_id"] == "u_minho"
-    late = client(as_user=None, kakao_id="kakao:4")
-    assert late.post(f"/invites/{default_code}/join", json={"claim": "u_minho"}).status_code == 409  # 이미 연결됨
+    assert old.post(f"/invites/{default_code}/join", json={"claim": "u_minho"}).status_code == 422
+    uid = old.post(f"/invites/{default_code}/join", json={"profile": PROFILE | {"name": "민호"}}).json()["user_id"]
+    assert uid != "u_minho" and old.get("/me/profile").json()["name"] == "민호"
+    assert old.post(f"/invites/{default_code}/join", json={"profile": PROFILE}).status_code == 409  # 이미 팀이 있음
 
 
 def test_team_settings(db, monkeypatch):
