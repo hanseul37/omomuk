@@ -173,8 +173,9 @@ champion(지금 쓰는 모델)·shadow(점수만 옆에 적어 두는 시험 중
   - 규칙 대체율 +5%p 초과, 그룹 만족도 -0.1 초과, 심사 점수 -0.3 초과
 - 프롬프트를 고쳐서 나아졌으면 `--save-baseline`으로 기준값을 갱신하고 함께 커밋합니다.
 - **판정 불가**(종료 코드 3): API 한도·장애로 발언 차례의 10% 넘게 규칙 발언이 대신 나갔거나(`api_error_rate`), `--timeout`(초)을 넘겨 케이스를 다 못 돌면 관문을 판정하지 않고 기준값도 갱신하지 않습니다. 프롬프트 탓이 아니라 API 사정이라 실패(종료 코드 1)와 구분합니다.
-- **CI**: `prompts/`, `server/negotiation/`, `server/llm/`, `evals/`가 바뀐 커밋에서 `--runs 2 --gate --timeout 3600`을 돌립니다. 판정 불가는 경고로만 남고, 작업은 90분이면 끊깁니다.
-  GitLab CI 변수 `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL`이 필요합니다.
+- **언제 돌리나**: 프롬프트·에이전트·LLM·협상 코드를 바꾸면 개발 PC에서 `lunch eval --runs 2 --gate`를 돌리고 결과를 확인한 뒤 커밋합니다. 24회에 약 70분 걸립니다.
+- **CI**: 자동으로는 돌지 않고 GitLab 파이프라인 화면의 수동 실행 버튼(`llm-eval`)으로만 돕니다. 한 번에 1시간 넘게 걸려 GitLab 무료 CI 시간(월 400분)을 금방 쓰기 때문입니다.
+  버튼은 GitLab CI 변수 `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL`이 있을 때 생기고, 작업은 2시간이면 끊깁니다. 판정 불가는 경고로만 남습니다.
 
 ## 9. 로컬 개발 (Docker 없이)
 - DB는 Postgres 하나입니다. `DATABASE_URL`이 없으면 compose의 postgres(`127.0.0.1:5432`, `lunch` DB)에 붙습니다.
