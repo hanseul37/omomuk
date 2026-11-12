@@ -98,10 +98,13 @@ def data_dir() -> Path:
 
 def seed(conn: Connection, data_dir_=None, team: str = DEFAULT_TEAM) -> None:
     """data/restaurants.json(가져오기 결과)과 personas.json(있을 때만)을 그 팀으로 DB에 넣는다.
-    팀이 없으면 만든다 (빈 DB·시뮬레이션). 화면에서 만든 팀은 식당을 카카오에서 바로 가져온다 (teams.py)."""
+    팀이 없으면 만든다 (빈 DB·시뮬레이션). 화면에서 만든 팀은 식당을 카카오에서 바로 가져온다 (teams.py).
+    식당 파일이 없으면(Docker 이미지·새로 받은 저장소) 앱이 쓰는 DB의 기본 팀 식당을 복사한다 (시뮬레이션 DB를 채울 때)."""
     base = Path(data_dir_ or data_dir())
     load = lambda name: json.loads((base / name).read_text(encoding="utf-8")) if (base / name).exists() else None
     personas, restaurants = load("personas.json") or [], load("restaurants.json")
+    if restaurants is None:
+        restaurants = app_restaurants(conn)
     dump = lambda v: json.dumps(v, ensure_ascii=False)
     with conn:
         conn.execute("INSERT INTO teams (id, name, invite_code) VALUES (?, '우리 팀', ?) ON CONFLICT(id) DO NOTHING",
@@ -127,6 +130,21 @@ def seed(conn: Connection, data_dir_=None, team: str = DEFAULT_TEAM) -> None:
                  dump(r.get("dishes", []))))
             conn.execute("INSERT INTO team_restaurants (team_id, restaurant_id, walk_min, is_active) VALUES (?, ?, ?, ?)",
                          (team, r["id"], r["walk_min"], int(r["is_active"])))
+
+
+def app_restaurants(conn: Connection) -> list[dict] | None:
+    """앱이 쓰는 DB(DATABASE_URL)의 기본 팀 식당을 restaurants.json과 같은 꼴로. conn이 그 DB 자신이거나 비어 있으면 None."""
+    if conn.execute("SELECT current_database()").fetchone()[0] == db_name():
+        return None
+    try:
+        app = connect()
+    except Exception:  # 앱 DB에 닿지 않으면 식당 없이 시작한다 (호출한 쪽이 '식당이 없어요'로 알린다)
+        return None
+    try:
+        rows = [dict(r) for r in team_restaurants(app, DEFAULT_TEAM)]
+    finally:
+        app.close()
+    return [r | {"tags": json.loads(r["tags"]), "dishes": json.loads(r["dishes"] or "[]")} for r in rows] or None
 
 
 def team_restaurants(conn: Connection, team: str, active: bool = False, ids=None) -> list[Row]:

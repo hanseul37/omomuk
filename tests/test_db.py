@@ -38,3 +38,20 @@ def test_check_constraint_enforced(conn):
     with pytest.raises(psycopg.errors.CheckViolation):
         conn.execute("INSERT INTO feedback (negotiation_id, user_id, satisfaction, source) VALUES (?, 'u_minho', 6, 'real')",
                      (nid,))
+
+
+def test_simulation_db_takes_restaurants_from_app_db_without_file(conn, tmp_path):
+    """식당 파일이 없는 곳(Docker 이미지·새로 받은 저장소)에서도 시뮬레이션 DB가 앱 DB의 기본 팀 식당으로 채워진다."""
+    from conftest import sim_name
+    from server.storage.db import drop_database, recreate_database, team_restaurants
+    seed(conn)  # 앱 DB: tests/data 식당
+    db = sim_name()
+    try:
+        sim = connect(recreate_database(db))
+        seed(sim, data_dir_=tmp_path)  # 빈 폴더: restaurants.json 없음
+        want = {(r["id"], r["walk_min"]) for r in team_restaurants(conn, "t_default")}
+        assert want and {(r["id"], r["walk_min"]) for r in team_restaurants(sim, "t_default")} == want
+        sim.close()
+    finally:
+        drop_database(db)
+    seed(conn, data_dir_=tmp_path)  # 앱 DB 자신은 자기에게서 복사하지 않는다 (이미 있으면 그대로)
