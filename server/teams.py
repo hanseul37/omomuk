@@ -59,6 +59,15 @@ def update_team(conn: Connection, team: str, name: str, company: str, address: s
             conn.execute("UPDATE teams SET name = ?, company = ? WHERE id = ?", (*values, team))
 
 
+def leave(conn: Connection, team: str, uid: str) -> bool:
+    """팀에서 나감(내보냄). 사람은 지우지 않는다: 지난 협상·별점은 학습 데이터로 남고, 팀원 목록·11시 협상에서만 빠진다.
+    카카오 연결을 풀어 그 계정이 다른 팀에 새로 들어갈 수 있다. 우리 팀 팀원이 아니면 False."""
+    with conn:
+        n = conn.execute("UPDATE users SET left_at = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'), "
+                         "kakao_id = NULL WHERE id = ? AND team_id = ? AND left_at IS NULL", (uid, team)).rowcount
+    return n > 0
+
+
 def new_invite(conn: Connection, team: str) -> str:
     """초대 코드를 새로 만든다. 예전 링크는 바로 막힌다 (링크가 밖으로 샜을 때)."""
     code = secrets.token_urlsafe(6)

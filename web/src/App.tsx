@@ -75,7 +75,7 @@ function Shell() {
       {tab === 'history' && <History me={me} names={names} face={face} />}
       {tab === 'rate' && <Rate pending={pending} reload={reload} />}
       {tab === 'me' && <div className="max-w-4xl"><ProfileForm meta={meta} onSaved={() => { reload(); toast('저장했어요.') }} /></div>}
-      {tab === 'team' && <TeamSettings onChanged={reload} />}
+      {tab === 'team' && <TeamSettings me={me} members={users} onChanged={reload} />}
     </Frame>
   )
 }

@@ -49,7 +49,7 @@ def team_from(conn, rng: random.Random, categories: list[str], team_id: str = DE
     데모 DB를 실제 팀원 이름·프로필로 채울 때 쓴다 (lunch demo)."""
     team = []
     for u in conn.execute("SELECT u.id, u.name, u.negotiation_style, p.hard_constraints, p.preferences FROM users u "
-                          "JOIN profiles p ON p.user_id = u.id WHERE u.team_id = ? ORDER BY u.id", (team_id,)):
+                          "JOIN profiles p ON p.user_id = u.id WHERE u.team_id = ? AND u.left_at IS NULL ORDER BY u.id", (team_id,)):
         pref, hc = json.loads(u["preferences"] or "{}"), json.loads(u["hard_constraints"] or "{}")
         liked_c, liked_t = set(pref.get("categories", [])), set(pref.get("tastes", []))
         team.append({

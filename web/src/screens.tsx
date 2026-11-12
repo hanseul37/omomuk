@@ -343,6 +343,7 @@ export function ProfileForm({ meta, onSaved }: { meta: Meta; onSaved: (id: strin
   const [tastes, setTastes] = useState<string[]>([])
   const [polar, setPolar] = useState<Record<string, string>>({})
   const [memo, setMemo] = useState('')
+  const [loaded, setLoaded] = useState(false) // 저장된 프로필이 오기 전에 고른 값이 덮이지 않게, 다 불러온 뒤에 폼을 보여 준다
   useEffect(() => { api.restaurants().then(setAll).catch(() => {}) }, [])
   useEffect(() => {
     api.profile().then((x) => {
@@ -355,6 +356,7 @@ export function ProfileForm({ meta, onSaved }: { meta: Meta; onSaved: (id: strin
       setTastes((pr.tastes ?? []).filter((t) => !meta.polarizing.includes(t)))
       setPolar(Object.fromEntries(meta.polarizing.map((f) => [f, (pr.tastes ?? []).includes(f) ? '좋아요' : banned.includes(f) ? '싫어요' : '모름'])))
       setMemo(Object.values(x.private ?? {}).join(' / '))
+      setLoaded(true)
     }).catch(() => {})
   }, [meta])
   const tags = useMemo(() => [...new Set(all.flatMap((r) => r.tags))].filter((t) => !meta.polarizing.includes(t) && !['호불호', '저녁'].includes(t)).sort(), [all, meta])
@@ -383,6 +385,7 @@ export function ProfileForm({ meta, onSaved }: { meta: Meta; onSaved: (id: strin
     <Section title={title} aside={hint && <span className="text-sm text-muted">{hint}</span>}>
       <div className="flex max-h-44 flex-wrap gap-1.5 overflow-y-auto">{items.map((t) => <Chip key={t} on={list.includes(t)} onClick={() => flip(list, set, t)}>{t}</Chip>)}</div>
     </Section>)
+  if (!loaded) return <p className="py-24 text-center text-muted">프로필을 불러오는 중…</p>
   return (
     <div className="card p-7">
       <h1 className="text-2xl font-extrabold tracking-tight">내 프로필</h1>

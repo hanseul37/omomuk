@@ -98,3 +98,15 @@ test('팀 설정에서 팀 이름을 바꾸면 위쪽에 바로 보이고, 새 �
   await expect(page.getByText('새 초대 링크를 만들었어요.')).toBeVisible()
   expect(await page.getByLabel('초대 링크').inputValue()).not.toBe(before)
 })
+
+test('팀을 나가면 팀 만들기 화면으로 돌아가고, 남은 팀원 목록에서 빠진다', async ({ page }) => {
+  await login(page, 'e2e-new') // 앞에서 '하늘'로 들어온 계정
+  await tab(page, '팀 설정')
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: '팀 나가기' }).click()
+  await expect(page.getByRole('heading', { name: '새 팀 만들기' })).toBeVisible()
+  await page.context().clearCookies() // 다른 계정으로 다시 로그인
+  await login(page, 'e2e-me')
+  await tab(page, '팀 설정')
+  await expect(page.getByText('하늘')).toHaveCount(0)
+})

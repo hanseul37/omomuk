@@ -18,7 +18,7 @@ ON_FAIL = {"on_failure": [flow_failed], "on_crashed": [flow_failed]}
 def active_teams(conn) -> list[str]:
     """팀원이 있는 팀. 빈 팀(새 설치의 기본 팀 등)은 협상도 식당 동기화도 하지 않는다 (주소가 없어 매주 실패 알림이 가지 않게)."""
     return [r[0] for r in conn.execute("SELECT t.id FROM teams t WHERE EXISTS "
-                                       "(SELECT 1 FROM users u WHERE u.team_id = t.id) ORDER BY t.id")]
+                                       "(SELECT 1 FROM users u WHERE u.team_id = t.id AND u.left_at IS NULL) ORDER BY t.id")]
 
 
 @flow(name="lunch-today", log_prints=True, **ON_FAIL)
