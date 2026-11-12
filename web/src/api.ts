@@ -78,6 +78,8 @@ export const api = {
   team: () => call<Team & { restaurants: number; notify: boolean }>('GET', '/team'),
   editTeam: (body: { name: string; company: string; address: string }) => call<{ job_id: string | null }>('PUT', '/team', body),
   renewInvite: () => call<{ invite_code: string }>('POST', '/team/invite'),
+  leaveTeam: () => call('POST', '/team/leave'),
+  removeMember: (uid: string) => call('DELETE', `/team/members/${uid}`),
   setNotify: (url: string) => call<{ notify: boolean }>('PUT', '/team/notify', { url }),
   testNotify: () => call<{ sent: boolean }>('POST', '/team/notify/test'),
   /** 워커 작업(식당 가져오기 등)이 끝날 때까지 기다린다. */

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, ApiError, type Team } from './api'
+import { api, ApiError, type Team, type User } from './api'
 import { Button, Section, useToast } from './ui'
 
 const input = 'mt-2 w-full rounded-xl border-2 border-transparent bg-fill px-4 py-3 outline-none focus:border-brand focus:bg-white'
@@ -7,8 +7,8 @@ type Info = Team & { restaurants: number; notify: boolean }
 
 export const inviteLink = (code?: string) => `${location.origin}/?join=${code ?? ''}`
 
-// ---------- 팀 설정: 팀 정보, 초대 링크, Teams 알림 (팀원 누구나 고칠 수 있다) ----------
-export function TeamSettings({ onChanged }: { onChanged: () => void }) {
+// ---------- 팀 설정: 팀 정보, 초대 링크, 팀원, Teams 알림 (팀원 누구나 고칠 수 있다) ----------
+export function TeamSettings({ me, members, onChanged }: { me: string; members: User[]; onChanged: () => void }) {
   const toast = useToast()
   const [t, setT] = useState<Info | null>(null)
   const [f, setF] = useState({ name: '', company: '', address: '' })
@@ -84,6 +84,23 @@ export function TeamSettings({ onChanged }: { onChanged: () => void }) {
             })}>알림 끄기</Button>
           </div>
         </Section>
+      </div>
+
+      <div className="card p-7">
+        <Section title="팀원" aside={<span className="text-sm text-muted">{members.length}명</span>}>
+          <ul className="divide-y divide-line">{members.map((u) => (
+            <li key={u.id} className="flex items-center justify-between py-2.5">
+              <span className="font-semibold">{u.name}{u.id === me && <span className="ml-1 text-sm text-muted">(나)</span>}</span>
+              {u.id !== me && <Button kind="text" disabled={!!busy} onClick={() => {
+                if (confirm(`${u.name}님을 팀에서 내보낼까요? 지난 기록은 남고, 다시 들어오려면 초대 링크가 필요해요.`))
+                  run('내보내는 중…', async () => { await api.removeMember(u.id); toast(`${u.name}님을 내보냈어요.`); onChanged() })
+              }}>내보내기</Button>}
+            </li>))}</ul>
+        </Section>
+        <Button kind="soft" className="mt-6 w-full" disabled={!!busy} onClick={() => {
+          if (confirm('팀에서 나갈까요? 지난 기록은 팀에 남고, 이 카카오 계정으로 다른 팀을 만들거나 들어갈 수 있어요.'))
+            run('나가는 중…', async () => { await api.leaveTeam(); onChanged() })
+        }}>팀 나가기</Button>
       </div>
     </div>
   )

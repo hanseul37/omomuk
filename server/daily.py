@@ -17,7 +17,7 @@ def participants(conn: Connection, day: str, team: str = DEFAULT_TEAM) -> tuple[
     """(오늘 참여자, 그들의 입력). 그 팀에서 프로필이 있는 사람 중 '오늘 빠져요'를 누르지 않은 사람."""
     inputs = daily_inputs(conn, day)
     people = [r[0] for r in conn.execute("SELECT p.user_id FROM profiles p JOIN users u ON u.id = p.user_id "
-                                         "WHERE u.team_id = ? ORDER BY p.user_id", (team,))
+                                         "WHERE u.team_id = ? AND u.left_at IS NULL ORDER BY p.user_id", (team,))
               if not inputs.get(r[0], {}).get("skip")]
     return people, {u: inputs[u] for u in people if u in inputs}
 

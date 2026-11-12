@@ -190,6 +190,31 @@ def test_team_settings(db, monkeypatch):
     assert c.put("/team/notify", json={"url": ""}).json()["notify"] is False
 
 
+def test_leave_and_remove_member(db, inline_queue):
+    """나가면 팀원 목록·오늘 참여자에서 빠지고 기록은 남는다. 그 카카오 계정은 다른 팀에 새로 들어갈 수 있다."""
+    from tests.test_notify import add_team
+    sua, minho = client(), client("u_minho")
+    nid = sua.get(f"/jobs/{sua.post('/negotiations', json={'date': '2026-10-30'}).json()['job_id']}").json()["negotiation_id"]
+    assert sua.delete("/team/members/u_sua").status_code == 422  # 나는 '팀 나가기'로
+    assert minho.delete("/team/members/u_jihoon").json()["removed"]  # 팀원 누구나 내보낼 수 있다
+    assert "u_jihoon" not in {u["id"] for u in sua.get("/users").json()}
+    assert "u_jihoon" not in sua.get("/days/2026-11-02").json()["participants"]
+    assert sua.post("/negotiations", json={"users": ["u_sua", "u_jihoon"]}).status_code == 403
+    assert minho.delete("/team/members/u_jihoon").status_code == 404  # 이미 나감
+
+    assert sua.post("/team/leave").json()["left"]
+    assert sua.get("/me").json()["user"] is None and sua.get("/users").status_code == 403  # 이제 팀이 없다
+    assert {u["id"] for u in minho.get("/users").json()} == {"u_minho"}
+    conn = connect()
+    assert conn.execute("SELECT 1 FROM negotiations WHERE id = ?", (nid,)).fetchone()  # 지난 협상 기록은 그대로
+    assert conn.execute("SELECT left_at FROM users WHERE id = 'u_sua'").fetchone()[0]  # 지우지 않고 나간 시각만
+    add_team(conn, "t_b")
+    code = conn.execute("SELECT invite_code FROM teams WHERE id = 't_b'").fetchone()[0]
+    conn.close()
+    assert sua.post(f"/invites/{code}/join", json={"profile": PROFILE | {"name": "수아"}}).json()["user_id"]
+    assert sua.get("/me").json()["team"]["id"] == "t_b"  # 나간 계정은 다른 팀에 들어갈 수 있다
+
+
 def test_other_team_cannot_see_or_touch(db, inline_queue):
     from tests.test_notify import add_team
     conn = connect()

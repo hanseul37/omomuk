@@ -292,6 +292,23 @@ def create_app() -> FastAPI:
         except Exception as e:
             raise HTTPException(503, f"주소는 바꿨지만 근처 식당 다시 가져오기를 시작하지 못했어요: {e}")
 
+    @app.post("/team/leave")
+    def leave(m: dict = Depends(member)):
+        """팀 나가기: 내 카카오 계정 연결을 풀어 다른 팀에 새로 들어갈 수 있게 한다. 지난 기록은 남는다."""
+        with db() as conn:
+            teams.leave(conn, m["team_id"], m["id"])
+        return {"left": True}
+
+    @app.delete("/team/members/{uid}")
+    def remove_member(uid: str, m: dict = Depends(member)):
+        """팀원 내보내기 (팀원 누구나, 나 자신은 '팀 나가기'로)."""
+        if uid == m["id"]:
+            raise HTTPException(422, "나는 '팀 나가기'로 나가 주세요")
+        with db() as conn:
+            if not teams.leave(conn, m["team_id"], uid):
+                raise HTTPException(404, "우리 팀 팀원이 아니에요")
+        return {"removed": True}
+
     @app.post("/team/invite")
     def renew_invite(m: dict = Depends(member)):
         with db() as conn:
@@ -336,7 +353,7 @@ def create_app() -> FastAPI:
     def create(req: NegotiationIn, m: dict = Depends(member)):
         if req.users:
             with db() as conn:
-                ours = {r[0] for r in conn.execute("SELECT id FROM users WHERE team_id = ?", (m["team_id"],))}
+                ours = {r[0] for r in conn.execute("SELECT id FROM users WHERE team_id = ? AND left_at IS NULL", (m["team_id"],))}
             if not set(req.users) <= ours:
                 raise HTTPException(403, "우리 팀 사람만 협상에 넣을 수 있어요")
         try:
@@ -397,7 +414,7 @@ def create_app() -> FastAPI:
     @app.get("/users")
     def users(m: dict = Depends(member)):
         with db() as conn:
-            return [dict(r) for r in conn.execute("SELECT id, name FROM users WHERE team_id = ? ORDER BY name",
+            return [dict(r) for r in conn.execute("SELECT id, name FROM users WHERE team_id = ? AND left_at IS NULL ORDER BY name",
                                                   (m["team_id"],))]
 
     @app.get("/me/profile")
@@ -425,7 +442,7 @@ def create_app() -> FastAPI:
         with db() as conn:
             done = negotiation_on(conn, day, m["team_id"])
             people = participants(conn, day, m["team_id"])[0]
-            ours = {r[0] for r in conn.execute("SELECT id FROM users WHERE team_id = ?", (m["team_id"],))}
+            ours = {r[0] for r in conn.execute("SELECT id FROM users WHERE team_id = ? AND left_at IS NULL", (m["team_id"],))}
             return {"inputs": {u: a for u, a in daily_inputs(conn, day).items() if u in ours}, "participants": people,
                     "negotiation_id": done["id"] if done else None}
 
