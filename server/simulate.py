@@ -142,7 +142,8 @@ def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 
                          "preferences = excluded.preferences",
                          (p["id"], json.dumps(p["hard_constraints"], ensure_ascii=False),
                           json.dumps(p["preferences"], ensure_ascii=False)))
-    if truth_path:  # 숨은 정답 취향 (분석용, lunch simulate가 data/에 남긴다)
+    if truth_path:  # 숨은 정답 취향 (분석용, lunch simulate가 data/에 남긴다. 새로 받은 저장소엔 폴더가 없다)
+        Path(truth_path).parent.mkdir(parents=True, exist_ok=True)
         Path(truth_path).write_text(json.dumps({"seed": seed_, "team": team, "quality": quality}, ensure_ascii=False,
                                                indent=1), encoding="utf-8")
 

@@ -65,7 +65,7 @@ llm-eval:
       allow_failure: true
   script:
     - uv sync --locked
-    - '[ -f data/restaurants.json ] || cp "$RESTAURANTS_JSON" data/restaurants.json'
+    - '[ -f data/restaurants.json ] || (mkdir -p data && cp "$RESTAURANTS_JSON" data/restaurants.json)'
     - uv run lunch eval --runs 2 --gate --timeout 6000
   # 무료 API 한도·장애로 판정할 수 없으면 종료 코드 3: 실패가 아니라 경고로 남긴다 (24회에 약 70분이라 작업은 2시간에 끊는다)
   allow_failure:
