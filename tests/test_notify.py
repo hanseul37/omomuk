@@ -132,7 +132,10 @@ def test_negotiation_result_goes_to_team_but_test_runs_do_not(database, monkeypa
     (to, title, _), = calls
     assert to == "ops" and "테스트 협상" in title  # 테스트 협상은 팀이 아니라 운영 채널로
     calls.clear()
-    worker.negotiate(users, "2026-10-31")
+    worker.negotiate(users, "2026-10-31")  # 사람을 골라 돌린 협상도 테스트: 팀 채널로 가지 않는다
+    assert [to for to, *_ in calls] == ["ops"]
+    calls.clear()
+    worker.negotiate(None, "2026-10-31")  # 11시 협상: 팀 전체
     (to, title, lines), = calls
     assert to == "team" and "2026-10-31 점심" in title and "라운드" in lines[0]
 

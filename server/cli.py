@@ -20,7 +20,7 @@ def main(argv=None) -> None:
     neg.add_argument("--note", action="append", default=[], metavar="USER_ID=한마디", help="오늘의 한마디")
     neg.add_argument("--weather", help="날씨 (예: 비)")
     daily = sub.add_parser("run-today", help="오늘 취향을 입력한 사람들로 협상한다 (작업 스케줄러용)")
-    daily.add_argument("--force", action="store_true", help="오늘 이미 돌았어도 다시 돈다")
+    daily.add_argument("--force", action="store_true", help="오늘 이미 돌았어도 테스트 협상으로 다시 돈다 (그날 결과에는 안 들어감)")
     imp = sub.add_parser("import-restaurants", help="카카오 로컬 API로 회사 근처 음식점을 가져온다")
     imp.add_argument("--radius", type=int, help="반경(m). 기본은 LUNCH_RADIUS_M 또는 800")
     imp.add_argument("--retag", action="store_true", help="직접 고친 태그를 버리고 자동 태그로 다시 단다")

@@ -108,9 +108,10 @@ def negotiate(users: list[str] | None, day: str | None, force: bool = False, tea
         if len(people) < 2:
             note(message=f"참여하는 사람이 {len(people)}명이라 협상하지 않았어요 (2명 이상 필요).")
             return None
+        test = force or bool(users)  # 사람을 골라 돌린 협상도 그날 실제 결과를 덮지 않게 테스트로 남긴다
         try:
             # 테스트 협상은 표시를 남겨 그날 실제 협상·별점·양보 포인트·최근 간 곳에서 뺀다
-            res = run_negotiation(conn, people, answers=answers, context={"date": day} | ({"test": True} if force else {}),
+            res = run_negotiation(conn, people, answers=answers, context={"date": day} | ({"test": True} if test else {}),
                                   on_start=lambda nid: note(negotiation_id=nid))
         except Exception as e:
             notify("ops", "⚠️ 협상 실패", [f"{day} · 참여 {len(people)}명", f"{type(e).__name__}: {e}"[:500]], level="error")
@@ -118,7 +119,7 @@ def negotiate(users: list[str] | None, day: str | None, force: bool = False, tea
         from server.monitor import llm_alerts, llm_quality
         if bad := llm_alerts(q := llm_quality(conn, negotiation_id=res["id"])):  # 프롬프트·모델 이상은 운영 채널로
             notify("ops", "⚠️ LLM 발언 품질", [f"협상 #{res['id']} · 발언 {q['turns']}차례", *bad], level="warn")
-        if force:  # 테스트 협상은 팀이 아니라 운영 채널로 (결과 카드 모양을 확인할 수 있게)
+        if test:  # 테스트 협상은 팀이 아니라 운영 채널로 (결과 카드 모양을 확인할 수 있게)
             notify("ops", f"🧪 테스트 협상 {day}: {res['restaurant']['name']}", result_lines(res, len(people)))
         else:
             notify("team", f"🍱 {day} 점심: {res['restaurant']['name']}", result_lines(res, len(people)), level="good",

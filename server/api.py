@@ -308,6 +308,7 @@ def create_app() -> FastAPI:
         with db() as conn:
             if not teams.leave(conn, m["team_id"], uid):
                 raise HTTPException(404, "우리 팀 팀원이 아니에요")
+            teams.new_invite(conn, m["team_id"])  # 내보낸 사람이 예전 초대 링크로 바로 다시 들어오지 못하게
         return {"removed": True}
 
     @app.post("/team/invite")
@@ -530,10 +531,15 @@ def create_app() -> FastAPI:
         if not 1 <= f.satisfaction <= 5:
             raise HTTPException(422, "별점은 1~5예요")
         with db() as conn:
-            row = conn.execute("SELECT participants FROM negotiations WHERE id = ? AND team_id = ?",
+            row = conn.execute("SELECT participants, context, result_restaurant_id FROM negotiations WHERE id = ? AND team_id = ?",
                                (f.negotiation_id, m["team_id"])).fetchone()
             if row is None or m["id"] not in json.loads(row[0]):
                 raise HTTPException(403, "내가 참여한 협상에만 별점을 남길 수 있어요")
+            if json.loads(row[1] or "{}").get("test") or not row[2]:  # 테스트 협상 별점이 학습에 섞이지 않게
+                raise HTTPException(403, "테스트 협상에는 별점을 남기지 않아요")
+            if f.menu_item_id and not conn.execute("SELECT 1 FROM menu_items WHERE id = ? AND restaurant_id = ?",
+                                                   (f.menu_item_id, row[2])).fetchone():
+                raise HTTPException(422, "이 식당의 메뉴가 아니에요")
             save_feedback(conn, f.negotiation_id, m["id"], f.satisfaction, menu_item_id=f.menu_item_id)
         return {"saved": True}
 

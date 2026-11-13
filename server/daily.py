@@ -10,9 +10,6 @@ from server.storage.pg import PgConnection as Connection
 RUN_AT = os.environ.get("LUNCH_RUN_AT", "11:00")  # 화면 안내용. 실제 실행 시각은 작업 스케줄러 설정
 
 
-
-
-
 def participants(conn: Connection, day: str, team: str = DEFAULT_TEAM) -> tuple[list[str], dict[str, dict]]:
     """(오늘 참여자, 그들의 입력). 그 팀에서 프로필이 있는 사람 중 '오늘 빠져요'를 누르지 않은 사람."""
     inputs = daily_inputs(conn, day)
@@ -31,5 +28,7 @@ def run_today(conn: Connection, day: str | None = None, force: bool = False,
     people, answers = participants(conn, day, team)
     if len(people) < 2:
         return None, f"오늘 참여하는 사람이 {len(people)}명이라 협상하지 않았어요 (2명 이상 필요)."
-    res = run_negotiation(conn, people, answers=answers, context={"date": day}, on_message=on_message)
+    # 다시 돈 협상은 화면의 강제 실행과 같이 테스트로 남긴다 (그날 결과·별점·양보 포인트에 안 들어간다)
+    res = run_negotiation(conn, people, answers=answers, context={"date": day} | ({"test": True} if force else {}),
+                          on_message=on_message)
     return res, f"{len(people)}명 협상 완료 (입력 {len(answers)}명)"
