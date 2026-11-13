@@ -13,7 +13,7 @@ export type Me = { account: { nickname: string }; user: { id: string; name: stri
 export type NewProfile = { name: string; negotiation_style: Style; hard_constraints: object; preferences: object; private?: object }
 export type User = { id: string; name: string }
 export type Answers = Record<string, unknown> & { skip?: boolean; note?: string }
-export type Day = { inputs: Record<string, Answers>; participants: string[]; negotiation_id: number | null }
+export type Day = { inputs: Record<string, Answers>; participants: string[]; negotiation_id: number | null; running_id?: number | null }
 export type Restaurant = {
   id: string; name: string; category: string; walk_min: number; tags: string[]; place_url?: string
   menus?: { name: string; price?: number | null }[]; is_active?: number; closed_weekdays?: number[]

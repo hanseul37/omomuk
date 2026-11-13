@@ -479,8 +479,11 @@ def create_app() -> FastAPI:
             done = negotiation_on(conn, day, m["team_id"])
             people = participants(conn, day, m["team_id"])[0]
             ours = {r[0] for r in conn.execute("SELECT id FROM users WHERE team_id = ? AND left_at IS NULL", (m["team_id"],))}
+            running = conn.execute(  # 11시 협상이 도는 중이면 화면이 바로 실시간으로 보여 준다 (귓속말할 수 있게)
+                "SELECT id FROM negotiations WHERE team_id = ? AND status = 'running' AND context::jsonb ->> 'date' = ? "
+                "AND (context::jsonb ->> 'test') IS DISTINCT FROM 'true' ORDER BY id DESC LIMIT 1", (m["team_id"], day)).fetchone()
             return {"inputs": {u: a for u, a in daily_inputs(conn, day).items() if u in ours}, "participants": people,
-                    "negotiation_id": done["id"] if done else None}
+                    "negotiation_id": done["id"] if done else None, "running_id": running["id"] if running else None}
 
     @app.put("/days/{day}/inputs/me")
     def put_input(day: str, body: DayInput, parse: bool = False, m: dict = Depends(member)):

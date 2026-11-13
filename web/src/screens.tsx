@@ -50,7 +50,7 @@ export function Home({ meta, me, users, names, face, day, reload }: {
   const [live, setLive] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [history, setHistory] = useState<Answers[]>([])
-  const nid = live ?? day.negotiation_id
+  const nid = live ?? day.negotiation_id ?? day.running_id ?? null // 11시 협상이 도는 중이면 바로 실시간으로
   const { d } = useNegotiation(nid)
   const prev = day.inputs[me] ?? {}
   useEffect(() => { api.pastInputs(meta.today).then(setHistory).catch(() => {}) }, [me, meta.today])

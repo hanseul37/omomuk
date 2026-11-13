@@ -76,7 +76,10 @@ def test_whisper_api(db):
     nid = conn.execute("INSERT INTO negotiations (participants, status, source) VALUES (?, 'running', 'real') RETURNING id",
                        ('["u_sua", "u_minho"]',)).fetchone()[0]
     conn.commit()
+    conn.execute("UPDATE negotiations SET context = '{\"date\": \"2026-11-09\"}' WHERE id = ?", (nid,))
+    conn.commit()
     sua, jihoon = api_client("u_sua"), api_client("u_jihoon")
+    assert sua.get("/days/2026-11-09").json()["running_id"] == nid  # 도는 중이면 화면이 바로 실시간으로
     assert sua.post(f"/negotiations/{nid}/whisper", json={"kind": "text", "text": "국물 얘기 해 줘"}).json()["saved"]
     assert sua.post(f"/negotiations/{nid}/whisper", json={"kind": "text", "text": " "}).status_code == 422
     assert sua.post(f"/negotiations/{nid}/whisper", json={"kind": "veto"}).status_code == 422
