@@ -43,6 +43,8 @@ def pg_server():
             except psycopg.OperationalError:
                 time.sleep(0.5)
     os.environ["DATABASE_URL"] = url
+    # 모듈 단위 fixture(시뮬레이션 DB)는 테스트마다 거는 monkeypatch보다 먼저 돈다: 세션 내내 샘플 식당을 쓰게
+    os.environ["LUNCH_DATA_DIR"] = str(Path(__file__).parent / "data")
     recreate_database("lunch_template")  # Alembic으로 한 번 올려 두고 테스트마다 복사한다
     yield url
     if container:

@@ -20,6 +20,7 @@ import os
 import secrets
 from contextlib import contextmanager
 
+import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel
@@ -348,7 +349,10 @@ def create_app() -> FastAPI:
             if (t := teams.by_invite(conn, code)) is None:
                 raise HTTPException(404, "초대 링크가 맞지 않아요")
             no_team_yet(conn, a)  # 이미 팀이 있는 계정은 로그인만으로 자기 프로필로 들어간다
-            return {"user_id": new_member(conn, a["kakao_id"], t["id"], j.profile)}
+            try:
+                return {"user_id": new_member(conn, a["kakao_id"], t["id"], j.profile)}
+            except psycopg.errors.UniqueViolation:  # 두 탭에서 동시에 들어오면 카카오 계정이 겹친다
+                raise HTTPException(409, "이미 팀이 있어요")
 
     # ---------- 협상 ----------
     @app.post("/negotiations")

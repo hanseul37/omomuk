@@ -324,10 +324,9 @@ def past_inputs(conn: Connection, user_id: str, before: str) -> list[dict]:
 
 def negotiation_on(conn: Connection, day: str, team: str = DEFAULT_TEAM) -> Row | None:
     """그 팀의 그날 결과가 난 마지막 협상."""
-    # JSON 함수는 DB마다 달라서 최근 것만 읽어 파이썬에서 고른다
-    rows = conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') AND team_id = ? "
-                        "ORDER BY id DESC LIMIT 200", (team,))
-    return next((r for r in rows if (c := json.loads(r["context"])).get("date") == day and not c.get("test")), None)
+    return conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') AND team_id = ? "
+                        "AND context::jsonb ->> 'date' = ? AND (context::jsonb ->> 'test') IS DISTINCT FROM 'true' "
+                        "ORDER BY id DESC LIMIT 1", (team, day)).fetchone()
 
 
 def list_negotiations(conn: Connection, team: str = DEFAULT_TEAM, limit: int = 50) -> list[Row]:
