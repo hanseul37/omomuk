@@ -20,7 +20,7 @@ import os
 import secrets
 from contextlib import contextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 
@@ -394,15 +394,17 @@ def create_app() -> FastAPI:
             return {"negotiation": negotiation(conn, nid, m["team_id"]), "messages": messages(conn, nid, after)}
 
     @app.get("/negotiations/{nid}/events")
-    async def events(nid: int, poll: float = 1.0, m: dict = Depends(member)):
-        with db() as conn:
-            negotiation(conn, nid, m["team_id"])  # 다른 팀 협상이면 404
+    async def events(nid: int, poll: float = Query(1.0, ge=0.2, le=10), m: dict = Depends(member)):
+        def read(sent: int):
+            with db() as conn:
+                return negotiation(conn, nid, m["team_id"]), messages(conn, nid, sent)
+
+        await asyncio.to_thread(read, 0)  # 다른 팀 협상이면 404
 
         async def stream():
             sent = 0
             while True:
-                with db() as conn:
-                    neg, new = negotiation(conn, nid, m["team_id"]), messages(conn, nid, sent)
+                neg, new = await asyncio.to_thread(read, sent)  # DB 읽기가 다른 요청을 막지 않게
                 for msg in new:
                     yield f"event: message\ndata: {json.dumps(msg, ensure_ascii=False)}\n\n"
                 sent += len(new)

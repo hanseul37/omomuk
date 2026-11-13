@@ -217,7 +217,7 @@ export function useNegotiation(nid: number | null) {
     const es = new EventSource(api.eventsUrl(nid))
     es.addEventListener('message', load)
     es.addEventListener('done', () => { es.close(); load() })
-    es.onerror = () => es.close()
+    es.onerror = () => load() // 연결이 끊기면(API 재시작 등) 지금까지를 다시 읽고, 브라우저가 알아서 다시 연결한다
     return () => { alive = false; es.close() }
   }, [nid])
   // 처음 읽은 발언까지는 그대로, 그 뒤에 들어오는 발언만 올라오는 효과를 준다

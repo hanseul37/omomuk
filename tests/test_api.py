@@ -48,6 +48,7 @@ def test_negotiation_through_api(db, inline_queue):
     assert len(c.get(f"/negotiations/{nid}/messages", params={"after": 2}).json()["messages"]) == len(msgs) - 2
     events = c.get(f"/negotiations/{nid}/events").text  # 끝난 협상: 발언을 다 보내고 done
     assert events.count("event: message") == len(msgs) and "event: done" in events
+    assert c.get(f"/negotiations/{nid}/events", params={"poll": 0}).status_code == 422  # 쉬지 않고 DB를 읽지 않게
     assert c.get("/negotiations/999999").status_code == 404
 
 
