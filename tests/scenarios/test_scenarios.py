@@ -141,6 +141,8 @@ def test_9_no_endless_repeats(conn):
     agents.make_check("u_jihoon", 3, s)(obj("u_jihoon", 3, "A는 오늘 너무 멀어요"))  # 고집쟁이는 3라운드까지 허용
     with pytest.raises(ValueError, match="이미 반대"):
         agents.make_check("u_jihoon", 4, s)(obj("u_jihoon", 4))
+    with pytest.raises(ValueError, match="action"):  # veto로 반대 횟수 검사를 피하지 못한다
+        agents.make_check("u_jihoon", 4, s)(say("u_jihoon", 4, "veto", s.leader(4)))
     s.history = [say("u_minho", 2, "counter_propose", "r_003")]
     s.history.append(say("u_sua", 2, "support", "r_001"))  # 선두를 r_001로 되돌린다
     s.history.append(say("u_sua", 2, "counter_propose", "r_001"))

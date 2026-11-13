@@ -260,10 +260,11 @@ def make_check(uid: str, rnd: int, s: State, st: Stance | None = None):
         allowed = list(s.candidates) if rnd == 1 else s.shortlist
         if m.target_restaurant_id not in allowed:
             raise CheckError("target", f"target_restaurant_id는 {allowed} 중 하나여야 한다")
-        if rnd == 1 and m.action not in ("propose", "veto"):
-            raise CheckError("action", "1라운드 action은 propose 또는 veto다")
-        if rnd > 1 and m.action in ("propose", "decide"):
-            raise CheckError("action", "2라운드부터 action은 support, object, counter_propose, concede, veto 중 하나다")
+        if rnd == 1 and m.action != "propose":
+            raise CheckError("action", "1라운드 action은 propose다")
+        # veto는 받지 않는다: 후보는 이미 하드 제약으로 걸렀고, 받으면 반대 횟수·점수 검사를 건너뛴다
+        if rnd > 1 and m.action in ("propose", "decide", "veto"):
+            raise CheckError("action", "2라운드부터 action은 support, object, counter_propose, concede 중 하나다")
         if m.action in ("object", "concede") and m.target_restaurant_id != s.leader(rnd):
             raise CheckError("leader", f"object·concede의 target은 현재 선두 {s.leader(rnd)}다. 다른 곳을 원하면 counter_propose")
         # 근거: 이름으로 적은 대상은 id로 바꾸고, 확인되지 않는 근거는 그 근거만 뺀다 (설득 효과도 없다).
@@ -331,10 +332,10 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
     u = s.users[uid]
     st = stance(s, uid, rnd)  # 이 차례의 입장을 한 번 정해 지시문·규칙 발언·검사·기록이 같이 쓴다
     if rnd == 1:
-        rids, actions = list(s.candidates), "propose (하드 제약 위반 시에만 veto)"
+        rids, actions = list(s.candidates), "propose"
         instruction = "후보를 검토하고 가장 원하는 곳 하나를 propose 한다."
     else:
-        rids, actions = s.shortlist, "support | object | counter_propose | concede (하드 제약 위반 시에만 veto)"
+        rids, actions = s.shortlist, "support | object | counter_propose | concede"
         leader = s.leader(rnd)
         yes, no = s.votes(leader, rnd)
         instruction = (f"현재 선두 후보는 {leader} {s.candidates[leader]['name']}이다 "
