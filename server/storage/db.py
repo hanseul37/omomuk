@@ -47,13 +47,16 @@ def db_name(target=None) -> str:
     return urlsplit(db_url(target)).path.lstrip("/")
 
 
+KEEP_DATABASES = {"lunch", "mlflow", "prefect", "langfuse", "postgres", "template0", "template1"}
+
+
 def recreate_database(target, template: str | None = None) -> str:
     """데이터베이스를 지우고 새로 만든다 (시뮬레이션·테스트용, 운영 DB에 쓰지 않는다). 주소를 돌려준다.
     template이 없으면 Alembic으로 최신 스키마까지 올린다."""
     import psycopg
     name = db_name(target)
-    if name == db_name():
-        raise ValueError(f"지금 쓰는 DB({name})는 지울 수 없어요")
+    if name == db_name() or name in KEEP_DATABASES:  # 데모 모드에서 --db lunch를 잘못 주면 운영 DB가 지워진다
+        raise ValueError(f"{name} DB는 지울 수 없어요")
     with psycopg.connect(db_url("postgres"), autocommit=True) as admin:
         admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
         admin.execute(f'CREATE DATABASE "{name}"' + (f' TEMPLATE "{template}"' if template else ""))
