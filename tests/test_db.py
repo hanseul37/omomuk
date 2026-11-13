@@ -64,3 +64,14 @@ def test_operational_databases_are_never_recreated():
     for name in ("lunch", "mlflow", "prefect"):
         with pytest.raises(ValueError):
             recreate_database(name)
+
+
+def test_feedback_saved_twice_keeps_one_row(conn):
+    """저장 버튼을 두 번 눌러도 별점은 협상·사람마다 한 행 (학습에서 두 번 세지 않게)."""
+    from server.storage.db import save_feedback
+    seed(conn)
+    nid = conn.execute("INSERT INTO negotiations (participants, status, source) VALUES ('[]', 'agreed', 'real') "
+                       "RETURNING id").fetchone()[0]
+    save_feedback(conn, nid, "u_minho", 3)
+    save_feedback(conn, nid, "u_minho", 5)
+    assert conn.execute("SELECT satisfaction FROM feedback WHERE negotiation_id = ?", (nid,)).fetchall() == [(5,)]

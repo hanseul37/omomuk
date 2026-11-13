@@ -548,3 +548,12 @@
 - 시뮬레이션용 DB를 지우고 새로 만드는 `recreate_database`는 지금 쓰는 DB 하나만 막았습니다. 데모 모드에서 `lunch simulate --db lunch`를 잘못 주면 `lunch`가 `DROP DATABASE ... WITH (FORCE)`로 지워질 수 있었습니다.
 - **해결**: 백업은 `lunch`를 항상 포함하고, 지금 쓰는 DB가 다르면 그것도 뜹니다. 둘 다 올리기 전에 되살려 행 수를 확인합니다. `recreate_database`는 `lunch`·`mlflow`·`prefect`·`langfuse`·`postgres`를 이름만 보고 거부합니다.
 - **결과**: 실행 중인 scheduler 컨테이너에서 `lunch db backup`이 `lunch`·`lunch_demo`·`mlflow` 3개를 올렸습니다(복원 확인 표 15개). 운영 DB 이름을 거부하는 테스트를 추가했습니다.
+
+---
+
+## 41. 별점이 두 번 저장될 수 있었고, 협상 번호로 찾는 표에 인덱스가 없었음
+**문제**: 코드 점검에서 찾았습니다(실제 DB에 겹친 별점은 0건).
+- 별점 저장은 "지우고 새로 넣기"였고 (협상, 사람) 유일 제약이 없었습니다. 저장 버튼을 빠르게 두 번 누르면 두 요청이 같이 지울 행을 못 찾고 둘 다 넣어, 학습에서 그 별점이 두 번 세어질 수 있었습니다.
+- Postgres는 외래 키에 인덱스를 자동으로 만들지 않습니다. `messages`·`predictions`·`concessions`를 `negotiation_id`로 찾을 때마다 표 전체를 훑었습니다(시뮬레이션은 협상마다 이 표들을 갱신하고, 실시간 중계는 발언을 거듭 조회).
+- **해결**: 마이그레이션 0010에서 `feedback (negotiation_id, user_id)` 유일 제약(겹친 행은 마지막 것만 남김)과 세 표의 `negotiation_id` 인덱스를 추가했습니다. 별점 저장은 `ON CONFLICT DO UPDATE` 한 문장으로 바꾸고, 화면의 저장 버튼은 저장하는 동안 막습니다.
+- **결과**: `lunch`·`lunch_demo`를 0010으로 올렸습니다. 두 번 저장해도 한 행이 남는 테스트를 추가했습니다.

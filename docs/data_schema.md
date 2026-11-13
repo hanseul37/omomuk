@@ -63,9 +63,11 @@ Postgres를 씁니다. 스키마의 원본은 `server/storage/migrations`이고,
 - features (예측할 때 쓴 피처 JSON), feature_version (피처 목록 해시), role (serve: 협상에 쓴 점수 | shadow: 비교용 기록)
 - 한 협상에서 참여자 × 후보(9곳)마다 한 행입니다. 5명이면 serve 45행, shadow 모델이 있으면 shadow 45행이 더 남습니다.
   점심 뒤 별점(feedback)을 같은 협상·사람의 결과 식당 행과 이어 붙여 예측이 얼마나 맞았는지 잽니다.
+- messages·predictions·concessions는 negotiation_id에 인덱스가 있습니다 (협상 하나의 발언·예측을 바로 찾는다).
 
 ## feedback
 - id, negotiation_id, user_id, satisfaction (1~5), menu_item_id (먹은 메뉴, 선택), source (real | sim), created_at
+- (negotiation_id, user_id)는 하나뿐입니다. 다시 저장하면 덮어씁니다.
 
 ## menu_items: 팀원이 쌓는 메뉴판
 카카오 API는 메뉴·가격을 주지 않아서, 팀원이 직접 쌓습니다.

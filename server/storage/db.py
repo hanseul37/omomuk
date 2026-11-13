@@ -173,9 +173,11 @@ def save_feedback(conn: Connection, negotiation_id: int, user_id: str, satisfact
                   source: str = "real", menu_item_id: int | None = None) -> None:
     """만족도(1~5)와 먹은 메뉴를 저장한다. 같은 사람·협상에 다시 저장하면 덮어쓴다."""
     with conn:
-        conn.execute("DELETE FROM feedback WHERE negotiation_id = ? AND user_id = ?", (negotiation_id, user_id))
         conn.execute("INSERT INTO feedback (negotiation_id, user_id, satisfaction, source, menu_item_id) "
-                     "VALUES (?, ?, ?, ?, ?)", (negotiation_id, user_id, satisfaction, source, menu_item_id))
+                     "VALUES (?, ?, ?, ?, ?) ON CONFLICT (negotiation_id, user_id) DO UPDATE SET "
+                     "satisfaction = excluded.satisfaction, source = excluded.source, menu_item_id = excluded.menu_item_id, "
+                     "created_at = excluded.created_at",
+                     (negotiation_id, user_id, satisfaction, source, menu_item_id))
 
 
 def add_menu_item(conn: Connection, restaurant_id: str, name: str, price: int | None = None,
