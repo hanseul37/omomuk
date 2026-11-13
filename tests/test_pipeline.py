@@ -87,6 +87,8 @@ def test_challenger_goes_to_shadow_then_wins_on_real_ratings(sim_db):
     second = run(db, tmp, min_new=0, margin=-10, drift_aware=False)  # 관문은 무조건 통과
     assert second["status"] == "shadow" and champion() == first["version"]  # champion은 아직 그대로
     v = second["version"]
+    third = run(db, tmp, min_new=0, margin=-10, drift_aware=False)  # 판정 전에는 새 모델로 덮지 않는다
+    assert third["status"] == "skipped" and str(third["shadow_review"]["version"]) == str(v), third
     conn = connect(db)
     with conn:  # shadow가 실제 별점을 정확히 맞혔다고 치고 기록한다
         conn.execute(

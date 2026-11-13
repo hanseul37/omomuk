@@ -156,6 +156,10 @@ def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margi
               f"분포 변화 {drift['drifted'] or '없음'} → {'재학습 필요' if drift['retrain'] else '정상'}")
     if drift.get("skew", {}).get("skew_rate"):
         print(f"피처 어긋남: 기록값과 다시 계산한 값이 다른 예측 {drift['skew']['skew_rate']:.0%} {drift['skew']['features']}")
+    if review.get("status") == "waiting":  # 판정 중인 shadow를 새 모델로 덮으면 모은 별점이 0건부터 다시 시작한다
+        print(f"shadow v{review['version']} 판정 대기 (실제 별점 {review['labels']}/{shadow_min}건) → 재학습 안 함")
+        return {"status": "skipped", "labels": now, "champion_labels": before, "monitor": drift,
+                "shadow_review": review}
     since = drift_since(source) if drift_aware and before is not None else None
     if drift_aware and before is not None and drift.get("retrain") and not since:
         since = drift["current_from"]
