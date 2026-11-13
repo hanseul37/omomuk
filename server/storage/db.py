@@ -11,7 +11,7 @@ from server.storage.pg import PgConnection as Connection, Row
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
 TABLES = ["teams", "users", "profiles", "restaurants", "team_restaurants", "negotiations", "daily_notes",
-          "messages", "predictions", "feedback", "concessions", "daily_inputs", "menu_items", "whispers"]
+          "messages", "predictions", "feedback", "concessions", "daily_inputs", "menu_items", "whispers", "weekly_quotes"]
 DEFAULT_TEAM = "t_default"  # 여러 팀 이전부터 있던 데이터의 팀 (마이그레이션 0007), 시뮬레이션·테스트의 기본 팀
 MAX_MENU_NAME = 40
 MAX_PRICE = 1_000_000

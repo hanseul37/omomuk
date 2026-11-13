@@ -62,6 +62,8 @@ def main(argv=None) -> None:
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8700)
     sub.add_parser("worker", help="협상 워커: Redis 큐(REDIS_URL)에서 협상을 꺼내 실행한다")
+    qt = sub.add_parser("quote", help="이번 주 명대사를 팀마다 LLM으로 골라 둔다 (예약은 금요일 14:00)")
+    qt.add_argument("--week", help="그 주의 아무 날짜 (기본 오늘)")
     sub.add_parser("schedule", help="예약 실행 (Prefect): 평일 11:00 오늘 협상, 매일 02:00 재학습")
     ev = sub.add_parser("eval", help="LLM 평가: 고정 케이스로 실제 LLM 협상을 돌려 버전끼리 비교 (evals/)")
     ev.add_argument("--runs", type=int, default=1, help="케이스마다 몇 번 돌릴지 (LLM 응답이 매번 달라 평균을 낸다)")
@@ -152,6 +154,15 @@ def main(argv=None) -> None:
         import uvicorn
         from server.api import create_app
         return uvicorn.run(create_app(), host=args.host, port=args.port)
+    if args.cmd == "quote":
+        from server.daily import today
+        from server.schedule import active_teams
+        from server.stats import pick_quote, week_of
+        conn = connect()
+        for t in active_teams(conn):
+            q = pick_quote(conn, t, week_of(args.week or today()))
+            print(f"{t}: " + (f"{q['name']} \"{q['reason']}\" ({q['why']})" if q else "그 주 발언 없음"))
+        return
     if args.cmd == "worker":
         from server.worker import run_worker
         return run_worker()

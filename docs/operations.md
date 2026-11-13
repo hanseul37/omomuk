@@ -111,6 +111,7 @@ Langfuse 묶음(약 2.4GB)은 `docker compose stop`으로 꺼지지 않습니다
 - **매일 02:00 `lunch-retrain`(real)**: shadow 판정 → 드리프트(취향이 바뀌어 오차가 커졌나)·skew(피처 계산이 어긋났나) 감시 → 새 별점 50건 이상이거나 드리프트면 재학습(Optuna로 설정 30가지를 시험해 고름, `server/schedule.py`의 `TUNE_TRIALS`) → 관문 → shadow 배포
 - **매일 03:00 `db-backup`**: `lunch`·`mlflow`(데모 모드면 `lunch_demo`도) 데이터베이스를 `pg_dump`로 떠서 MinIO `backups` 버킷에 올립니다. 올리기 전에 앱 DB 백업을 임시 DB(`lunch_restore_check`)에 되살려 표마다 행 수가 같은지 확인하고, 14일 지난 백업은 지웁니다. 실패하면 운영 알림.
 - **매일 09:00 `schedule-check`**: 예약마다 앞으로 잡힌 실행이 있는지 봅니다. 예약이 활성이어도 스케줄러가 조용히 실패하면 실행이 안 생기기 때문입니다. 없으면 운영 알림.
+- **금요일 14:00 `weekly-quote`**: 팀마다 그 주 실제 협상 발언 중 명대사 하나를 LLM으로 골라 `weekly_quotes`에 둡니다(팀 기록 화면). 규칙 발언은 빼고, 발언이 없는 팀은 건너뜁니다. 바로 고르려면 `docker compose exec scheduler lunch quote`.
 - **일요일 05:00 `cleanup`**: 30일 지난 드리프트 리포트(`data/reports/drift-*.html`)와, 작업이 중간에 죽어 남은 임시 데이터베이스(`lunch_gate_*`, `lunch_restore_check`)를 지웁니다. 협상·예측·별점 행은 하루 수십 행이라 지우지 않습니다. 재학습과 드리프트 감시가 전 기록을 씁니다.
 - **월요일 06:00 `restaurants-sync`**: 팀마다 회사 근처 음식점을 카카오에서 다시 가져와 DB와 맞춥니다(추가·문 닫음·다시 엶·변경). 한 팀에서 한 번에 10% 넘게 사라지면 그 팀은 반영하지 않고 실패로 남습니다(다른 팀은 계속). `.env`의 `KAKAO_REST_API_KEY`가 필요하고, 기본 팀은 `COMPANY_ADDRESS`를 씁니다.
 - Prefect 화면의 Deployments에서 다음 실행 시각을 보고, "Run"으로 바로 실행할 수 있습니다.

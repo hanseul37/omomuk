@@ -118,6 +118,7 @@ flowchart TB
 | 재학습 파이프라인 | `pipeline.py` | DB, 레지스트리 | 감시 → 학습 → 관문 → 승격, 롤백(`lunch model rollback`) | champion 별칭 |
 | 감시 | `monitor.py` | 예측과 실제 별점, 발언 기록 | 드리프트: 최근 구간과 기준 구간 비교, HTML 리포트. LLM: 운영 협상의 규칙 대체율·API 실패율 | 재학습 필요 여부, 운영 알림 |
 | 알림 | `notify.py` | 협상 시작·결과, 실패·이상 | Teams 웹훅으로 Adaptive Card (팀용·운영용 주소 따로) | 보냈는지 여부 |
+| 팀 기록 | `stats.py` | 그 달 실제 협상·양보·발언·예측·귓속말·별점 | 이달의 배지(양보왕·설득왕·고집왕·소원성취·귓속말러), 자주 간 곳, 정한 방식, 주별 팀 평균 별점. 금요일에 명대사를 LLM으로 고름 | `GET /team/stats`, `weekly_quotes` |
 | 백업·정리 | `backup.py`, `cleanup.py` | `lunch`·`mlflow` DB | pg_dump → MinIO, 임시 DB에 복원해 행 수 확인, 오래된 백업·리포트·남은 임시 DB 삭제 | 백업 파일 목록 |
 | 시뮬레이터 | `simulate.py` | seed, 일수 | 숨은 취향을 가진 가상 팀으로 협상·별점 생성 (LLM 0회) | `lunch_sim` DB (source=sim) |
 

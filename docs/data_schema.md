@@ -86,6 +86,10 @@ Postgres를 씁니다. 스키마의 원본은 `server/storage/migrations`이고,
 ## concessions
 - user_id, negotiation_id, points, created_at
 
+## weekly_quotes: 이번 주 명대사
+- team_id, week (그 주 월요일 날짜), negotiation_id, agent, reason (발언), why (LLM이 고른 이유), created_at. (team_id, week)마다 하나
+- 금요일 14:00 예약이 그 주 실제 협상 발언 중 하나를 고릅니다. 팀 기록 화면에 보입니다.
+
 ## whispers: 협상 중 귓속말
 - id, negotiation_id, user_id, kind (concede | hold | text), text (글일 때, 100자), used_round (반영한 라운드, 아직이면 NULL), created_at
 - 협상은 기다리지 않고 다음 그 사람 차례에 한 번 반영합니다. 개입한 협상과 안 한 협상을 비교할 때 씁니다.

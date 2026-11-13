@@ -36,6 +36,12 @@ export type Detail = {
   negotiation: NegotiationRow; messages: MessageRow[]; candidates: Record<string, Restaurant>
   predictions: [string, string, number][]; concessions: Record<string, number>; whispers?: Whisper[]
 }
+export type Badge = { key: string; title: string; emoji: string; desc: string; user_id: string; count: number }
+export type Stats = {
+  month: string; negotiations: number; agreed: number; decided: number; avg_rounds: number | null
+  places: { name: string; count: number }[]; weekly: { week: string; avg: number; ratings: number }[]
+  badges: Badge[]; quote: { week: string; agent: string; name: string; reason: string; why: string | null } | null
+}
 export type Profile = {
   name: string; negotiation_style: Style; hard_constraints: { allergies?: string[]; never?: string[] }
   preferences: { categories?: string[]; tastes?: string[]; character?: string }; private: Record<string, string>
@@ -105,6 +111,7 @@ export const api = {
   saveProfile: (p: Omit<Profile, 'private'> & { private: Record<string, string> }) => call<{ id: string }>('PUT', '/me/profile', p),
   negotiations: () => call<NegotiationRow[]>('GET', '/negotiations'),
   detail: (nid: number) => call<Detail>('GET', `/negotiations/${nid}/detail`),
+  stats: (month: string) => call<Stats>('GET', '/team/stats', undefined, { month }),
   whisper: (nid: number, kind: Whisper['kind'], text?: string) =>
     call<{ saved: boolean }>('POST', `/negotiations/${nid}/whisper`, { kind, text }),
   start: (body: { users?: string[]; date?: string; force?: boolean }) =>

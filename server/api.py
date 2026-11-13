@@ -324,6 +324,13 @@ def create_app() -> FastAPI:
             teams.new_invite(conn, m["team_id"])  # 내보낸 사람이 예전 초대 링크로 바로 다시 들어오지 못하게
         return {"removed": True}
 
+    @app.get("/team/stats")
+    def get_stats(month: str | None = Query(None, pattern=r"^\d{4}-\d{2}$"), m: dict = Depends(member)):
+        """팀 기록: 그 달(기본 이번 달)의 배지·자주 간 식당·정한 방식·주별 팀 평균 별점·최근 명대사."""
+        from server.stats import team_stats
+        with db() as conn:
+            return team_stats(conn, m["team_id"], month or today()[:7])
+
     @app.post("/team/invite")
     def renew_invite(m: dict = Depends(member)):
         with db() as conn:

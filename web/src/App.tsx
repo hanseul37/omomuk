@@ -3,11 +3,12 @@ import { api, type Day, type Me, type Meta, type Pending, type User } from './ap
 import { afterLunch, dayLabel } from './lib'
 import { Login, Onboarding } from './Onboarding'
 import { faces, History, Home, Prefs, ProfileForm, Rate } from './screens'
+import { TeamStats } from './Stats'
 import { inviteLink, TeamSettings } from './Team'
 import { ToastHost, useToast } from './ui'
 
-type Tab = 'home' | 'prefs' | 'history' | 'rate' | 'me' | 'team'
-const TABS: [Tab, string][] = [['home', '오늘'], ['prefs', '내 취향'], ['history', '지난 점심'], ['rate', '별점'], ['me', '내 프로필'], ['team', '팀 설정']]
+type Tab = 'home' | 'prefs' | 'history' | 'stats' | 'rate' | 'me' | 'team'
+const TABS: [Tab, string][] = [['home', '오늘'], ['prefs', '내 취향'], ['history', '지난 점심'], ['stats', '팀 기록'], ['rate', '별점'], ['me', '내 프로필'], ['team', '팀 설정']]
 
 export default function App() {
   return <ToastHost><Shell /></ToastHost>
@@ -73,6 +74,7 @@ function Shell() {
       {tab === 'home' && <Home meta={meta} me={me} users={users} names={names} face={face} day={day} reload={reload} />}
       {tab === 'prefs' && <div className="max-w-3xl"><Prefs meta={meta} me={me} names={names} day={day} reload={reload} /></div>}
       {tab === 'history' && <History me={me} names={names} face={face} />}
+      {tab === 'stats' && <TeamStats meta={meta} names={names} face={face} />}
       {tab === 'rate' && <Rate pending={pending} reload={reload} />}
       {tab === 'me' && <div className="max-w-4xl"><ProfileForm meta={meta} onSaved={() => { reload(); toast('저장했어요.') }} /></div>}
       {tab === 'team' && <TeamSettings me={me} members={users} onChanged={reload} />}
