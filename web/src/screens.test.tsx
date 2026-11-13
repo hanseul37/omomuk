@@ -98,6 +98,21 @@ describe('팀 들어가기와 취향', () => {
   })
 })
 
+describe('칭호', () => {
+  it('그 달 배지가 대화의 이름 밑에 칭호로, 여러 개면 모두', async () => {
+    vi.spyOn(api, 'stats').mockResolvedValue({ month: '2026-08', negotiations: 1, agreed: 1, decided: 0, avg_rounds: 2,
+      places: [], weekly: [], quote: null, badges: [
+        { key: 'concede', title: '양보왕', emoji: '🕊️', desc: '양보 포인트', user_id: 'a', count: 2 },
+        { key: 'stubborn', title: '고집왕', emoji: '🪨', desc: '반대·절충안', user_id: 'a', count: 3 }] })
+    const base = detail('agreed')
+    const d: Detail = { ...base, negotiation: { ...base.negotiation, context: JSON.stringify({ date: '2026-08-03', shortlist: ['x', 'y'] }) } }
+    render(<Transcript d={d} names={names} me="b" />)
+    expect(await screen.findByText('🕊️ 양보왕')).toBeTruthy()
+    expect(screen.getByText('🪨 고집왕')).toBeTruthy()
+    expect(api.stats).toHaveBeenCalledWith('2026-08')
+  })
+})
+
 describe('팀 기록', () => {
   it('배지·명대사·자주 간 곳을 보이고, 기록이 없는 달은 빈 화면', async () => {
     const stats = vi.spyOn(api, 'stats').mockImplementation(async (month) => month === '2026-11'

@@ -1,8 +1,29 @@
 import { useEffect, useState } from 'react'
-import { api, type Meta, type Stats } from './api'
+import { api, type Badge, type Meta, type Stats } from './api'
 import { Empty } from './ui'
 
 type Names = Record<string, string>
+
+const titleCache = new Map<string, Promise<Record<string, Badge[]>>>()
+
+/** 그 달 배지를 사람별 칭호로 (협상 대화에서 이름 밑에). 달마다 한 번만 부른다. 실패하면 칭호 없이. */
+export function useTitles(month: string | undefined) {
+  const [titles, setTitles] = useState<Record<string, Badge[]>>({})
+  useEffect(() => {
+    if (!month) return
+    let alive = true
+    if (!titleCache.has(month)) {
+      titleCache.set(month, api.stats(month).then((s) => {
+        const by: Record<string, Badge[]> = {}
+        for (const b of s.badges) (by[b.user_id] ??= []).push(b)
+        return by
+      }).catch(() => { titleCache.delete(month); return {} }))
+    }
+    titleCache.get(month)!.then((t) => alive && setTitles(t))
+    return () => { alive = false }
+  }, [month])
+  return titles
+}
 
 const shiftMonth = (month: string, by: number) => {
   const [y, m] = month.split('-').map(Number)

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, ApiError, type Detail, type Message, type Restaurant, type Whisper } from './api'
+import { api, ApiError, type Badge, type Detail, type Message, type Restaurant, type Whisper } from './api'
 import { avatar, categoryIcon, dayLabel, leaderOf, markNames, parseJSON, shortName, standings, STATUS } from './lib'
+import { useTitles } from './Stats'
 import { Button, Seal, useToast } from './ui'
 
 type Names = Record<string, string>
@@ -69,10 +70,11 @@ export function Ticket({ d, names }: { d: Detail; names: Names }) {
 }
 
 /** 라운드 하나: 지금 선두(또는 판정)와 사람들의 발언. 내 대리인은 오른쪽. */
-function Round({ rnd, upto, order, names, face, candidates, shortlist, me, details, freshFrom, verdict, whispered }: {
+function Round({ rnd, upto, order, names, face, candidates, shortlist, me, details, freshFrom, verdict, whispered, titles }: {
   rnd: number; upto: Message[]; order: string[]; names: Names; face?: Record<string, string>; candidates: Record<string, Restaurant>
   shortlist: string[]; me: string | null; details?: boolean; freshFrom?: number
   whispered?: Set<string> // 이 라운드에 주인의 귓속말을 반영한 사람
+  titles?: Record<string, Badge[]> // 그 달 배지 = 칭호
   verdict?: string // 중재자가 정한 식당 (판정으로 끝난 협상의 마지막 라운드): 선두 대신 판정을 보인다
 }) {
   const said = new Map(upto.filter((m) => m.round === rnd && m.agent !== 'mediator').map((m) => [m.agent, m]))
@@ -104,6 +106,10 @@ function Round({ rnd, upto, order, names, face, candidates, shortlist, me, detai
                   {m && whispered?.has(u) && <span title="주인의 귓속말을 반영했어요" className="rounded-full bg-[#EEF0FF] px-2 py-0.5 text-[.72rem] font-bold text-[#4B4FC4]">🤫 귓속말</span>}
                   {m?.persuaded_by && <span title={m.persuaded_by} className="rounded-full bg-[#FDECEC] px-2 py-0.5 text-[.72rem] font-bold text-[#D22E2E]">설득됨</span>}
                 </div>
+                {titles?.[u]?.length ? <div className={`mb-1 flex flex-wrap gap-1 ${mine ? 'justify-end' : ''}`}>
+                  {titles[u].map((b) => <span key={b.key} title={`이달의 ${b.title} (${b.desc})`}
+                    className="rounded-full bg-[#FFF4D6] px-2 py-0.5 text-[.7rem] font-bold text-[#9A6B00]">{b.emoji} {b.title}</span>)}
+                </div> : null}
                 {m ? (
                   <div className={`rounded-3xl px-4 py-3 leading-relaxed ${mine ? 'rounded-tr-md bg-[#FFF1E8]' : 'rounded-tl-md bg-fill'}`}>
                     {!m.reason.includes(shortName(candidates[m.target_restaurant_id].name)) &&
@@ -179,10 +185,11 @@ export function Transcript({ d, names, face, me, details = false, freshFrom }: {
   const last = rounds.at(-1)
   const judge = msgs.find((m) => m.agent === 'mediator')
   const whispers = d.whispers ?? []
+  const titles = useTitles((parseJSON<{ date?: string }>(neg.context, {}).date ?? neg.created_at).slice(0, 7))
   const round = (r: number) => (
     <Round rnd={r} upto={msgs.filter((m) => m.round <= r)} order={order} names={names} face={face} candidates={d.candidates}
       shortlist={shortlist} me={me} details={details} freshFrom={r === last ? freshFrom : undefined}
-      whispered={new Set(whispers.filter((w) => w.round === r).map((w) => w.user_id))}
+      whispered={new Set(whispers.filter((w) => w.round === r).map((w) => w.user_id))} titles={titles}
       verdict={r === last && neg.status === 'decided' ? neg.result_restaurant_id ?? undefined : undefined} />)
   return (
     <div className="space-y-4">
