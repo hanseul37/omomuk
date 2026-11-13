@@ -381,16 +381,20 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
     msgs = [{"role": "system", "content": prompt},
             {"role": "user", "content": f"{rnd}라운드 {u['name']}의 발언을 JSON 하나로 출력해."}]
     rule = rule_message(uid, rnd, s, st)
-    try:
-        obj, usage = chat_json("agent", msgs, Message, mock_obj=rule, check=make_check(uid, rnd, s, st),
-                               name=f"{s.users[uid]['name']} R{rnd}")
-    except LLMFormatError as e:  # 재시도해도 규칙을 못 지키면 협상을 멈추지 않고 규칙 기반 발언으로 대신한다
-        obj, usage = rule, e.usage | {"fallback": "format", "violation": (e.usage.get("violations") or [None])[-1]}
-        print(f"[규칙 대체] {uid} R{rnd}: {e}", file=sys.stderr)  # 운영 로그에서 LLM이 어떤 규칙을 자주 어기는지 본다
-    except APIError as e:  # 백오프 재시도 뒤에도 API가 실패하면 그 차례만 규칙 발언으로 (협상은 멈추지 않는다)
-        obj, usage = rule, {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": "api-error", "attempts": 0,
-                            "fallback": "api"}
-        print(f"[규칙 대체] {uid} R{rnd}: API 실패 {e}", file=sys.stderr)
+    api_fallback = {"tokens_in": 0, "tokens_out": 0, "latency_ms": 0, "model": "api-error", "attempts": 0,
+                    "fallback": "api"}
+    if s.api_down:  # 차례마다 백오프 재시도(약 1분)를 다시 기다리면 5명×6라운드가 작업 시간 제한(15분)을 넘는다
+        obj, usage = rule, api_fallback
+    else:
+        try:
+            obj, usage = chat_json("agent", msgs, Message, mock_obj=rule, check=make_check(uid, rnd, s, st),
+                                   name=f"{s.users[uid]['name']} R{rnd}")
+        except LLMFormatError as e:  # 재시도해도 규칙을 못 지키면 협상을 멈추지 않고 규칙 기반 발언으로 대신한다
+            obj, usage = rule, e.usage | {"fallback": "format", "violation": (e.usage.get("violations") or [None])[-1]}
+            print(f"[규칙 대체] {uid} R{rnd}: {e}", file=sys.stderr)  # 운영 로그에서 LLM이 어떤 규칙을 자주 어기는지 본다
+        except APIError as e:  # 백오프 재시도 뒤에도 API가 실패하면 규칙 발언으로 (협상은 멈추지 않는다)
+            obj, usage, s.api_down = rule, api_fallback, True
+            print(f"[규칙 대체] {uid} R{rnd}: API 실패 {e}", file=sys.stderr)
     # score는 LLM이 적은 값 대신 코드가 계산한 그 사람의 예상 만족도(1~5)로 둔다.
     return obj.model_copy(update={"agent": uid, "round": rnd,
                                   "score": round(s.preds[(uid, obj.target_restaurant_id)], 1),

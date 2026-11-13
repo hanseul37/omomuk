@@ -164,10 +164,14 @@ def test_10_falls_back_to_rule_when_llm_keeps_failing(conn, monkeypatch):
     import httpx
     from openai import APIConnectionError
 
+    calls = []
+
     def down(*a, **k):  # 백오프 재시도 뒤에도 API가 실패
+        calls.append(1)
         raise APIConnectionError(request=httpx.Request("POST", "https://example.invalid"))
     monkeypatch.setattr(agents, "chat_json", down)
     assert engine.run_negotiation(conn, ALL)["status"] in ("agreed", "decided")
+    assert len(calls) == 1  # 한 번 실패하면 남은 차례는 기다리지 않는다 (차례마다 약 1분 백오프)
 
 
 def test_11_reason_must_be_korean():
