@@ -539,3 +539,12 @@
 - **원인**: 화면은 선택지 버튼으로만 값을 만들어 문제가 없었지만, 서버는 형식을 검사하지 않았습니다.
 - **해결**: 한마디 해석 형식(`note.NoteAnswers`)에 캐릭터·한마디·빠지기를 더한 `note.DayInput`으로만 받습니다. 선택지 밖 값은 422로 거부하고, 화면이 돌려보내는 `note_parsed`·`note_usage`는 서버가 다시 채우므로 버립니다.
 - **결과**: 잘못된 값 4가지가 422로 막히고 기존 입력이 그대로인 것을 `test_screen_endpoints`로 확인했습니다.
+
+---
+
+## 40. 데모 모드인 동안 운영 DB가 백업되지 않았고, 시뮬레이션이 운영 DB를 지울 수 있었음
+**문제**: 코드 점검에서 데이터를 잃을 수 있는 두 가지를 찾았습니다(실제로 잃은 적은 없음).
+- 새벽 백업은 "지금 앱이 쓰는 DB"만 떴습니다. 앱이 `LUNCH_DB=lunch_demo`로 데모 DB를 보는 동안, 실제 팀·카카오 연결이 있는 `lunch`는 백업되지 않았습니다. 문서는 `lunch`를 백업한다고 적고 있었습니다.
+- 시뮬레이션용 DB를 지우고 새로 만드는 `recreate_database`는 지금 쓰는 DB 하나만 막았습니다. 데모 모드에서 `lunch simulate --db lunch`를 잘못 주면 `lunch`가 `DROP DATABASE ... WITH (FORCE)`로 지워질 수 있었습니다.
+- **해결**: 백업은 `lunch`를 항상 포함하고, 지금 쓰는 DB가 다르면 그것도 뜹니다. 둘 다 올리기 전에 되살려 행 수를 확인합니다. `recreate_database`는 `lunch`·`mlflow`·`prefect`·`langfuse`·`postgres`를 이름만 보고 거부합니다.
+- **결과**: 실행 중인 scheduler 컨테이너에서 `lunch db backup`이 `lunch`·`lunch_demo`·`mlflow` 3개를 올렸습니다(복원 확인 표 15개). 운영 DB 이름을 거부하는 테스트를 추가했습니다.
