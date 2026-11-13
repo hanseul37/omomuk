@@ -70,7 +70,6 @@ Langfuse 묶음(약 2.4GB)은 `docker compose stop`으로 꺼지지 않습니다
 ### 백업과 복원
 - 바로 백업: `docker compose exec scheduler lunch db backup`
 - 백업 목록은 MinIO 콘솔(http://localhost:9001) → `backups` 버킷. 파일 이름은 `{DB}/{UTC 시각}.dump`입니다.
-- 마지막 백업 하나는 저장소의 `backups/` 폴더(`BACKUP_HOST_DIR`로 바꿈)에도 `{DB}.dump`로 덮어써 둡니다. MinIO는 DB와 같은 WSL 가상 디스크에 있어서, `docker compose down -v`나 가상 디스크 손상 때는 이 폴더의 파일로 되살립니다.
 - 되살리기 (앱을 멈추고, 받은 파일이 `lunch.dump`일 때)
   ```
   docker compose stop ui api worker scheduler predictor

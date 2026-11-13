@@ -14,4 +14,3 @@ data/*.db-journal
 data/reports/
 evals/results/
 .prefect/
-backups/

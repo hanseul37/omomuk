@@ -72,8 +72,6 @@ services:
       BACKUP_S3_ENDPOINT: http://minio:9000  # 백업은 MinIO backups 버킷
       AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minio}
       AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-lunch-minio}
-      BACKUP_COPY_DIR: /backups  # MinIO도 DB와 같은 WSL 디스크라, 마지막 백업 하나는 Windows 폴더에도 둔다
-    volumes: [reports:/app/data/reports, "${BACKUP_HOST_DIR:-./backups}:/backups"]
     depends_on: {<<: *lunch-deps, prefect-server: {condition: service_healthy}, mlflow: {condition: service_healthy}}
 
   # ---------- MLOps ----------

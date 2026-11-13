@@ -5,7 +5,6 @@
 되살리기: docs/operations.md '백업과 복원'
 """
 import os
-import shutil
 import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -85,8 +84,6 @@ def backup(databases=None, client=None, now: datetime | None = None) -> dict:
             key = f"{name}/{stamp}.dump"
             client.upload_file(str(dump), BUCKET, key)
             uploaded.append(key)
-            if copy_dir := os.environ.get("BACKUP_COPY_DIR"):  # 마지막 백업 하나는 WSL 디스크 밖(Windows 폴더)에도
-                shutil.copy(dump, Path(copy_dir) / f"{name}.dump")
     keys = [o["Key"] for page in client.get_paginator("list_objects_v2").paginate(Bucket=BUCKET)
             for o in page.get("Contents", [])]
     deleted = expired(keys, now)
