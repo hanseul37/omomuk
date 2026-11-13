@@ -30,9 +30,11 @@ export type NegotiationRow = {
   result_restaurant_id: string | null; restaurant?: string | null; total_tokens?: number
   llm_models?: string; prompt_version?: string; predictor_version?: string
 }
+/** 협상 중 귓속말. round는 반영된 라운드(아직이면 null), text는 내가 보낸 것만 온다. */
+export type Whisper = { user_id: string; kind: 'concede' | 'hold' | 'text'; round: number | null; text: string | null }
 export type Detail = {
   negotiation: NegotiationRow; messages: MessageRow[]; candidates: Record<string, Restaurant>
-  predictions: [string, string, number][]; concessions: Record<string, number>
+  predictions: [string, string, number][]; concessions: Record<string, number>; whispers?: Whisper[]
 }
 export type Profile = {
   name: string; negotiation_style: Style; hard_constraints: { allergies?: string[]; never?: string[] }
@@ -103,6 +105,8 @@ export const api = {
   saveProfile: (p: Omit<Profile, 'private'> & { private: Record<string, string> }) => call<{ id: string }>('PUT', '/me/profile', p),
   negotiations: () => call<NegotiationRow[]>('GET', '/negotiations'),
   detail: (nid: number) => call<Detail>('GET', `/negotiations/${nid}/detail`),
+  whisper: (nid: number, kind: Whisper['kind'], text?: string) =>
+    call<{ saved: boolean }>('POST', `/negotiations/${nid}/whisper`, { kind, text }),
   start: (body: { users?: string[]; date?: string; force?: boolean }) =>
     call<{ job_id: string }>('POST', '/negotiations', body),
   job: (id: string) => call<Job>('GET', `/jobs/${id}`),

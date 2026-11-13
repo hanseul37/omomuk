@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, type Detail, type Message, type Restaurant } from './api'
+import { api, ApiError, type Detail, type Message, type Restaurant, type Whisper } from './api'
 import { avatar, categoryIcon, dayLabel, leaderOf, markNames, parseJSON, shortName, standings, STATUS } from './lib'
-import { Seal } from './ui'
+import { Button, Seal, useToast } from './ui'
 
 type Names = Record<string, string>
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '…' : s)
@@ -69,9 +69,10 @@ export function Ticket({ d, names }: { d: Detail; names: Names }) {
 }
 
 /** 라운드 하나: 지금 선두(또는 판정)와 사람들의 발언. 내 대리인은 오른쪽. */
-function Round({ rnd, upto, order, names, face, candidates, shortlist, me, details, freshFrom, verdict }: {
+function Round({ rnd, upto, order, names, face, candidates, shortlist, me, details, freshFrom, verdict, whispered }: {
   rnd: number; upto: Message[]; order: string[]; names: Names; face?: Record<string, string>; candidates: Record<string, Restaurant>
   shortlist: string[]; me: string | null; details?: boolean; freshFrom?: number
+  whispered?: Set<string> // 이 라운드에 주인의 귓속말을 반영한 사람
   verdict?: string // 중재자가 정한 식당 (판정으로 끝난 협상의 마지막 라운드): 선두 대신 판정을 보인다
 }) {
   const said = new Map(upto.filter((m) => m.round === rnd && m.agent !== 'mediator').map((m) => [m.agent, m]))
@@ -100,6 +101,7 @@ function Round({ rnd, upto, order, names, face, candidates, shortlist, me, detai
                 <div className="mb-1 flex items-center gap-1.5 text-sm">
                   <b className={mine ? 'text-mine' : ''}>{names[u] ?? u}</b>
                   {m && <Seal action={m.action} size="sm" fresh={!!fresh} />}
+                  {m && whispered?.has(u) && <span title="주인의 귓속말을 반영했어요" className="rounded-full bg-[#EEF0FF] px-2 py-0.5 text-[.72rem] font-bold text-[#4B4FC4]">🤫 귓속말</span>}
                   {m?.persuaded_by && <span title={m.persuaded_by} className="rounded-full bg-[#FDECEC] px-2 py-0.5 text-[.72rem] font-bold text-[#D22E2E]">설득됨</span>}
                 </div>
                 {m ? (
@@ -116,6 +118,39 @@ function Round({ rnd, upto, order, names, face, candidates, shortlist, me, detai
             </li>)
         })}
       </ul>
+    </div>
+  )
+}
+
+/** 진행 중인 협상에서 내 에이전트에게 귓속말. 협상은 기다리지 않고, 다음 내 차례에 한 번 반영된다. */
+function WhisperBox({ nid, waiting }: { nid: number; waiting: number }) {
+  const toast = useToast()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const send = async (kind: Whisper['kind'], body?: string) => {
+    setBusy(true)
+    try {
+      await api.whisper(nid, kind, body)
+      setText('')
+      toast('귓속말을 보냈어요. 다음 내 차례에 반영돼요.')
+    } catch (e) { toast((e as ApiError).message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="card p-5">
+      <p className="font-bold">🤫 내 에이전트에게 귓속말</p>
+      <p className="mt-0.5 text-sm text-muted">
+        다음 내 차례에 한 번 반영돼요. 내용은 다른 사람에게 보이지 않아요.{waiting > 0 && ` 반영을 기다리는 귓속말 ${waiting}개`}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button kind="soft" disabled={busy} onClick={() => send('concede')}>양보해도 돼</Button>
+        <Button kind="soft" disabled={busy} onClick={() => send('hold')}>끝까지 버텨</Button>
+      </div>
+      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send('text', text.trim()) }}>
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={100} aria-label="귓속말 내용"
+          placeholder="예: 민호님한테 우동 있다고 말해 줘"
+          className="min-w-0 flex-1 rounded-xl border-2 border-transparent bg-fill px-3 py-2.5 outline-none focus:border-brand focus:bg-white" />
+        <Button disabled={busy || !text.trim()}>보내기</Button>
+      </form>
     </div>
   )
 }
@@ -143,15 +178,19 @@ export function Transcript({ d, names, face, me, details = false, freshFrom }: {
   const rounds = [...new Set(msgs.filter((m) => m.agent !== 'mediator').map((m) => m.round))].sort((a, b) => a - b)
   const last = rounds.at(-1)
   const judge = msgs.find((m) => m.agent === 'mediator')
+  const whispers = d.whispers ?? []
   const round = (r: number) => (
     <Round rnd={r} upto={msgs.filter((m) => m.round <= r)} order={order} names={names} face={face} candidates={d.candidates}
       shortlist={shortlist} me={me} details={details} freshFrom={r === last ? freshFrom : undefined}
+      whispered={new Set(whispers.filter((w) => w.round === r).map((w) => w.user_id))}
       verdict={r === last && neg.status === 'decided' ? neg.result_restaurant_id ?? undefined : undefined} />)
   return (
     <div className="space-y-4">
       {neg.result_restaurant_id && <Ticket d={d} names={names} />}
       {neg.status === 'failed' && <p className="card px-6 py-4 font-semibold text-seal">이 협상은 중간에 멈췄어요.</p>}
       {last !== undefined && round(last)}
+      {neg.status === 'running' && me && order.includes(me) &&
+        <WhisperBox nid={neg.id} waiting={whispers.filter((w) => w.user_id === me && w.round == null).length} />}
       {judge && <div className="card px-6 py-4 leading-relaxed">
         <p className="mb-1 text-sm font-bold text-[#9A6B00]">⚖️ 중재자: {d.candidates[judge.target_restaurant_id].name}</p>
         <Speech text={judge.reason} names={names} candidates={d.candidates} /></div>}

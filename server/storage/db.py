@@ -11,7 +11,7 @@ from server.storage.pg import PgConnection as Connection, Row
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
 TABLES = ["teams", "users", "profiles", "restaurants", "team_restaurants", "negotiations", "daily_notes",
-          "messages", "predictions", "feedback", "concessions", "daily_inputs", "menu_items"]
+          "messages", "predictions", "feedback", "concessions", "daily_inputs", "menu_items", "whispers"]
 DEFAULT_TEAM = "t_default"  # 여러 팀 이전부터 있던 데이터의 팀 (마이그레이션 0007), 시뮬레이션·테스트의 기본 팀
 MAX_MENU_NAME = 40
 MAX_PRICE = 1_000_000
@@ -327,6 +327,26 @@ def negotiation_on(conn: Connection, day: str, team: str = DEFAULT_TEAM) -> Row 
     return conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') AND team_id = ? "
                         "AND context::jsonb ->> 'date' = ? AND (context::jsonb ->> 'test') IS DISTINCT FROM 'true' "
                         "ORDER BY id DESC LIMIT 1", (team, day)).fetchone()
+
+
+def add_whisper(conn: Connection, negotiation_id: int, user_id: str, kind: str, text: str | None = None) -> None:
+    with conn:
+        conn.execute("INSERT INTO whispers (negotiation_id, user_id, kind, text) VALUES (?, ?, ?, ?)",
+                     (negotiation_id, user_id, kind, text))
+
+
+def take_whisper(conn: Connection, negotiation_id: int, user_id: str, rnd: int) -> dict | None:
+    """이번 차례에 반영할 귓속말: {kind, text}. 버튼(양보·버티기)은 마지막 것, 글은 모두 이어 붙인다.
+    1라운드는 각자 제안만 하므로 버튼은 2라운드까지 남겨 둔다. 읽은 귓속말에는 반영한 라운드를 적는다."""
+    rows = conn.execute("SELECT id, kind, text FROM whispers WHERE negotiation_id = ? AND user_id = ? "
+                        "AND used_round IS NULL ORDER BY id", (negotiation_id, user_id)).fetchall()
+    rows = [r for r in rows if r["kind"] == "text" or rnd > 1]
+    if not rows:
+        return None
+    with conn:
+        conn.executemany("UPDATE whispers SET used_round = ? WHERE id = ?", [(rnd, r["id"]) for r in rows])
+    buttons = [r["kind"] for r in rows if r["kind"] != "text"]
+    return {"kind": buttons[-1] if buttons else None, "text": " / ".join(r["text"] for r in rows if r["kind"] == "text")}
 
 
 def list_negotiations(conn: Connection, team: str = DEFAULT_TEAM, limit: int = 50) -> list[Row]:

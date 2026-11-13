@@ -43,6 +43,20 @@ describe('협상 화면', () => {
     expect(screen.getByRole('img', { name: '합의' })).toBeTruthy()
     expect(screen.getByText('🧪 테스트 협상')).toBeTruthy()
   })
+
+  it('진행 중이면 참여자에게 귓속말 버튼, 반영된 발언에는 귓속말 표시', async () => {
+    const send = vi.spyOn(api, 'whisper').mockResolvedValue({ saved: true })
+    const base = detail('agreed')
+    const d: Detail = { ...base, negotiation: { ...base.negotiation, status: 'running', result_restaurant_id: null },
+      whispers: [{ user_id: 'a', kind: 'hold', round: 1, text: null }] }
+    render(<ToastHost><Transcript d={d} names={names} me="b" /></ToastHost>)
+    expect(screen.getByText('🤫 귓속말')).toBeTruthy()  // 지훈의 1라운드 발언
+    fireEvent.click(screen.getByRole('button', { name: '양보해도 돼' }))
+    await waitFor(() => expect(send).toHaveBeenCalledWith(1, 'concede', undefined))
+    cleanup()
+    render(<ToastHost><Transcript d={d} names={names} me="x" /></ToastHost>)  // 참여자가 아니면 없다
+    expect(screen.queryByRole('button', { name: '양보해도 돼' })).toBeNull()
+  })
 })
 
 describe('팀 들어가기와 취향', () => {

@@ -10,7 +10,7 @@ from server.negotiation.protocol import Message, State
 from server.predictor.interface import Predictor, get_predictor
 from server.preferences import CHARACTER_STYLE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
 from server.ml.features import FEATURE_VERSION, FeatureBuilder, dump_row, today as features_today
-from server.storage.db import attach_menus, closed_on, rating_details, team_restaurants, ts
+from server.storage.db import attach_menus, closed_on, rating_details, take_whisper, team_restaurants, ts
 from server.storage.pg import PgConnection as Connection
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
@@ -208,6 +208,8 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
                 s.shortlist = list(dict.fromkeys(s.shortlist + [compromise(s)]))
             said = []
             for uid in user_ids:
+                if source == "real":  # 진행 중에 주인이 보낸 귓속말 (협상은 기다리지 않는다). 가상 팀은 보낼 사람이 없다
+                    s.whispers[uid] = take_whisper(conn, nid, uid, rnd)
                 msg, usage = agent_message(uid, rnd, s)
                 log(msg, usage)
                 said.append(msg)

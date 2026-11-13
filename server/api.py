@@ -6,7 +6,8 @@
   팀     POST /teams (만들기 + 근처 식당 가져오기), GET·PUT /team, POST /team/invite (새 초대 코드),
          PUT /team/notify (Teams 웹훅), POST /team/notify/test, GET·POST /invites/{코드}[/join]
   협상   POST /negotiations → {job_id}, GET /jobs/{job_id}, GET /negotiations, GET /negotiations/{id},
-         GET /negotiations/{id}/detail (화면용 전체), /messages?after=N, /events (SSE)
+         GET /negotiations/{id}/detail (화면용 전체), /messages?after=N, /events (SSE),
+         POST /negotiations/{id}/whisper (진행 중 내 에이전트에게 귓속말)
   사람   GET /users (우리 팀), GET·PUT /me/profile, GET /me/past-inputs?before=날짜
   하루   GET /days/{날짜} (입력·참여자·결과), PUT /days/{날짜}/inputs/me[?parse=1], POST /notes/parse
   화면   GET /meta (오늘 날짜·협상 시각·취향 질문·캐릭터: 화면이 Python 규칙을 다시 쓰지 않게)
@@ -19,17 +20,18 @@ import json
 import os
 import secrets
 from contextlib import contextmanager
+from typing import Literal
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from server import auth, teams, worker
 from server.daily import participants, today
 from server.kakao import KakaoError
 from server.note import DayInput
-from server.storage.db import (add_menu_item, closed_on, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
+from server.storage.db import (add_menu_item, add_whisper, closed_on, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
                               load_profile, menus_by_restaurant, negotiation_on, past_inputs, pending_feedback,
                               save_daily_input, save_feedback, save_profile, seed, set_closed_weekdays,
                               team_restaurants)
@@ -90,6 +92,11 @@ class WeekdaysIn(BaseModel):
     weekdays: list[int]  # 0=월 ~ 6=일
 
 
+class WhisperIn(BaseModel):
+    kind: Literal["concede", "hold", "text"]
+    text: str | None = Field(None, max_length=100)
+
+
 class FeedbackIn(BaseModel):
     negotiation_id: int
     satisfaction: int
@@ -111,12 +118,17 @@ def messages(conn, nid: int, after: int = 0) -> list[dict]:
     return [json.loads(r["raw"]) for r in rows[after:]]
 
 
-def detail(conn, nid: int, team: str) -> dict:
-    """협상 하나를 화면에 그릴 모든 것. 예측 키 (사람, 식당)는 JSON에 못 담아 [사람, 식당, 점수] 목록으로 보낸다."""
+def detail(conn, nid: int, team: str, me: str | None = None) -> dict:
+    """협상 하나를 화면에 그릴 모든 것. 예측 키 (사람, 식당)는 JSON에 못 담아 [사람, 식당, 점수] 목록으로 보낸다.
+    귓속말은 누가 어느 라운드에 했는지만 모두에게 보이고, 내용은 보낸 사람에게만 보낸다."""
     negotiation(conn, nid, team)  # 없거나 다른 팀이면 404
     data = load_negotiation(conn, nid)
+    whispers = [{"user_id": r["user_id"], "kind": r["kind"], "round": r["used_round"],
+                 "text": r["text"] if r["user_id"] == me else None}
+                for r in conn.execute("SELECT user_id, kind, text, used_round FROM whispers WHERE negotiation_id = ? "
+                                      "ORDER BY id", (nid,))]
     return data | {"messages": [dict(r) for r in data["messages"]],
-                   "predictions": [[u, r, s] for (u, r), s in data["predictions"].items()]}
+                   "predictions": [[u, r, s] for (u, r), s in data["predictions"].items()], "whispers": whispers}
 
 
 def public_team(t: dict, invite: bool = False) -> dict:
@@ -390,7 +402,23 @@ def create_app() -> FastAPI:
     @app.get("/negotiations/{nid}/detail")
     def get_detail(nid: int, m: dict = Depends(member)):
         with db() as conn:
-            return detail(conn, nid, m["team_id"])
+            return detail(conn, nid, m["team_id"], m["id"])
+
+    @app.post("/negotiations/{nid}/whisper")
+    def whisper(nid: int, w: WhisperIn, m: dict = Depends(member)):
+        """진행 중인 협상에서 내 에이전트에게 귓속말. 다음 내 차례에 한 번 반영한다 (협상은 기다리지 않는다)."""
+        text = (w.text or "").strip() or None
+        if w.kind == "text" and not text:
+            raise HTTPException(422, "귓속말 내용을 적어 주세요")
+        with db() as conn:
+            neg = negotiation(conn, nid, m["team_id"])  # 없거나 다른 팀이면 404
+            row = conn.execute("SELECT participants FROM negotiations WHERE id = ?", (nid,)).fetchone()
+            if m["id"] not in json.loads(row[0]):
+                raise HTTPException(403, "내가 참여한 협상에만 귓속말할 수 있어요")
+            if neg["status"] != "running":
+                raise HTTPException(409, "이미 끝난 협상이에요")
+            add_whisper(conn, nid, m["id"], w.kind, text if w.kind == "text" else None)
+        return {"saved": True}
 
     @app.get("/negotiations/{nid}/messages")
     def get_messages(nid: int, after: int = 0, m: dict = Depends(member)):

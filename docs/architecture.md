@@ -158,7 +158,9 @@ sequenceDiagram
   end
   E->>E: 압축 후보 (제안 상위 2곳 + 그룹 1위)
   loop 2~6라운드
-    E->>A: 지난 라운드 근거로 설득됐는지 (코드 계산)
+    U-->>D: (선택) 내 에이전트에게 귓속말
+    E->>D: 차례마다 안 읽은 귓속말 확인
+    E->>A: 지난 라운드 근거로 설득됐는지 (코드 계산, 귓속말 버튼이 있으면 그대로)
     A->>L: 프롬프트 (설득됐으면 찬성·양보해야 함)
     L-->>A: 발언 + 근거
     A-->>E: 근거가 사실인지 확인된 발언
@@ -170,7 +172,7 @@ sequenceDiagram
   U->>D: 점심 후 별점·먹은 메뉴
 ```
 
-설득 규칙: [negotiation_protocol.md](negotiation_protocol.md#설득-negotiationpersuasionpy)
+설득 규칙: [negotiation_protocol.md](negotiation_protocol.md#설득-negotiationpersuasionpy), 귓속말: [negotiation_protocol.md](negotiation_protocol.md#귓속말-사람이-협상에-끼어들기)
 
 ## 두 종류의 모델
 
