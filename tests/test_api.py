@@ -94,6 +94,9 @@ def test_screen_endpoints(db, inline_queue):
     assert c.put("/days/2026-10-30/inputs/me", json={"kinds": ["면"]}).json()["saved"]
     day = c.get("/days/2026-10-30").json()
     assert day["inputs"]["u_sua"] == {"kinds": ["면"]} and "u_sua" in day["participants"] and not day["negotiation_id"]
+    for bad in ({"avoid": ["피자"]}, {"kinds_level": "x"}, {"walk": ["5분"]}, {"note": 123}):  # 협상에서 KeyError를 내던 값
+        assert c.put("/days/2026-10-30/inputs/me", json=bad).status_code == 422, bad
+    assert c.get("/days/2026-10-30").json()["inputs"]["u_sua"] == {"kinds": ["면"]}
     assert c.get("/me/past-inputs", params={"before": "2026-10-31"}).json() == [{"kinds": ["면"]}]
     assert c.post("/notes/parse", json={"note": "국물 땡겨요"}).json()["parsed"] == {"kinds": ["국물"]}
 

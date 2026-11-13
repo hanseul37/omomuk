@@ -27,6 +27,7 @@ from pydantic import BaseModel
 from server import auth, teams, worker
 from server.daily import participants, today
 from server.kakao import KakaoError
+from server.note import DayInput
 from server.storage.db import (add_menu_item, closed_on, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
                               load_profile, menus_by_restaurant, negotiation_on, past_inputs, pending_feedback,
                               save_daily_input, save_feedback, save_profile, seed, set_closed_weekdays,
@@ -447,12 +448,13 @@ def create_app() -> FastAPI:
                     "negotiation_id": done["id"] if done else None}
 
     @app.put("/days/{day}/inputs/me")
-    def put_input(day: str, answers: dict, parse: bool = False, m: dict = Depends(member)):
+    def put_input(day: str, body: DayInput, parse: bool = False, m: dict = Depends(member)):
         """parse=1이면 한마디(note)가 바뀌었을 때 LLM으로 해석해 선택에 합친다 (직접 고른 값이 우선).
         해석에 실패해도 저장은 한다: 글은 에이전트에게 그대로 간다."""
         from server.note import merge, parse_note
         from server.preferences import describe
         understood = warning = None
+        answers = body.model_dump(exclude_defaults=True)
         uid = m["id"]
         with db() as conn:
             prev = daily_inputs(conn, day).get(uid, {})
