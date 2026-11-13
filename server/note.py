@@ -4,7 +4,7 @@
 """
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from server.llm.client import chat_json
 from server.negotiation.agents import dump, render
@@ -23,6 +23,14 @@ class NoteAnswers(BaseModel):
 
 
 FIELDS = list(NoteAnswers.model_fields)
+
+
+class DayInput(NoteAnswers):
+    """화면이 저장하는 오늘의 취향. 선택지 밖 값은 협상에서 KeyError를 내므로 저장 전에 막는다.
+    화면이 돌려보내는 note_parsed·note_usage는 서버가 다시 채우므로 버린다."""
+    character: Literal[tuple(O["character"])] | None = None
+    note: str | None = Field(None, max_length=500)
+    skip: bool | None = None
 
 
 def keyword_parse(note: str) -> NoteAnswers:

@@ -47,13 +47,16 @@ def db_name(target=None) -> str:
     return urlsplit(db_url(target)).path.lstrip("/")
 
 
+KEEP_DATABASES = {"lunch", "mlflow", "prefect", "langfuse", "postgres", "template0", "template1"}
+
+
 def recreate_database(target, template: str | None = None) -> str:
     """데이터베이스를 지우고 새로 만든다 (시뮬레이션·테스트용, 운영 DB에 쓰지 않는다). 주소를 돌려준다.
     template이 없으면 Alembic으로 최신 스키마까지 올린다."""
     import psycopg
     name = db_name(target)
-    if name == db_name():
-        raise ValueError(f"지금 쓰는 DB({name})는 지울 수 없어요")
+    if name == db_name() or name in KEEP_DATABASES:  # 데모 모드에서 --db lunch를 잘못 주면 운영 DB가 지워진다
+        raise ValueError(f"{name} DB는 지울 수 없어요")
     with psycopg.connect(db_url("postgres"), autocommit=True) as admin:
         admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
         admin.execute(f'CREATE DATABASE "{name}"' + (f' TEMPLATE "{template}"' if template else ""))
@@ -170,9 +173,11 @@ def save_feedback(conn: Connection, negotiation_id: int, user_id: str, satisfact
                   source: str = "real", menu_item_id: int | None = None) -> None:
     """만족도(1~5)와 먹은 메뉴를 저장한다. 같은 사람·협상에 다시 저장하면 덮어쓴다."""
     with conn:
-        conn.execute("DELETE FROM feedback WHERE negotiation_id = ? AND user_id = ?", (negotiation_id, user_id))
         conn.execute("INSERT INTO feedback (negotiation_id, user_id, satisfaction, source, menu_item_id) "
-                     "VALUES (?, ?, ?, ?, ?)", (negotiation_id, user_id, satisfaction, source, menu_item_id))
+                     "VALUES (?, ?, ?, ?, ?) ON CONFLICT (negotiation_id, user_id) DO UPDATE SET "
+                     "satisfaction = excluded.satisfaction, source = excluded.source, menu_item_id = excluded.menu_item_id, "
+                     "created_at = excluded.created_at",
+                     (negotiation_id, user_id, satisfaction, source, menu_item_id))
 
 
 def add_menu_item(conn: Connection, restaurant_id: str, name: str, price: int | None = None,
@@ -319,10 +324,9 @@ def past_inputs(conn: Connection, user_id: str, before: str) -> list[dict]:
 
 def negotiation_on(conn: Connection, day: str, team: str = DEFAULT_TEAM) -> Row | None:
     """그 팀의 그날 결과가 난 마지막 협상."""
-    # JSON 함수는 DB마다 달라서 최근 것만 읽어 파이썬에서 고른다
-    rows = conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') AND team_id = ? "
-                        "ORDER BY id DESC LIMIT 200", (team,))
-    return next((r for r in rows if (c := json.loads(r["context"])).get("date") == day and not c.get("test")), None)
+    return conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') AND team_id = ? "
+                        "AND context::jsonb ->> 'date' = ? AND (context::jsonb ->> 'test') IS DISTINCT FROM 'true' "
+                        "ORDER BY id DESC LIMIT 1", (team, day)).fetchone()
 
 
 def list_negotiations(conn: Connection, team: str = DEFAULT_TEAM, limit: int = 50) -> list[Row]:

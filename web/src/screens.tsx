@@ -264,13 +264,15 @@ function RateCard({ p, known, done }: { p: Pending; known: Menu[]; done: () => v
   const [score, setScore] = useState(0)
   const [menu, setMenu] = useState<number | ''>('')
   const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
   const save = async () => {
+    setBusy(true)
     try {
       const id = name.trim() ? (await api.addMenu(p.rid, name.trim(), null)).id : menu || null
       await api.saveFeedback(p.id, score, id)
       toast('별점을 저장했어요.')
       done()
-    } catch (e) { toast((e as ApiError).message) }
+    } catch (e) { toast((e as ApiError).message) } finally { setBusy(false) }
   }
   return (
     <div className="card p-6">
@@ -283,7 +285,7 @@ function RateCard({ p, known, done }: { p: Pending; known: Menu[]; done: () => v
       </div>
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder={known.length ? '목록에 없으면 직접 입력' : '예: 제육볶음'} maxLength={40}
         className="mt-2 w-full rounded-xl border-2 border-transparent bg-fill px-3 py-2.5 outline-none focus:border-brand focus:bg-white" />
-      <Button className="mt-3 w-full" disabled={!score} onClick={save}>별점 저장</Button>
+      <Button className="mt-3 w-full" disabled={!score || busy} onClick={save}>별점 저장</Button>
     </div>
   )
 }

@@ -48,6 +48,7 @@ def test_negotiation_through_api(db, inline_queue):
     assert len(c.get(f"/negotiations/{nid}/messages", params={"after": 2}).json()["messages"]) == len(msgs) - 2
     events = c.get(f"/negotiations/{nid}/events").text  # 끝난 협상: 발언을 다 보내고 done
     assert events.count("event: message") == len(msgs) and "event: done" in events
+    assert c.get(f"/negotiations/{nid}/events", params={"poll": 0}).status_code == 422  # 쉬지 않고 DB를 읽지 않게
     assert c.get("/negotiations/999999").status_code == 404
 
 
@@ -94,6 +95,9 @@ def test_screen_endpoints(db, inline_queue):
     assert c.put("/days/2026-10-30/inputs/me", json={"kinds": ["면"]}).json()["saved"]
     day = c.get("/days/2026-10-30").json()
     assert day["inputs"]["u_sua"] == {"kinds": ["면"]} and "u_sua" in day["participants"] and not day["negotiation_id"]
+    for bad in ({"avoid": ["피자"]}, {"kinds_level": "x"}, {"walk": ["5분"]}, {"note": 123}):  # 협상에서 KeyError를 내던 값
+        assert c.put("/days/2026-10-30/inputs/me", json=bad).status_code == 422, bad
+    assert c.get("/days/2026-10-30").json()["inputs"]["u_sua"] == {"kinds": ["면"]}
     assert c.get("/me/past-inputs", params={"before": "2026-10-31"}).json() == [{"kinds": ["면"]}]
     assert c.post("/notes/parse", json={"note": "국물 땡겨요"}).json()["parsed"] == {"kinds": ["국물"]}
 
@@ -103,12 +107,15 @@ def test_screen_endpoints(db, inline_queue):
     assert connect().execute("SELECT created_by FROM menu_items WHERE id = ?", (mid,)).fetchone()[0] == "u_sua"
     assert c.post(f"/restaurants/{rid}/menus", json={"name": " "}).status_code == 422
 
-    nid = c.get(f"/jobs/{c.post('/negotiations', json={'users': ALL, 'date': '2026-10-30'}).json()['job_id']}").json()[
+    nid = c.get(f"/jobs/{c.post('/negotiations', json={'date': '2026-10-30'}).json()['job_id']}").json()[
         "negotiation_id"]
     full = c.get(f"/negotiations/{nid}/detail").json()
     assert full["messages"][0]["raw"] and full["candidates"] and len(full["predictions"][0]) == 3
     assert c.get("/negotiations").json()[0]["id"] == nid
     assert c.post("/feedback", json={"negotiation_id": nid, "satisfaction": 6}).status_code == 422
+    other = next(r["id"] for r in c.get("/restaurants").json() if r["id"] != full["negotiation"]["result_restaurant_id"])
+    other_menu = c.post(f"/restaurants/{other}/menus", json={"name": "다른 집 메뉴"}).json()["id"]
+    assert c.post("/feedback", json={"negotiation_id": nid, "satisfaction": 4, "menu_item_id": other_menu}).status_code == 422
     assert c.post("/feedback", json={"negotiation_id": nid, "satisfaction": 4}).json()["saved"]
 
 
@@ -196,7 +203,9 @@ def test_leave_and_remove_member(db, inline_queue):
     sua, minho = client(), client("u_minho")
     nid = sua.get(f"/jobs/{sua.post('/negotiations', json={'date': '2026-10-30'}).json()['job_id']}").json()["negotiation_id"]
     assert sua.delete("/team/members/u_sua").status_code == 422  # 나는 '팀 나가기'로
+    code = sua.get("/team").json()["invite_code"]
     assert minho.delete("/team/members/u_jihoon").json()["removed"]  # 팀원 누구나 내보낼 수 있다
+    assert sua.get("/team").json()["invite_code"] != code  # 내보낸 사람이 예전 링크로 다시 못 들어온다
     assert "u_jihoon" not in {u["id"] for u in sua.get("/users").json()}
     assert "u_jihoon" not in sua.get("/days/2026-11-02").json()["participants"]
     assert sua.post("/negotiations", json={"users": ["u_sua", "u_jihoon"]}).status_code == 403
@@ -288,6 +297,7 @@ def test_test_negotiation_is_kept_out_of_the_real_day(db, monkeypatch):
     assert ctx["test"] is True and ctx["weekday"] == "Mon"  # 요일은 협상 날짜 기준
     assert negotiation_on(conn, "2026-11-09") is None  # 11시 협상을 막지 않는다
     assert all(p["id"] != nid for p in pending_feedback(conn))  # 별점을 묻지 않는다
+    assert client().post("/feedback", json={"negotiation_id": nid, "satisfaction": 5}).status_code == 403  # 보내도 안 받는다
     assert not conn.execute("SELECT 1 FROM concessions WHERE negotiation_id = ?", (nid,)).fetchall()  # 양보 포인트 없음
     real = worker.negotiate(None, "2026-11-09")  # 11시 협상은 그대로 돈다
     assert real and negotiation_on(conn, "2026-11-09")["id"] == real

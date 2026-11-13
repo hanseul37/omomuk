@@ -55,3 +55,23 @@ def test_simulation_db_takes_restaurants_from_app_db_without_file(conn, tmp_path
     finally:
         drop_database(db)
     seed(conn, data_dir_=tmp_path)  # 앱 DB 자신은 자기에게서 복사하지 않는다 (이미 있으면 그대로)
+
+
+def test_operational_databases_are_never_recreated():
+    """데모 모드에서 `lunch simulate --db lunch`처럼 잘못 줘도 운영·서비스 DB는 지우지 않는다."""
+    import pytest
+    from server.storage.db import recreate_database
+    for name in ("lunch", "mlflow", "prefect"):
+        with pytest.raises(ValueError):
+            recreate_database(name)
+
+
+def test_feedback_saved_twice_keeps_one_row(conn):
+    """저장 버튼을 두 번 눌러도 별점은 협상·사람마다 한 행 (학습에서 두 번 세지 않게)."""
+    from server.storage.db import save_feedback
+    seed(conn)
+    nid = conn.execute("INSERT INTO negotiations (participants, status, source) VALUES ('[]', 'agreed', 'real') "
+                       "RETURNING id").fetchone()[0]
+    save_feedback(conn, nid, "u_minho", 3)
+    save_feedback(conn, nid, "u_minho", 5)
+    assert conn.execute("SELECT satisfaction FROM feedback WHERE negotiation_id = ?", (nid,)).fetchall() == [(5,)]

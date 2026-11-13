@@ -209,9 +209,6 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
             said = []
             for uid in user_ids:
                 msg, usage = agent_message(uid, rnd, s)
-                if msg.action == "veto":
-                    # 후보는 이미 하드 제약으로 걸렀으므로 정당한 veto가 있을 수 없다.
-                    msg = msg.model_copy(update={"action": "object"})
                 log(msg, usage)
                 said.append(msg)
             if rnd == 1:

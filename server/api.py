@@ -20,13 +20,15 @@ import os
 import secrets
 from contextlib import contextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+import psycopg
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 
 from server import auth, teams, worker
 from server.daily import participants, today
 from server.kakao import KakaoError
+from server.note import DayInput
 from server.storage.db import (add_menu_item, closed_on, connect, daily_inputs, init_db, list_negotiations, load_negotiation,
                               load_profile, menus_by_restaurant, negotiation_on, past_inputs, pending_feedback,
                               save_daily_input, save_feedback, save_profile, seed, set_closed_weekdays,
@@ -307,6 +309,7 @@ def create_app() -> FastAPI:
         with db() as conn:
             if not teams.leave(conn, m["team_id"], uid):
                 raise HTTPException(404, "우리 팀 팀원이 아니에요")
+            teams.new_invite(conn, m["team_id"])  # 내보낸 사람이 예전 초대 링크로 바로 다시 들어오지 못하게
         return {"removed": True}
 
     @app.post("/team/invite")
@@ -346,7 +349,10 @@ def create_app() -> FastAPI:
             if (t := teams.by_invite(conn, code)) is None:
                 raise HTTPException(404, "초대 링크가 맞지 않아요")
             no_team_yet(conn, a)  # 이미 팀이 있는 계정은 로그인만으로 자기 프로필로 들어간다
-            return {"user_id": new_member(conn, a["kakao_id"], t["id"], j.profile)}
+            try:
+                return {"user_id": new_member(conn, a["kakao_id"], t["id"], j.profile)}
+            except psycopg.errors.UniqueViolation:  # 두 탭에서 동시에 들어오면 카카오 계정이 겹친다
+                raise HTTPException(409, "이미 팀이 있어요")
 
     # ---------- 협상 ----------
     @app.post("/negotiations")
@@ -392,15 +398,17 @@ def create_app() -> FastAPI:
             return {"negotiation": negotiation(conn, nid, m["team_id"]), "messages": messages(conn, nid, after)}
 
     @app.get("/negotiations/{nid}/events")
-    async def events(nid: int, poll: float = 1.0, m: dict = Depends(member)):
-        with db() as conn:
-            negotiation(conn, nid, m["team_id"])  # 다른 팀 협상이면 404
+    async def events(nid: int, poll: float = Query(1.0, ge=0.2, le=10), m: dict = Depends(member)):
+        def read(sent: int):
+            with db() as conn:
+                return negotiation(conn, nid, m["team_id"]), messages(conn, nid, sent)
+
+        await asyncio.to_thread(read, 0)  # 다른 팀 협상이면 404
 
         async def stream():
             sent = 0
             while True:
-                with db() as conn:
-                    neg, new = negotiation(conn, nid, m["team_id"]), messages(conn, nid, sent)
+                neg, new = await asyncio.to_thread(read, sent)  # DB 읽기가 다른 요청을 막지 않게
                 for msg in new:
                     yield f"event: message\ndata: {json.dumps(msg, ensure_ascii=False)}\n\n"
                 sent += len(new)
@@ -447,12 +455,13 @@ def create_app() -> FastAPI:
                     "negotiation_id": done["id"] if done else None}
 
     @app.put("/days/{day}/inputs/me")
-    def put_input(day: str, answers: dict, parse: bool = False, m: dict = Depends(member)):
+    def put_input(day: str, body: DayInput, parse: bool = False, m: dict = Depends(member)):
         """parse=1이면 한마디(note)가 바뀌었을 때 LLM으로 해석해 선택에 합친다 (직접 고른 값이 우선).
         해석에 실패해도 저장은 한다: 글은 에이전트에게 그대로 간다."""
         from server.note import merge, parse_note
         from server.preferences import describe
         understood = warning = None
+        answers = body.model_dump(exclude_defaults=True)
         uid = m["id"]
         with db() as conn:
             prev = daily_inputs(conn, day).get(uid, {})
@@ -528,10 +537,15 @@ def create_app() -> FastAPI:
         if not 1 <= f.satisfaction <= 5:
             raise HTTPException(422, "별점은 1~5예요")
         with db() as conn:
-            row = conn.execute("SELECT participants FROM negotiations WHERE id = ? AND team_id = ?",
+            row = conn.execute("SELECT participants, context, result_restaurant_id FROM negotiations WHERE id = ? AND team_id = ?",
                                (f.negotiation_id, m["team_id"])).fetchone()
             if row is None or m["id"] not in json.loads(row[0]):
                 raise HTTPException(403, "내가 참여한 협상에만 별점을 남길 수 있어요")
+            if json.loads(row[1] or "{}").get("test") or not row[2]:  # 테스트 협상 별점이 학습에 섞이지 않게
+                raise HTTPException(403, "테스트 협상에는 별점을 남기지 않아요")
+            if f.menu_item_id and not conn.execute("SELECT 1 FROM menu_items WHERE id = ? AND restaurant_id = ?",
+                                                   (f.menu_item_id, row[2])).fetchone():
+                raise HTTPException(422, "이 식당의 메뉴가 아니에요")
             save_feedback(conn, f.negotiation_id, m["id"], f.satisfaction, menu_item_id=f.menu_item_id)
         return {"saved": True}
 
