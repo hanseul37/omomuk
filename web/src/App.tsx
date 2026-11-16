@@ -91,21 +91,21 @@ function Frame({ meta, team, me, nav, children }: {
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 bg-white/90 shadow-[0_1px_0_rgba(16,24,40,.06)] backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-8">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-8">
           <span className="flex items-baseline gap-3">
-            <span className="text-xl font-extrabold tracking-tight">🍱 점심 뭐 먹지</span>
-            {meta && <span className="text-sm text-muted">{team ? `${team} · ` : ''}{dayLabel(meta.today)}</span>}
+            <span className="whitespace-nowrap text-xl font-extrabold tracking-tight">🍱 점심 뭐 먹지</span>
+            {meta && <span className="hidden whitespace-nowrap text-sm text-muted xl:inline">{team ? `${team} · ` : ''}{dayLabel(meta.today)}</span>}
           </span>
           {nav && <nav aria-label="메뉴" className="flex h-full gap-1">
             {TABS.map(([id, label]) => (
               <button key={id} onClick={() => nav.go(id)} aria-current={nav.tab === id ? 'page' : undefined}
-                className={`relative h-full px-4 font-semibold transition ${nav.tab === id
+                className={`relative h-full whitespace-nowrap px-3 font-semibold transition ${nav.tab === id
                   ? 'text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-full after:bg-brand' : 'text-muted hover:text-ink'}`}>
                 {label}{id === 'rate' && nav.pending > 0 && <span className="absolute right-1.5 top-4 size-2 rounded-full bg-seal" aria-label="남길 별점 있음" />}
               </button>))}
           </nav>}
           {me && <div className="ml-auto flex items-center gap-2">
-            {me.onInvite && <button onClick={me.onInvite} className="rounded-full px-3 py-1.5 text-sm font-semibold text-mine hover:bg-brand-soft">팀원 초대</button>}
+            {me.onInvite && <button onClick={me.onInvite} className="whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold text-mine hover:bg-brand-soft">팀원 초대</button>}
             <button onClick={me.onLogout} title="로그아웃"
               className="flex items-center gap-2 rounded-full bg-fill py-1 pl-1.5 pr-4 font-semibold hover:bg-[#E9ECEF]">
               <span className="text-xl" aria-hidden>{me.face}</span>{me.name}<span className="text-sm text-muted">로그아웃</span></button>
