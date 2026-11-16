@@ -110,12 +110,12 @@ def test_negotiation_records_the_model_that_actually_scored(database, monkeypatc
         version = "lgbm-real-v5"
 
         def predict(self, *a):
-            self.version = "rule-v14"
+            self.version = "rule-v15"
             return super().predict(*a)
     res = run_negotiation(conn, ["u_jihoon", "u_sua", "u_minho"], predictor=FellBack(conn))
     row = conn.execute("SELECT predictor_version FROM negotiations WHERE id = ?", (res["id"],)).fetchone()
-    assert row[0] == "rule-v14"
-    assert {r[0] for r in conn.execute("SELECT model_version FROM predictions WHERE negotiation_id = ?", (res["id"],))} == {"rule-v14"}
+    assert row[0] == "rule-v15"
+    assert {r[0] for r in conn.execute("SELECT model_version FROM predictions WHERE negotiation_id = ?", (res["id"],))} == {"rule-v15"}
 
 
 def test_negotiation_result_goes_to_team_but_test_runs_do_not(database, monkeypatch):

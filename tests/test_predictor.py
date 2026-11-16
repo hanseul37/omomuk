@@ -34,16 +34,35 @@ def test_daily_note_boosts(conn):
     assert noted > base
 
 
-def test_recent_visit_penalty(conn):
+def test_recent_visit_lowers_recommendation_not_prediction(conn):
+    """실제로 간 곳(별점을 남김)만 14일 동안 덜 추천한다. 추천만 받고 별점이 없으면 안 간 것으로 본다.
+    예상 만족도 자체는 그대로라 예측 기록·재학습이 섞이지 않는다."""
+    from server.negotiation.engine import FRESH_PENALTY, recommend_scores
     p = get_predictor(conn)
-    base = p.predict(["u_jihoon"], ["r_001"], {"date": "2026-10-28"})[("u_jihoon", "r_001")]
-    base_later = p.predict(["u_jihoon"], ["r_001"], {"date": "2026-11-10"})[("u_jihoon", "r_001")]
-    sua_before = p.predict(["u_sua"], ["r_001"], {"date": "2026-10-28"})[("u_sua", "r_001")]
-    conn.execute("INSERT INTO negotiations (participants, status, result_restaurant_id, source, created_at) "
-                 "VALUES ('[\"u_jihoon\"]', 'agreed', 'r_001', 'real', '2026-10-26 11:00:00')")
-    assert p.predict(["u_jihoon"], ["r_001"], {"date": "2026-10-28"})[("u_jihoon", "r_001")] < base - 0.3
-    assert p.predict(["u_jihoon"], ["r_001"], {"date": "2026-11-10"})[("u_jihoon", "r_001")] == base_later  # 5일 지나면 원래대로
-    assert p.predict(["u_sua"], ["r_001"], {"date": "2026-10-28"})[("u_sua", "r_001")] == sua_before  # 같이 안 간 사람은 그대로
+    ids = ["u_jihoon", "u_sua"]
+    went = lambda u, d: conn.execute(
+        "INSERT INTO negotiations (participants, status, result_restaurant_id, source, context) VALUES (?, 'agreed', 'r_001', "
+        "'real', ?) RETURNING id", ('["u_jihoon", "u_sua"]', '{"date": "%s"}' % d)).fetchone()[0]
+    before = p.predict(ids, ["r_001"], {"date": "2026-10-28"})
+    nid = went("u_jihoon", "2026-10-27")
+    conn.execute("INSERT INTO feedback (negotiation_id, user_id, satisfaction, source) VALUES (?, 'u_jihoon', 5, 'real')", (nid,))
+    conn.commit()
+    after = p.predict(ids, ["r_001"], {"date": "2026-10-28"})
+    assert after[("u_sua", "r_001")] == before[("u_sua", "r_001")]  # 수아는 추천만 받고 별점 없음: 안 간 것
+    s = recommend_scores(conn, after, ids, "2026-10-28")
+    assert s[("u_jihoon", "r_001")] == pytest.approx(after[("u_jihoon", "r_001")] - FRESH_PENALTY * (1 - 1 / 14))
+    assert s[("u_sua", "r_001")] == after[("u_sua", "r_001")]
+    assert recommend_scores(conn, after, ids, "2026-11-10")[("u_jihoon", "r_001")] == after[("u_jihoon", "r_001")]  # 14일 뒤
+
+
+def test_one_candidate_slot_is_kept_for_a_place_nobody_rated():
+    from server.negotiation.engine import MAX_CANDIDATES, pick_candidates
+    rs = [{"id": f"r{i}", "category": f"c{i}"} for i in range(20)]
+    preds = {("a", r["id"]): 5 - i * 0.1 for i, r in enumerate(rs)}  # 점수는 r0이 가장 높고 r19가 가장 낮다
+    unseen = {"r15", "r19"}
+    picked = [r["id"] for r in pick_candidates(rs, ["a"], preds, unseen)]
+    assert len(picked) == MAX_CANDIDATES and "r15" in picked and "r19" not in picked  # 새로운 곳 중 1위 하나
+    assert len(pick_candidates(rs, ["a"], preds, {"r1"})) == MAX_CANDIDATES  # 이미 들어 있으면 자리를 따로 안 남긴다
 
 
 def test_scores_keep_order_near_top(conn):

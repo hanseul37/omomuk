@@ -2,7 +2,7 @@ import json
 import os
 import secrets
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -327,6 +327,18 @@ def negotiation_on(conn: Connection, day: str, team: str = DEFAULT_TEAM) -> Row 
     return conn.execute("SELECT * FROM negotiations WHERE status IN ('agreed', 'decided') AND team_id = ? "
                         "AND context::jsonb ->> 'date' = ? AND (context::jsonb ->> 'test') IS DISTINCT FROM 'true' "
                         "ORDER BY id DESC LIMIT 1", (team, day)).fetchone()
+
+
+def confirmed_visits(conn: Connection, user_ids: list[str], day: str, days: int) -> dict[tuple[str, str], str]:
+    """(사람, 식당) → 그 사람이 마지막으로 실제로 간 날짜. 실제로 간 것은 그 협상에 별점을 남긴 경우다
+    (추천만 받고 안 갔을 수 있다). day 전날까지 days일. days가 0이면 기간 제한 없이."""
+    start = (date.fromisoformat(day) - timedelta(days=days)).isoformat() if days else ""
+    return {(r[0], r[1]): r[2] for r in conn.execute(
+        "SELECT f.user_id, n.result_restaurant_id, MAX(n.context::jsonb ->> 'date') FROM feedback f "
+        "JOIN negotiations n ON n.id = f.negotiation_id WHERE f.user_id = ANY(?) AND n.result_restaurant_id IS NOT NULL "
+        "AND (n.context::jsonb ->> 'test') IS DISTINCT FROM 'true' "
+        "AND n.context::jsonb ->> 'date' >= ? AND n.context::jsonb ->> 'date' < ? GROUP BY 1, 2",
+        (list(user_ids), start, day))}
 
 
 def add_whisper(conn: Connection, negotiation_id: int, user_id: str, kind: str, text: str | None = None) -> None:
