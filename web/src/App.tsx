@@ -74,7 +74,7 @@ function Shell() {
       {tab === 'home' && <Home meta={meta} me={me} users={users} names={names} face={face} day={day} reload={reload} />}
       {tab === 'prefs' && <div className="max-w-3xl"><Prefs meta={meta} me={me} names={names} day={day} reload={reload} /></div>}
       {tab === 'history' && <History me={me} names={names} face={face} />}
-      {tab === 'stats' && <TeamStats meta={meta} names={names} face={face} />}
+      {tab === 'stats' && <TeamStats meta={meta} me={me} names={names} face={face} />}
       {tab === 'rate' && <Rate pending={pending} reload={reload} />}
       {tab === 'me' && <div className="max-w-4xl"><ProfileForm meta={meta} onSaved={() => { reload(); toast('저장했어요.') }} /></div>}
       {tab === 'team' && <TeamSettings me={me} members={users} onChanged={reload} />}

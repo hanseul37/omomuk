@@ -125,7 +125,9 @@ describe('팀 기록', () => {
     render(<TeamStats meta={meta} names={names} face={{}} />)
     expect(await screen.findByText('“국물은 진리죠.”')).toBeTruthy()
     expect(screen.getByText('양보왕')).toBeTruthy()
-    expect(screen.getByText(/지훈 · 양보 포인트 1.5/)).toBeTruthy()
+    expect(screen.getByText('지훈')).toBeTruthy()
+    expect(screen.getByText('1.5')).toBeTruthy()
+    expect(screen.queryByText('내 배지')).toBeNull()  // me 없이 그리면 강조 없음
     fireEvent.click(screen.getByRole('button', { name: '지난달' }))
     expect(await screen.findByText('이 달에는 함께 정한 점심이 없어요')).toBeTruthy()
     expect(stats).toHaveBeenLastCalledWith('2026-10')

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, ApiError, type Answers, type Day, type Meta, type Menu, type Pending, type Restaurant, type Style, type User } from './api'
 import { AVATARS, dayLabel, parseJSON, untilRun } from './lib'
-import { Transcript, useNegotiation } from './Negotiation'
-import { Button, Chip, Empty, Section, useToast } from './ui'
+import { CategoryIcon, Transcript, useNegotiation } from './Negotiation'
+import { Button, Chip, Empty, Seal, Section, useToast } from './ui'
 
 type Names = Record<string, string>
 const STYLE_WORD: Record<Style, string> = { peacemaker: '잘 양보함', negotiator: '적당히 맞춤', stubborn: '잘 안 물러섬' }
@@ -226,9 +226,17 @@ export function History({ me, names, face }: { me: string; names: Names; face: R
           return (
             <li key={n.id}><button onClick={() => setPick(n.id)}
               className={`card w-full px-5 py-4 text-left transition hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(16,24,40,.1)] ${n.status === 'failed' ? 'opacity-60' : ''}`}>
-              <p className="text-sm text-muted">{dayLabel(day)}{ctx.test && <span className="ml-2 font-semibold text-mine">🧪 테스트</span>}</p>
-              <p className={`mt-1 text-lg font-bold ${n.status === 'failed' ? 'text-muted' : ''}`}>{n.restaurant ?? (n.status === 'running' ? '협상 중…' : '결과 없음')}</p>
-              <p className="mt-1 text-sm text-muted">{n.status === 'agreed' ? '전원 합의' : n.status === 'decided' ? '중재자 판정' : n.status === 'failed' ? '중간에 멈춤' : '진행 중'} · {n.rounds ?? 0}라운드</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-muted">{dayLabel(day)}{ctx.test && <span className="ml-2 font-semibold text-mine">🧪 테스트</span>}</p>
+                {(n.status === 'agreed' || n.status === 'decided') && <Seal action={n.status === 'agreed' ? 'agreed' : 'decide'} size="sm" />}
+              </div>
+              <div className="mt-2 flex items-center gap-3">
+                {n.category ? <CategoryIcon category={n.category} /> : <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-fill text-xl">{n.status === 'running' ? '⏳' : '·'}</span>}
+                <div className="min-w-0">
+                  <p className={`truncate text-lg font-bold ${n.status === 'failed' ? 'text-muted' : ''}`}>{n.restaurant ?? (n.status === 'running' ? '협상 중…' : '결과 없음')}</p>
+                  <p className="text-sm text-muted">{n.category ? `${n.category} · ` : ''}{n.status === 'failed' ? '중간에 멈춤' : n.status === 'running' ? '진행 중' : `${n.rounds ?? 0}라운드`}</p>
+                </div>
+              </div>
             </button></li>)
         })}
       </ul>

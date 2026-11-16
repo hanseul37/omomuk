@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, ApiError, type Badge, type Detail, type Message, type Restaurant, type Whisper } from './api'
 import { avatar, categoryIcon, dayLabel, leaderOf, markNames, parseJSON, shortName, standings, STATUS } from './lib'
-import { useTitles } from './Stats'
-import { Button, Seal, useToast } from './ui'
+import { BADGE_LOOK, useTitles } from './Stats'
+import { Seal, useToast } from './ui'
 
 type Names = Record<string, string>
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '…' : s)
@@ -103,12 +103,13 @@ function Round({ rnd, upto, order, names, face, candidates, shortlist, me, detai
                 <div className="mb-1 flex items-center gap-1.5 text-sm">
                   <b className={mine ? 'text-mine' : ''}>{names[u] ?? u}</b>
                   {m && <Seal action={m.action} size="sm" fresh={!!fresh} />}
-                  {m && whispered?.has(u) && <span title="주인의 귓속말을 반영했어요" className="rounded-full bg-[#EEF0FF] px-2 py-0.5 text-[.72rem] font-bold text-[#4B4FC4]">🤫 귓속말</span>}
+                  {m && whispered?.has(u) && <span title="주인의 귓속말을 반영했어요" style={{ background: BADGE_LOOK.whisper.bg, color: BADGE_LOOK.whisper.fg }} className="rounded-full px-2 py-0.5 text-[.72rem] font-bold">🤫 귓속말</span>}
                   {m?.persuaded_by && <span title={m.persuaded_by} className="rounded-full bg-[#FDECEC] px-2 py-0.5 text-[.72rem] font-bold text-[#D22E2E]">설득됨</span>}
                 </div>
                 {titles?.[u]?.length ? <div className={`mb-1 flex flex-wrap gap-1 ${mine ? 'justify-end' : ''}`}>
                   {titles[u].map((b) => <span key={b.key} title={`이달의 ${b.title} (${b.desc})`}
-                    className="rounded-full bg-[#FFF4D6] px-2 py-0.5 text-[.7rem] font-bold text-[#9A6B00]">{b.emoji} {b.title}</span>)}
+                    style={{ background: BADGE_LOOK[b.key]?.bg, color: BADGE_LOOK[b.key]?.fg }}
+                    className="rounded-full px-2 py-0.5 text-[.7rem] font-bold">{b.emoji} {b.title}</span>)}
                 </div> : null}
                 {m ? (
                   <div className={`rounded-3xl px-4 py-3 leading-relaxed ${mine ? 'rounded-tr-md bg-[#FFF1E8]' : 'rounded-tl-md bg-fill'}`}>
@@ -141,22 +142,29 @@ function WhisperBox({ nid, waiting }: { nid: number; waiting: number }) {
       toast('귓속말을 보냈어요. 다음 내 차례에 반영돼요.')
     } catch (e) { toast((e as ApiError).message) } finally { setBusy(false) }
   }
+  const { bg, fg } = BADGE_LOOK.whisper
+  const quick = (kind: Whisper['kind'], icon: string, label: string) => (
+    <button type="button" disabled={busy} onClick={() => send(kind)} style={{ color: fg, borderColor: fg + '40' }}
+      className="rounded-full border bg-white px-4 py-2 text-sm font-bold transition hover:brightness-95 disabled:opacity-50">
+      <span aria-hidden className="mr-1">{icon}</span>{label}</button>)
   return (
-    <div className="card p-5">
-      <p className="font-bold">🤫 내 에이전트에게 귓속말</p>
-      <p className="mt-0.5 text-sm text-muted">
-        다음 내 차례에 한 번 반영돼요. 내용은 다른 사람에게 보이지 않아요.{waiting > 0 && ` 반영을 기다리는 귓속말 ${waiting}개`}
-      </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button kind="soft" disabled={busy} onClick={() => send('concede')}>양보해도 돼</Button>
-        <Button kind="soft" disabled={busy} onClick={() => send('hold')}>끝까지 버텨</Button>
+    <div className="card overflow-hidden">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-5 py-3" style={{ background: bg }}>
+        <span aria-hidden className="text-xl">🤫</span>
+        <p className="font-bold" style={{ color: fg }}>내 에이전트에게 귓속말</p>
+        <p className="ml-auto text-xs" style={{ color: fg, opacity: 0.85 }}>
+          다음 내 차례에 한 번 반영돼요 · 내용은 나만 봐요{waiting > 0 && ` · 기다리는 귓속말 ${waiting}개`}</p>
       </div>
-      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send('text', text.trim()) }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={100} aria-label="귓속말 내용"
-          placeholder="예: 민호님한테 우동 있다고 말해 줘"
-          className="min-w-0 flex-1 rounded-xl border-2 border-transparent bg-fill px-3 py-2.5 outline-none focus:border-brand focus:bg-white" />
-        <Button disabled={busy || !text.trim()}>보내기</Button>
-      </form>
+      <div className="p-4">
+        <div className="flex flex-wrap gap-2">{quick('concede', '🕊️', '양보해도 돼')}{quick('hold', '🪨', '끝까지 버텨')}</div>
+        <form className="mt-3 flex items-center gap-2 rounded-full bg-fill py-1.5 pl-4 pr-1.5 focus-within:ring-2"
+          style={{ ['--tw-ring-color' as string]: fg }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) send('text', text.trim()) }}>
+          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={100} aria-label="귓속말 내용"
+            placeholder="예: 민호님한테 우동 있다고 말해 줘" className="min-w-0 flex-1 bg-transparent py-1.5 outline-none" />
+          <button disabled={busy || !text.trim()} style={busy || !text.trim() ? undefined : { background: fg }}
+            className="rounded-full bg-line px-4 py-2 text-sm font-bold text-white transition disabled:text-muted">보내기</button>
+        </form>
+      </div>
     </div>
   )
 }

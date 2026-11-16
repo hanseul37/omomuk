@@ -27,7 +27,7 @@ export type Action = 'propose' | 'counter_propose' | 'support' | 'concede' | 'ob
 export type MessageRow = { raw: string; tokens_in: number; tokens_out: number; latency_ms: number }
 export type NegotiationRow = {
   id: number; created_at: string; participants: string; context: string; status: string; rounds: number | null
-  result_restaurant_id: string | null; restaurant?: string | null; total_tokens?: number
+  result_restaurant_id: string | null; restaurant?: string | null; category?: string | null; total_tokens?: number
   llm_models?: string; prompt_version?: string; predictor_version?: string
 }
 /** 협상 중 귓속말. round는 반영된 라운드(아직이면 null), text는 내가 보낸 것만 온다. */

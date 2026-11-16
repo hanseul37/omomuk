@@ -350,7 +350,7 @@ def take_whisper(conn: Connection, negotiation_id: int, user_id: str, rnd: int) 
 
 
 def list_negotiations(conn: Connection, team: str = DEFAULT_TEAM, limit: int = 50) -> list[Row]:
-    return conn.execute("SELECT n.*, r.name AS restaurant FROM negotiations n "
+    return conn.execute("SELECT n.*, r.name AS restaurant, r.category FROM negotiations n "
                         "LEFT JOIN restaurants r ON r.id = n.result_restaurant_id WHERE n.team_id = ? "
                         "ORDER BY n.id DESC LIMIT ?", (team, limit)).fetchall()
 
