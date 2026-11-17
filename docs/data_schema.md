@@ -2,6 +2,35 @@
 
 Postgres를 씁니다. 스키마의 원본은 `server/storage/migrations`이고, 이 문서는 요약입니다.
 
+## 한눈에 보기
+
+```mermaid
+erDiagram
+    teams ||--o{ users : "팀원"
+    teams ||--o{ team_restaurants : "동네 식당"
+    restaurants ||--o{ team_restaurants : ""
+    restaurants ||--o{ menu_items : "메뉴판"
+    users ||--|| profiles : "취향·제약"
+    users ||--o{ daily_inputs : "오늘의 취향"
+    teams ||--o{ negotiations : "하루 한 번"
+    negotiations ||--o{ messages : "발언"
+    negotiations ||--o{ predictions : "참여자 × 후보 점수"
+    negotiations ||--o{ feedback : "점심 뒤 별점"
+    negotiations ||--o{ concessions : "양보 포인트"
+    negotiations ||--o{ whispers : "귓속말"
+    negotiations ||--o{ daily_notes : "한마디"
+    teams ||--o{ weekly_quotes : "이번 주 명대사"
+    teams ||--o{ restaurant_changes : "동기화 기록"
+```
+
+| 묶음 | 테이블 | 쓰는 곳 |
+|---|---|---|
+| 팀·사람 | teams, users, profiles, daily_inputs | 로그인, 팀 설정, 오늘의 취향 |
+| 식당 | restaurants, team_restaurants, menu_items, restaurant_changes | 후보 거르기, 메뉴 근거 확인, 주간 동기화 |
+| 협상 | negotiations, messages, whispers, concessions, daily_notes | 협상 진행·중계, 귓속말, 양보 포인트 |
+| 학습 | predictions, feedback | 재학습(예측과 별점을 이어 붙임), 드리프트 감시, 최근 방문 감점 |
+| 팀 기록 | weekly_quotes | 이번 주 명대사 |
+
 ## teams: 서비스를 쓰는 팀
 - id (`t_<무작위>`, 여러 팀 이전 데이터는 `t_default`), name, company, address, lng, lat (회사 좌표), radius_m (식당을 찾는 반경, 기본 800m),
   invite_code (초대 링크 `/?join=<코드>`, 팀 설정에서 새로 만들면 예전 링크는 막힘), notify_url (팀 Teams 알림 웹훅, 팀 설정에서 등록), created_at
