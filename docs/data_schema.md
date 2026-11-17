@@ -52,7 +52,7 @@ id (`k_<카카오 장소 id>`), name, category, tags (json), address, place_url,
 - `data/restaurants.json`(개발 PC에만 있음)은 빈 DB의 기본 팀 초기값입니다. 이미지에는 없고, 파일이 없으면 시뮬레이션 DB는 앱 DB의 기본 팀 식당을 복사합니다.
 - 팀마다 다른 값(걷는 시간, 동네 목록 포함 여부)은 team_restaurants에 둡니다. 두 팀에 같은 카카오 장소가 겹치면 이 행과 메뉴판을 같이 씁니다.
 - 카카오는 영업시간을 주지 않습니다. closed_weekdays는 팀원이 별점 탭 "아는 식당 메뉴·휴무 추가하기"에서 넣고, 그 요일엔 후보에서 빠집니다.
-- 동기화(월요일 06:00 `restaurants-sync`): 새 가게 추가, 사라진 가게는 지우지 않고 그 팀에서 `is_active=0`(지난 별점·예측이 참조), 다시 나타나면 `is_active=1`, 이름·분류·거리 등은 갱신. 기존 가게 태그는 직접 고쳤을 수 있어 유지합니다.
+- 동기화(월요일 06:00 `restaurants-sync`): 새 가게는 추가하고, 사라진 가게는 지우지 않고 그 팀에서 `is_active=0`(지난 별점·예측이 참조), 다시 나타나면 `is_active=1`로 하고, 이름·분류·거리 등은 갱신합니다. 기존 가게 태그는 직접 고쳤을 수 있어 유지합니다.
 - 한 번에 그 팀 활성 가게의 10%가 넘게 사라지면 카카오 응답 이상으로 보고 반영하지 않습니다.
 
 ## team_restaurants: 팀에서 본 식당
@@ -69,7 +69,7 @@ team_id, restaurant_id, walk_min (그 팀 회사에서 걷는 시간), is_active
 id, team_id, created_at, participants (json, 모두 같은 팀), context (json: 날짜, 요일, 날씨, 팀, 테스트 협상이면 `test: true`), prompt_version, predictor_version, llm_models (json), status (running | agreed | decided | failed), result_restaurant_id, rounds, total_tokens, cost_usd, source (real | sim)
 
 ## daily_inputs: 출근 후 점심 전까지 입력하는 오늘의 취향
-date (팀 시간 KST, YYYY-MM-DD), user_id, answers (json: 종류, 맛, 양, 피할 음식, 오늘 거리, 한마디), updated_at. PK (date, user_id). 질문 목록은 `server/preferences.py`.
+date (팀 시간 KST, YYYY-MM-DD), user_id, answers (json: 종류, 맛, 양, 피할 음식, 오늘 거리, 한마디), updated_at. PK (date, user_id). 질문 목록은 `server/preferences.py`에 있습니다.
 
 ## daily_notes
 negotiation_id, user_id, note (오늘의 한마디)
@@ -86,12 +86,12 @@ id, negotiation_id, user_id, restaurant_id, predicted_score, model_version, feat
 
 ## feedback
 id, negotiation_id, user_id, satisfaction (1~5), menu_item_id (먹은 메뉴, 선택), source (real | sim), created_at
-- (negotiation_id, user_id)마다 하나. 다시 저장하면 덮어씁니다.
+- (negotiation_id, user_id)마다 하나입니다. 다시 저장하면 덮어씁니다.
 
 ## menu_items: 팀원이 쌓는 메뉴판
 id, restaurant_id, name, price (원, 선택), tags (메뉴 이름으로 자동 추정), created_by, created_at
 - 카카오가 메뉴·가격을 주지 않아 팀원이 별점의 "무엇을 드셨나요?"나 별점 탭 "아는 식당 메뉴 추가하기"에서 쌓습니다.
-- (restaurant_id, name)마다 하나. 같은 메뉴를 다시 넣으면 가격만 갱신합니다. 식당을 같이 쓰는 팀은 메뉴판도 같이 봅니다.
+- (restaurant_id, name)마다 하나입니다. 같은 메뉴를 다시 넣으면 가격만 갱신합니다. 식당을 같이 쓰는 팀은 메뉴판도 같이 봅니다.
 - 점수는 식당 기본 태그와 메뉴별 태그 중 **가장 잘 맞는 한 끼** 기준입니다. 메뉴가 많다고 부풀지 않습니다.
 - 하드 제약(알레르기 등)과 피할 음식은 식당 기본 태그로만 거릅니다.
 - 메뉴 가격의 중간값을 화면에 보여 주고 ML 피처로 씁니다.

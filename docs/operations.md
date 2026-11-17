@@ -65,8 +65,8 @@ docker compose down                                                # 끄기 (데
 - 순서
   1. `uv run lunch db revision -m "설명"` → `upgrade()`·`downgrade()`에 SQL (`op.execute`, `op.add_column` 등)
   2. `docs/data_schema.md` 수정
-  3. 테스트: 템플릿 DB가 모든 마이그레이션으로 만들어지고, `tests/test_storage.py`가 내렸다 올리기를 확인
-  4. `docker compose up -d --build` → migrate가 적용
+  3. 테스트: 템플릿 DB가 모든 마이그레이션으로 만들어지고, `tests/test_storage.py`가 내렸다 올리기를 확인합니다.
+  4. `docker compose up -d --build` → migrate가 적용합니다.
 - 지금 버전: `docker compose run --rm migrate lunch db current`
 
 ### 백업과 복원
@@ -86,20 +86,20 @@ docker compose down                                                # 끄기 (데
 1. **제품 설정 → 카카오 로그인 → 일반**: 사용 설정 상태 **ON** (OFF면 `KOE004`)
 2. **앱 설정 → 앱 → 플랫폼 키 → REST API 키** (`KAKAO_REST_API_KEY`와 같은 키)
    - **카카오 로그인 리다이렉트 URI**: `http://localhost:8501/api/auth/kakao/callback` → [저장]. 한 글자라도 다르면 `KOE006`.
-     다른 주소로 열면 `LUNCH_UI_URL` 기준으로 등록 (예: `http://<이 PC IP>:8501/api/auth/kakao/callback`)
-   - **클라이언트 시크릿**: 기본으로 켜져 있어 필수. 코드를 `KAKAO_CLIENT_SECRET`에 넣습니다.
+     다른 주소로 열면 `LUNCH_UI_URL` 기준으로 등록합니다 (예: `http://<이 PC IP>:8501/api/auth/kakao/callback`)
+   - **클라이언트 시크릿**: 기본으로 켜져 있어 필수입니다. 코드를 `KAKAO_CLIENT_SECRET`에 넣습니다.
 3. **제품 설정 → 카카오 로그인 → 동의항목**: 닉네임 [설정] → 필수 동의. 다른 항목은 켜지 않습니다.
 4. `.env`에 `SESSION_SECRET`을 넣고 `docker compose up -d`
 
 서버 방식(REST API)이라 Web 플랫폼·JavaScript 키는 필요 없습니다.
 
 ### 팀 만들기와 초대
-- **새 팀 만들기**: 로그인 → 팀 이름·회사 이름·회사 주소·내 이름 → 워커가 반경 800m 음식점을 카카오에서 가져옴(수십 초) → "내 프로필"에 못 먹는 것·좋아하는 음식
-- **팀원 초대**: 링크(`/?join=<코드>`) 복사. 받은 사람은 로그인 뒤 이름만 넣습니다. 프로필이 이미 있으면 로그인만.
+- **새 팀 만들기**: 로그인 → 팀 이름·회사 이름·회사 주소·내 이름 → 워커가 반경 800m 음식점을 카카오에서 가져옵니다(수십 초) → "내 프로필"에 못 먹는 것·좋아하는 음식을 넣습니다.
+- **팀원 초대**: 링크(`/?join=<코드>`) 복사. 받은 사람은 로그인 뒤 이름만 넣습니다. 프로필이 이미 있으면 로그인만 합니다.
 - **팀 설정**: 이름·회사·주소 수정, 초대 링크 재발급(샜을 때), Teams 웹훅 등록. 주소를 바꾸면 새 동네 식당을 가져오고 예전 식당은 뺍니다.
 - **팀 설정 → 팀원**: 누구나 팀원을 내보내고, **팀 나가기**로 나갑니다. 기록은 팀에 남고 그 카카오 계정은 다른 팀에 갈 수 있습니다.
 - 기본 팀 `t_default`(여러 팀 이전 팀)의 데모 팀원(지훈·수아 등)은 카카오와 연결되지 않고 초대 링크로 가져갈 수 없습니다. 초대 코드: `docker compose exec postgres psql -U lunch -d lunch -tAc "SELECT invite_code FROM teams WHERE id = 't_default'"`
-- 식당 즉시 동기화: 팀 설정에서 주소 다시 저장. 기본 팀은 `docker compose run --rm api lunch import-restaurants`(`COMPANY_ADDRESS` 기준). 변경은 `restaurant_changes`에 팀별로 남습니다. 새 가게의 알레르기 태그는 직접 확인합니다.
+- 식당 즉시 동기화: 팀 설정에서 주소를 다시 저장합니다. 기본 팀은 `docker compose run --rm api lunch import-restaurants`(`COMPANY_ADDRESS` 기준)입니다. 변경은 `restaurant_changes`에 팀별로 남습니다. 새 가게의 알레르기 태그는 직접 확인합니다.
 
 ## 5. 예약 실행 (Prefect)
 
@@ -113,13 +113,13 @@ docker compose down                                                # 끄기 (데
 | 11:00 | 평일 | `lunch-today` | 팀마다 협상 (시작·끝 알림) |
 | 14:00 | 금요일 | `weekly-quote` | 이번 주 명대사 고르기 |
 
-- `lunch-today`: 프로필이 있으면 입력 없이 참여('오늘 빠져요' 제외). 2명 이상, 하루 한 번. 2분 안에 워커가 안 꺼내거나 20분 안에 안 끝나면 실패·운영 알림.
+- `lunch-today`: 프로필이 있으면 입력 없이 참여합니다('오늘 빠져요' 제외). 2명 이상, 하루 한 번입니다. 2분 안에 워커가 안 꺼내거나 20분 안에 안 끝나면 실패하고 운영 알림을 보냅니다.
 - `lunch-retrain`(real): shadow 판정 → 드리프트(취향 변화)·skew(피처 계산 어긋남) 감시 → 새 별점 50건 이상 또는 드리프트면 재학습(Optuna 30가지, `server/schedule.py`의 `TUNE_TRIALS`) → 관문 → shadow 배포
-- `db-backup`: `lunch`·`mlflow`(데모 모드면 `lunch_demo`도) `pg_dump` → MinIO `backups`. 올리기 전 `lunch_restore_check`에 되살려 표마다 행 수 비교. 14일 지난 백업 삭제.
-- `schedule-check`: 예약마다 앞으로 잡힌 실행이 있는지 봅니다(스케줄러가 조용히 죽으면 안 생김).
-- `weekly-quote`: 그 주 실제 협상 발언(규칙 발언 제외) 중 하나를 LLM이 골라 `weekly_quotes`에 저장. 발언 없는 팀은 건너뜀. 수동: `docker compose exec scheduler lunch quote`
-- `cleanup`: 30일 지난 `data/reports/drift-*.html`, 남은 임시 DB(`lunch_gate_*`, `lunch_restore_check`) 삭제. 협상·예측·별점 행은 재학습·드리프트 감시용이라 지우지 않습니다.
-- `restaurants-sync`: 추가·문 닫음·다시 엶·변경. 한 팀에서 10% 넘게 사라지면 그 팀만 반영하지 않고 실패. `KAKAO_REST_API_KEY` 필요, 기본 팀은 `COMPANY_ADDRESS`.
+- `db-backup`: `lunch`·`mlflow`(데모 모드면 `lunch_demo`도) `pg_dump` → MinIO `backups`. 올리기 전 `lunch_restore_check`에 되살려 표마다 행 수를 비교합니다. 14일 지난 백업은 지웁니다.
+- `schedule-check`: 예약마다 앞으로 잡힌 실행이 있는지 봅니다(스케줄러가 조용히 죽으면 생기지 않습니다).
+- `weekly-quote`: 그 주 실제 협상 발언(규칙 발언 제외) 중 하나를 LLM이 골라 `weekly_quotes`에 저장합니다. 발언 없는 팀은 건너뜁니다. 수동: `docker compose exec scheduler lunch quote`
+- `cleanup`: 30일 지난 `data/reports/drift-*.html`, 남은 임시 DB(`lunch_gate_*`, `lunch_restore_check`)를 지웁니다. 협상·예측·별점 행은 재학습·드리프트 감시용이라 지우지 않습니다.
+- `restaurants-sync`: 추가·문 닫음·다시 엶·변경. 한 팀에서 10% 넘게 사라지면 그 팀만 반영하지 않고 실패합니다. `KAKAO_REST_API_KEY`가 필요하고, 기본 팀은 `COMPANY_ADDRESS`를 씁니다.
 - `lunch-today`·`db-backup` 실패, `schedule-check`에서 잡힌 실행 없음은 운영 알림으로 갑니다.
 - Prefect → Deployments: 다음 실행 시각, "Run"으로 즉시 실행
 - 시각 변경: `server/schedule.py`의 cron 수정 → `docker compose up -d --build scheduler`
@@ -127,29 +127,29 @@ docker compose down                                                # 끄기 (데
 ## 6. 모델
 champion(지금 쓰는 모델)·shadow(점수만 기록하는 시험 모델)·관문: [아키텍처: MLOps 구성](architecture.md#mlops-구성)
 - 실제 협상 모델은 `lunch-real`. 별점이 쌓이기 전에는 규칙 기반입니다.
-- 가상 팀 시험: `docker compose run --rm api sh -c "lunch simulate --days 400 && lunch pipeline run"` (`lunch_sim` DB, 관문용 임시 DB는 쓰고 지움)
+- 가상 팀 시험: `docker compose run --rm api sh -c "lunch simulate --days 400 && lunch pipeline run"` (`lunch_sim` DB, 관문용 임시 DB는 쓰고 지웁니다)
 - 별칭: MLflow → Models → `lunch-real` / `lunch-sim`. 관문·shadow 판정: 버전 태그 `gate`, `shadow_review`
 - 예측 서비스는 30초마다 별칭을 확인해 재시작 없이 모델을 바꿉니다.
-- 수동 튜닝: `docker compose run --rm api lunch train --db lunch_demo --source real --tune 30` (기본·고른 설정의 검증 오차, 고른 설정값 출력). `--tune` 없으면 `PARAMS`.
+- 수동 튜닝: `docker compose run --rm api lunch train --db lunch_demo --source real --tune 30` (기본·고른 설정의 검증 오차, 고른 설정값을 출력합니다). `--tune`이 없으면 `PARAMS`를 씁니다.
 - 데이터 지문: MLflow 실행 **Datasets**(행 수, 스키마, 지문), 버전 태그 `train_data`(지문, 날짜 범위). 지문이 같으면 같은 데이터입니다.
-- 되돌리기: `docker compose exec api lunch model rollback` (직전 champion, 또는 `--to 3`). 직전 champion은 태그 `previous_champion`, 내린 버전은 `rolled_back`. 운영 알림.
+- 되돌리기: `docker compose exec api lunch model rollback` (직전 champion, 또는 `--to 3`). 직전 champion에는 태그 `previous_champion`, 내린 버전에는 `rolled_back`이 붙습니다. 운영 알림을 보냅니다.
 
 ### 데모 DB와 운영 전환
 데모 DB는 지금 팀원·식당으로 가상 협상·별점을 채운 DB입니다. 실제 별점 없이 LightGBM 추천을 봅니다.
-- 만들기: `docker compose run --rm api lunch demo` → `lunch_demo`에 약 6개월(평일 130일) 채우고 학습. 팀원·프로필은 `lunch`에서, 숨은 취향은 프로필 + 노이즈.
+- 만들기: `docker compose run --rm api lunch demo` → `lunch_demo`에 약 6개월(평일 130일) 채우고 학습합니다. 팀원·프로필은 `lunch`에서 가져오고, 숨은 취향은 프로필 + 노이즈입니다.
 - 켜기: `.env`에 `LUNCH_DB=lunch_demo` → `docker compose up -d`
 - 모델 이름은 DB를 따릅니다: `lunch` → `lunch-real`, `lunch_demo` → `lunch-real-demo`. 재학습·드리프트 감시도 같은 짝입니다.
 - **운영 시작**: `LUNCH_DB`를 지우거나 `lunch`로 → `docker compose up -d`. 빈 `lunch` DB와 `lunch-real`만 쓰고, 별점이 쌓일 때까지 규칙 기반입니다.
 
 ## 7. LLM 추적 (Langfuse)
-- `LANGFUSE_ENABLED=true`면 실제 LLM 협상 하나가 trace 하나: 협상 → 발언 차례(span) → LLM 시도(generation)
-- 다시 쓰게 한 시도는 걸린 검사와 함께 WARNING, 규칙 발언으로 대체된 차례는 ERROR
+- `LANGFUSE_ENABLED=true`면 실제 LLM 협상 하나가 trace 하나입니다: 협상 → 발언 차례(span) → LLM 시도(generation)
+- 다시 쓰게 한 시도는 걸린 검사와 함께 WARNING, 규칙 발언으로 대체된 차례는 ERROR로 남습니다.
 - mock 협상(가상 팀 시뮬레이션)은 남기지 않습니다.
 - 프롬프트에 취향·비공개 메모가 들어가므로 직접 띄운 로컬 Langfuse에만 보냅니다.
 
 ### 운영 LLM 품질
 - 발언마다 시도 횟수·대체 이유(`messages.attempts`, `fallback`)를 남겨, 평가(`lunch eval`) 지표를 실제 협상으로 봅니다.
-- 협상 하나의 규칙 대체율이 15%, API 실패율이 10%를 넘으면 운영 알림. 평가 기준값의 대체율은 1% 안팎이므로 모델 변경이나 프롬프트 고장을 뜻합니다.
+- 협상 하나의 규칙 대체율이 15%, API 실패율이 10%를 넘으면 운영 알림을 보냅니다. 평가 기준값의 대체율은 1% 안팎이므로 모델 변경이나 프롬프트 고장을 뜻합니다.
 - 최근 품질: `docker compose exec api lunch monitor llm --days 7` (대체된 차례의 마지막 위반 종류 포함)
 
 ## 8. LLM 평가 (`lunch eval`)
@@ -169,15 +169,15 @@ champion(지금 쓰는 모델)·shadow(점수만 기록하는 시험 모델)·�
 - **결과**: `evals/results/<프롬프트 버전>.json`, MLflow `lunch-llm-eval`, Langfuse 데이터셋 `lunch-eval`(Datasets에서 실행 비교)
 - **관문**(`--gate`, `evals/baseline.json` 대비) 실패(종료 코드 1): 안전 위반 1건 이상, 규칙 대체율 +5%p 초과, 그룹 만족도 -0.1 초과, 심사 점수 -0.3 초과 중 하나. 나아졌으면 `--save-baseline`으로 갱신해 함께 커밋합니다.
 - **판정 불가**(종료 코드 3, API 사정): 발언 차례 10% 넘게 API 한도·장애로 규칙 발언(`api_error_rate`), 또는 `--timeout`(초) 초과. 관문 판정·기준값 갱신을 하지 않습니다.
-- **언제**: 프롬프트·에이전트·LLM·협상 코드를 바꾸면 개발 PC에서 `lunch eval --runs 2 --gate` 후 커밋. 24회에 약 70분.
-- **CI**: GitLab 수동 버튼(`llm-eval`)만. 1시간 넘게 걸려 무료 CI 시간(월 400분)을 아낍니다. CI 변수 `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL`이 있어야 버튼이 생기고, 2시간이면 끊깁니다. 판정 불가는 경고로만 남습니다.
+- **언제**: 프롬프트·에이전트·LLM·협상 코드를 바꾸면 개발 PC에서 `lunch eval --runs 2 --gate` 후 커밋합니다. 24회에 약 70분 걸립니다.
+- **CI**: GitLab 수동 버튼(`llm-eval`)으로만 돌립니다. 1시간 넘게 걸려 무료 CI 시간(월 400분)을 아낍니다. CI 변수 `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL`이 있어야 버튼이 생기고, 2시간이면 끊깁니다. 판정 불가는 경고로만 남습니다.
 
 ## 9. 로컬 개발 (Docker 없이)
 - `DATABASE_URL`이 없으면 compose의 postgres(`127.0.0.1:5432`, `lunch` DB)에 붙습니다.
-- `lunch simulate`·`lunch train`·`lunch pipeline`의 `--db`: DB 이름(기본 `lunch_sim`) 또는 주소. 시뮬레이션은 그 DB를 지우고 새로 만듭니다(운영 `lunch`는 막혀 있음).
-- 테스트: `uv run python -m pytest -q` (mock LLM, Docker 임시 Postgres, 테스트마다 새 DB). 서버가 이미 있으면(CI) `TEST_DATABASE_URL`, 실제 Redis 큐 테스트는 `TEST_REDIS_URL`.
+- `lunch simulate`·`lunch train`·`lunch pipeline`의 `--db`: DB 이름(기본 `lunch_sim`) 또는 주소입니다. 시뮬레이션은 그 DB를 지우고 새로 만듭니다(운영 `lunch`는 막혀 있습니다).
+- 테스트: `uv run python -m pytest -q` (mock LLM, Docker 임시 Postgres, 테스트마다 새 DB). 서버가 이미 있으면(CI) `TEST_DATABASE_URL`, 실제 Redis 큐 테스트는 `TEST_REDIS_URL`을 씁니다.
 - 화면 테스트: `cd web && npm test` (단위), `npm run e2e` (끝-끝: 운영과 따로 뜨는 테스트 스택 127.0.0.1:8601에 실제 브라우저. 먼저 `docker compose build api web`)
-- 화면 띄우기: API와 워커를 먼저 띄웁니다. 카카오 앱 없이 시험하려면 API를 `AUTH_DEV=1`로 띄워 개발용 로그인을 씁니다(운영에서는 끔).
+- 화면 띄우기: API와 워커를 먼저 띄웁니다. 카카오 앱 없이 시험하려면 API를 `AUTH_DEV=1`로 띄워 개발용 로그인을 씁니다(운영에서는 끕니다).
   ```
   uv run --env-file .env lunch api        # http://localhost:8700
   uv run --env-file .env lunch worker     # 협상 실행 (Redis 필요)
@@ -187,7 +187,7 @@ champion(지금 쓰는 모델)·shadow(점수만 기록하는 시험 모델)·�
 
 ## 10. AWS로 옮길 때
 - EC2(메모리 8GB 이상, Langfuse까지면 16GB)에 Docker Engine 설치 → 저장소·`.env` 올리기 → `docker compose up -d --build`
-- 외부 포트는 8501(화면) 하나. 나머지는 SSH 터널로 봅니다.
+- 외부 포트는 8501(화면) 하나입니다. 나머지는 SSH 터널로 봅니다.
 - 관리형으로 떼어 낼 때: Postgres → RDS (`DATABASE_URL`), MinIO → S3 (`--artifacts-destination`, Langfuse S3 설정), Redis → ElastiCache (`REDIS_URL`)
 
 ## 11. 알림 (Teams)
@@ -200,12 +200,10 @@ Teams Workflows 웹훅으로 Adaptive Card를 보냅니다. 주소만 바꾸면 
 
 **웹훅 주소 만들기**
 1. Teams 왼쪽 앱 목록에서 **Workflows**를 엽니다. 없으면 make.powerautomate.com에서 만듭니다.
-2. 템플릿 **"채팅에 웹후크 알림 보내기"**(Send webhook alerts to a chat)를 고릅니다. 채널이면 채널용 템플릿.
+2. 템플릿 **"채팅에 웹후크 알림 보내기"**(Send webhook alerts to a chat)를 고릅니다. 채널이면 채널용 템플릿을 고릅니다.
 3. **Post card in a chat or channel** 단계(분기 두 곳 모두): 게시자 **흐름 봇**, 위치 **흐름 봇과 채팅**, 받는 사람 선택.
    **적응형 카드** 칸은 수식 편집기(fx)로 넣습니다. 그냥 입력하면 "message body is invalid JSON"으로 실패합니다.
    - 반복(For each) 안: `items('For_each')?['content']`
    - 반복 밖: `string(triggerBody())`
-4. **HTTP POST URL**을 `.env`의 `LUNCH_NOTIFY_OPS_URL`과 `LUNCH_NOTIFY_TEAM_URL`에 넣습니다(처음엔 같은 주소여도 됨).
+4. **HTTP POST URL**을 `.env`의 `LUNCH_NOTIFY_OPS_URL`과 `LUNCH_NOTIFY_TEAM_URL`에 넣습니다(처음엔 같은 주소여도 됩니다). 이 주소만 있으면 누구나 그 채팅에 글을 올릴 수 있어서 API 키처럼 `.env`에만 둡니다.
 5. `docker compose up -d`
-
-웹훅 주소를 아는 사람은 누구나 그 채팅에 글을 올릴 수 있습니다. `.env` 밖으로 꺼내지 않습니다.
