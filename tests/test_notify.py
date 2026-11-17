@@ -94,7 +94,7 @@ def test_each_team_gets_its_own_negotiation_on_the_same_day(database, monkeypatc
     assert negotiation_on(conn, "2026-11-02", "t_b")["id"] == b
     assert set(json.loads(conn.execute("SELECT participants FROM negotiations WHERE id = ?", (b,)).fetchone()[0])) == set(b_users)
     assert worker.negotiate(None, "2026-11-02", team="t_b") is None  # 그 팀 안에서는 여전히 하루 한 번
-    assert sent == [("team", "t_default"), ("team", "t_b")]
+    assert sent == [("team", "t_default")] * 2 + [("team", "t_b")] * 2  # 팀마다 시작·결과
 
 
 def test_negotiation_records_the_model_that_actually_scored(database, monkeypatch):
@@ -110,12 +110,12 @@ def test_negotiation_records_the_model_that_actually_scored(database, monkeypatc
         version = "lgbm-real-v5"
 
         def predict(self, *a):
-            self.version = "rule-v14"
+            self.version = "rule-v15"
             return super().predict(*a)
     res = run_negotiation(conn, ["u_jihoon", "u_sua", "u_minho"], predictor=FellBack(conn))
     row = conn.execute("SELECT predictor_version FROM negotiations WHERE id = ?", (res["id"],)).fetchone()
-    assert row[0] == "rule-v14"
-    assert {r[0] for r in conn.execute("SELECT model_version FROM predictions WHERE negotiation_id = ?", (res["id"],))} == {"rule-v14"}
+    assert row[0] == "rule-v15"
+    assert {r[0] for r in conn.execute("SELECT model_version FROM predictions WHERE negotiation_id = ?", (res["id"],))} == {"rule-v15"}
 
 
 def test_negotiation_result_goes_to_team_but_test_runs_do_not(database, monkeypatch):
@@ -135,8 +135,9 @@ def test_negotiation_result_goes_to_team_but_test_runs_do_not(database, monkeypa
     worker.negotiate(users, "2026-10-31")  # 사람을 골라 돌린 협상도 테스트: 팀 채널로 가지 않는다
     assert [to for to, *_ in calls] == ["ops"]
     calls.clear()
-    worker.negotiate(None, "2026-10-31")  # 11시 협상: 팀 전체
-    (to, title, lines), = calls
+    worker.negotiate(None, "2026-10-31")  # 11시 협상: 팀 전체. 시작할 때 한 번(귓속말하러 오라고), 끝나고 결과
+    (to0, start, _), (to, title, lines) = calls
+    assert to0 == "team" and "협상 시작" in start
     assert to == "team" and "2026-10-31 점심" in title and "라운드" in lines[0]
 
 

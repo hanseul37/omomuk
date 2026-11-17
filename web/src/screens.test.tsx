@@ -5,6 +5,7 @@ import { api, type Detail, type Meta } from './api'
 import { Transcript } from './Negotiation'
 import { Onboarding } from './Onboarding'
 import { Prefs } from './screens'
+import { TeamStats } from './Stats'
 import { ToastHost } from './ui'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
@@ -43,6 +44,20 @@ describe('협상 화면', () => {
     expect(screen.getByRole('img', { name: '합의' })).toBeTruthy()
     expect(screen.getByText('🧪 테스트 협상')).toBeTruthy()
   })
+
+  it('진행 중이면 참여자에게 귓속말 버튼, 반영된 발언에는 귓속말 표시', async () => {
+    const send = vi.spyOn(api, 'whisper').mockResolvedValue({ saved: true })
+    const base = detail('agreed')
+    const d: Detail = { ...base, negotiation: { ...base.negotiation, status: 'running', result_restaurant_id: null },
+      whispers: [{ user_id: 'a', kind: 'hold', round: 1, text: null }] }
+    render(<ToastHost><Transcript d={d} names={names} me="b" /></ToastHost>)
+    expect(screen.getByText('🤫 귓속말')).toBeTruthy()  // 지훈의 1라운드 발언
+    fireEvent.click(screen.getByRole('button', { name: '양보해도 돼' }))
+    await waitFor(() => expect(send).toHaveBeenCalledWith(1, 'concede', undefined))
+    cleanup()
+    render(<ToastHost><Transcript d={d} names={names} me="x" /></ToastHost>)  // 참여자가 아니면 없다
+    expect(screen.queryByRole('button', { name: '양보해도 돼' })).toBeNull()
+  })
 })
 
 describe('팀 들어가기와 취향', () => {
@@ -80,5 +95,41 @@ describe('팀 들어가기와 취향', () => {
     fireEvent.change(screen.getByLabelText('한마디로 말해도 돼요'), { target: { value: '해장하고 싶어요' } })
     fireEvent.click(screen.getByRole('button', { name: '저장' }))
     await waitFor(() => expect(save).toHaveBeenCalledWith('2026-11-09', { kinds: ['국물'], note: '해장하고 싶어요' }, true))
+  })
+})
+
+describe('칭호', () => {
+  it('그 달 배지가 대화의 이름 밑에 칭호로, 여러 개면 모두', async () => {
+    vi.spyOn(api, 'stats').mockResolvedValue({ month: '2026-08', negotiations: 1, agreed: 1, decided: 0, avg_rounds: 2,
+      places: [], weekly: [], quote: null, badges: [
+        { key: 'concede', title: '양보왕', emoji: '🕊️', desc: '양보 포인트', user_id: 'a', count: 2 },
+        { key: 'stubborn', title: '고집왕', emoji: '🪨', desc: '반대·절충안', user_id: 'a', count: 3 }] })
+    const base = detail('agreed')
+    const d: Detail = { ...base, negotiation: { ...base.negotiation, context: JSON.stringify({ date: '2026-08-03', shortlist: ['x', 'y'] }) } }
+    render(<Transcript d={d} names={names} me="b" />)
+    expect(await screen.findByText('🕊️ 양보왕')).toBeTruthy()
+    expect(screen.getByText('🪨 고집왕')).toBeTruthy()
+    expect(api.stats).toHaveBeenCalledWith('2026-08')
+  })
+})
+
+describe('팀 기록', () => {
+  it('배지·명대사·자주 간 곳을 보이고, 기록이 없는 달은 빈 화면', async () => {
+    const stats = vi.spyOn(api, 'stats').mockImplementation(async (month) => month === '2026-11'
+      ? { month, negotiations: 3, agreed: 2, decided: 1, avg_rounds: 2.3, places: [{ name: '흰돌', count: 2 }],
+        weekly: [{ week: '2026-11-02', avg: 4.2, ratings: 5 }],
+        badges: [{ key: 'concede', title: '양보왕', emoji: '🕊️', desc: '양보 포인트', user_id: 'a', count: 1.5 }],
+        quote: { week: '2026-11-02', agent: 'b', name: '수아', reason: '국물은 진리죠.', why: '짧고 굵다' } }
+      : { month, negotiations: 0, agreed: 0, decided: 0, avg_rounds: null, places: [], weekly: [], badges: [], quote: null })
+    const meta = { today: '2026-11-13' } as Meta
+    render(<TeamStats meta={meta} names={names} face={{}} />)
+    expect(await screen.findByText('“국물은 진리죠.”')).toBeTruthy()
+    expect(screen.getByText('양보왕')).toBeTruthy()
+    expect(screen.getByText('지훈')).toBeTruthy()
+    expect(screen.getByText('1.5')).toBeTruthy()
+    expect(screen.queryByText('내 배지')).toBeNull()  // me 없이 그리면 강조 없음
+    fireEvent.click(screen.getByRole('button', { name: '지난달' }))
+    expect(await screen.findByText('이 달에는 함께 정한 점심이 없어요')).toBeTruthy()
+    expect(stats).toHaveBeenLastCalledWith('2026-10')
   })
 })

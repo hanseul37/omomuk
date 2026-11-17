@@ -41,6 +41,7 @@ ${history}
 
 ## 이번 차례: ${round}라운드
 ${instruction}
+${whisper}
 
 ## 출력 형식
 JSON 객체 하나만 출력한다. 다른 글은 쓰지 않는다.

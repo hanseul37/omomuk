@@ -13,7 +13,7 @@ export type Me = { account: { nickname: string }; user: { id: string; name: stri
 export type NewProfile = { name: string; negotiation_style: Style; hard_constraints: object; preferences: object; private?: object }
 export type User = { id: string; name: string }
 export type Answers = Record<string, unknown> & { skip?: boolean; note?: string }
-export type Day = { inputs: Record<string, Answers>; participants: string[]; negotiation_id: number | null }
+export type Day = { inputs: Record<string, Answers>; participants: string[]; negotiation_id: number | null; running_id?: number | null }
 export type Restaurant = {
   id: string; name: string; category: string; walk_min: number; tags: string[]; place_url?: string
   menus?: { name: string; price?: number | null }[]; is_active?: number; closed_weekdays?: number[]
@@ -27,12 +27,20 @@ export type Action = 'propose' | 'counter_propose' | 'support' | 'concede' | 'ob
 export type MessageRow = { raw: string; tokens_in: number; tokens_out: number; latency_ms: number }
 export type NegotiationRow = {
   id: number; created_at: string; participants: string; context: string; status: string; rounds: number | null
-  result_restaurant_id: string | null; restaurant?: string | null; total_tokens?: number
+  result_restaurant_id: string | null; restaurant?: string | null; category?: string | null; total_tokens?: number
   llm_models?: string; prompt_version?: string; predictor_version?: string
 }
+/** 협상 중 귓속말. round는 반영된 라운드(아직이면 null), text는 내가 보낸 것만 온다. */
+export type Whisper = { user_id: string; kind: 'concede' | 'hold' | 'text'; round: number | null; text: string | null }
 export type Detail = {
   negotiation: NegotiationRow; messages: MessageRow[]; candidates: Record<string, Restaurant>
-  predictions: [string, string, number][]; concessions: Record<string, number>
+  predictions: [string, string, number][]; concessions: Record<string, number>; whispers?: Whisper[]
+}
+export type Badge = { key: string; title: string; emoji: string; desc: string; user_id: string; count: number }
+export type Stats = {
+  month: string; negotiations: number; agreed: number; decided: number; avg_rounds: number | null
+  places: { name: string; count: number }[]; weekly: { week: string; avg: number; ratings: number }[]
+  badges: Badge[]; quote: { week: string; agent: string; name: string; reason: string; why: string | null } | null
 }
 export type Profile = {
   name: string; negotiation_style: Style; hard_constraints: { allergies?: string[]; never?: string[] }
@@ -103,6 +111,9 @@ export const api = {
   saveProfile: (p: Omit<Profile, 'private'> & { private: Record<string, string> }) => call<{ id: string }>('PUT', '/me/profile', p),
   negotiations: () => call<NegotiationRow[]>('GET', '/negotiations'),
   detail: (nid: number) => call<Detail>('GET', `/negotiations/${nid}/detail`),
+  stats: (month: string) => call<Stats>('GET', '/team/stats', undefined, { month }),
+  whisper: (nid: number, kind: Whisper['kind'], text?: string) =>
+    call<{ saved: boolean }>('POST', `/negotiations/${nid}/whisper`, { kind, text }),
   start: (body: { users?: string[]; date?: string; force?: boolean }) =>
     call<{ job_id: string }>('POST', '/negotiations', body),
   job: (id: string) => call<Job>('GET', `/jobs/${id}`),

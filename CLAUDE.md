@@ -55,9 +55,9 @@
 Food/                    # 저장소 루트
   CLAUDE.md
   docs/
-  web/                   # 화면 (React): src/App.tsx, Onboarding.tsx(로그인·팀), Team.tsx(팀 설정), screens.tsx, Negotiation.tsx, lib.ts, api.ts. 앱 API만 부른다
+  web/                   # 화면 (React): src/App.tsx, Onboarding.tsx(로그인·팀), Team.tsx(팀 설정), screens.tsx, Negotiation.tsx, Stats.tsx(팀 기록), lib.ts, api.ts. 앱 API만 부른다
   data/                  # 로컬 전용 (git·이미지에 없음): restaurants.json(기본 팀 초기 식당), 시뮬레이션 정답, 감시 리포트
-  prompts/               # agent.md, mediator.md, note.md, judge.md
+  prompts/               # agent.md, mediator.md, note.md, judge.md, quote.md
   evals/                 # cases.json (LLM 평가 케이스), baseline.json (관문 기준값)
   server/                # 백엔드 (파이썬 패키지 server, 명령어는 lunch). 화면은 web/
     negotiation/         # engine.py, agents.py, mediator.py, protocol.py
@@ -77,6 +77,7 @@ Food/                    # 저장소 루트
     schedule.py          # Prefect 예약 (lunch schedule): 11:00 협상, 02:00 재학습, 03:00 백업
     backup.py            # DB 백업 (lunch db backup): pg_dump → MinIO, 복원 확인
     cleanup.py           # 정리 (일요일 예약): 오래된 리포트·남은 임시 DB
+    stats.py             # 팀 기록: 이달의 배지·자주 간 곳·주별 별점, 이번 주 명대사 (금요일 예약, lunch quote)
     notify.py            # Teams 알림 (팀용·운영용 웹훅)
     kakao.py             # 카카오 로컬 API 음식점 가져오기·주간 동기화
     pipeline.py          # 재학습 파이프라인 Prefect flow (lunch pipeline run|serve)

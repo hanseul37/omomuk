@@ -4,7 +4,8 @@ import math
 
 from server.preferences import (avoided, best_match, options, polarizing_unwanted, wanted_score, wanted_tags,
                                wrong_amount)
-from server.storage.db import DEFAULT_TEAM, attach_menus, past_ratings, ts
+from server.ml.features import today as team_today
+from server.storage.db import DEFAULT_TEAM, attach_menus, confirmed_visits, past_ratings
 from server.storage.pg import PgConnection as Connection
 
 
@@ -38,9 +39,7 @@ def character_bonus(character: str | None, tags: set[str], walk_min: int, visite
 class RuleBasedPredictor:
     """예상 만족도(1~5)를 프로필 선호, 오늘의 취향, 식당·메뉴 태그 일치, 최근 방문으로 계산한다."""
 
-    version = "rule-v14"
-    RECENT_DAYS = 5         # 이 기간 안에 같이 간 곳은 감점
-    RECENT_PENALTY = 1.0
+    version = "rule-v15"  # v15: 최근 방문 감점은 예측이 아니라 추천 단계로 (negotiation.engine.recommend_scores)
 
     def __init__(self, conn: Connection):
         self.conn = conn
@@ -58,9 +57,8 @@ class RuleBasedPredictor:
     def predict(self, user_ids, restaurant_ids, context):
         notes = context.get("notes", {})
         answers = context.get("answers", {})
-        recent = self.recent_visits(context.get("date"))
         rated = past_ratings(self.conn, context.get("date"))
-        visited = self.recent_visits(context.get("date"), days=30)
+        visited = set(confirmed_visits(self.conn, list(user_ids), context.get("date") or team_today(), 30))
         day = context.get("date")  # 날짜가 있을 때만 동점 순서를 돌린다 (테스트·CLI는 결정적으로)
         team = context.get("team", DEFAULT_TEAM)
         out = {}
@@ -86,7 +84,6 @@ class RuleBasedPredictor:
                 score -= 1.0 if polarizing_unwanted(tags, tastes | wanted, menus) else 0.0
                 # 못 먹는 재료가 든 메뉴가 일부 있는 곳(예: 해산물 알레르기에 짬뽕집): 갈 수는 있지만 고를 메뉴가 줄어든다
                 score -= 0.5 if any(f"{a}메뉴" in tags for a in self.allergies.get(uid, [])) else 0.0
-                score -= self.RECENT_PENALTY if (uid, rid) in recent else 0.0
                 score += day_jitter(day, rid) if day else 0.0
                 score += character_bonus(today.get("character") or pref.get("character"), every, self.walk[(team, rid)],
                                          (uid, rid) in visited)
@@ -94,13 +91,3 @@ class RuleBasedPredictor:
                 pred = 3.0 + 2.0 * math.tanh((score - 3.0) / 2.0)
                 out[(uid, rid)] = with_rating(pred, rated.get((uid, rid)))
         return out
-
-    def recent_visits(self, as_of: str | None, days: int | None = None) -> set[tuple[str, str]]:
-        """(user_id, restaurant_id): as_of(협상 날짜, 없으면 지금) 기준 최근 RECENT_DAYS일 안에 결과로 정해진 곳.
-        시뮬레이터가 예측기 하나를 계속 쓰므로 생성자가 아니라 예측할 때마다 읽는다."""
-        rows = self.conn.execute(
-            "SELECT participants, result_restaurant_id, context FROM negotiations WHERE status IN ('agreed', 'decided') "
-            "AND created_at >= ? AND created_at < ?",
-            (ts(as_of, -(days or self.RECENT_DAYS)), ts(as_of)))  # 그날 결과는 빼야 학습 때 다시 계산해도 같다
-        return {(u, r["result_restaurant_id"]) for r in rows if not json.loads(r["context"] or "{}").get("test")
-                for u in json.loads(r["participants"])}  # 테스트 협상은 실제로 간 곳이 아니다

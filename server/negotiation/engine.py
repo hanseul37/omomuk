@@ -10,13 +10,16 @@ from server.negotiation.protocol import Message, State
 from server.predictor.interface import Predictor, get_predictor
 from server.preferences import CHARACTER_STYLE, POLARIZING, avoided, hard_avoid, has_other_menu, walk_limit
 from server.ml.features import FEATURE_VERSION, FeatureBuilder, dump_row, today as features_today
-from server.storage.db import attach_menus, closed_on, rating_details, team_restaurants, ts
+from server.storage.db import (attach_menus, closed_on, confirmed_visits, rating_details, take_whisper, team_restaurants,
+                               ts)
 from server.storage.pg import PgConnection as Connection
 
 MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
 MAX_CANDIDATES = 9
 PER_CATEGORY = 2     # 후보가 짬뽕집 여섯 곳처럼 한 분류로 쏠리지 않게
 SHORTLIST = 3
+FRESH_DAYS = 14      # 실제로 간 곳은 이 기간 동안 덜 추천한다 (어제 −FRESH_PENALTY, 날이 갈수록 줄어 14일 뒤 0)
+FRESH_PENALTY = 1.5
 AGREE_ACTIONS = {"propose", "support", "concede", "counter_propose"}  # 모두 같은 곳을 가리키면 합의
 
 
@@ -63,9 +66,22 @@ def filter_candidates(conn: Connection, users: dict[str, dict],
             and not ("저녁" in r["tags"] and not has_other_menu(r["menus"], {"저녁"}))]
 
 
-def pick_candidates(candidates: list[dict], user_ids: list[str], preds: dict) -> list[dict]:
+def recommend_scores(conn: Connection, preds: dict, user_ids: list[str], day: str) -> dict:
+    """추천 점수 = 예상 만족도 − 최근 방문 감점. 예상 만족도(얼마나 좋아할지)는 그대로 기록하고,
+    "좋아하지만 며칠 전에 갔으니 오늘은 덜"은 추천 단계에서 따로 뺀다 (지난 별점과 섞여 희석되지 않게)."""
+    visits = confirmed_visits(conn, user_ids, day, FRESH_DAYS)
+    out = dict(preds)
+    for (u, r), last in visits.items():
+        if (u, r) in out:
+            out[(u, r)] -= FRESH_PENALTY * max(0.0, 1 - (date.fromisoformat(day) - date.fromisoformat(last)).days / FRESH_DAYS)
+    return out
+
+
+def pick_candidates(candidates: list[dict], user_ids: list[str], preds: dict, unseen: set[str] = frozenset()) -> list[dict]:
     """각자 가장 원하는 곳(3명 이하면 2곳, 그 이상이면 1곳)을 먼저 넣고, 나머지는 그룹 점수 순으로 채운다.
-    그룹 점수로만 뽑으면 소수 취향(예: 혼자 빵)이 후보에 아예 없어서 에이전트가 할 말이 없어진다."""
+    그룹 점수로만 뽑으면 소수 취향(예: 혼자 빵)이 후보에 아예 없어서 에이전트가 할 말이 없어진다.
+    unseen(아무도 별점을 준 적 없는 곳)이 후보에 없으면 마지막 한 자리를 그중 그룹 점수 1위로 채운다:
+    가 본 곳만 점수가 확실해 후보가 점점 아는 곳으로 쏠리는 것을 막는다."""
     group = lambda r: sum(preds[(u, r["id"])] for u in user_ids)
     per_user = 2 if len(user_ids) <= 3 else 1
     picked: dict[str, dict] = {}
@@ -75,12 +91,18 @@ def pick_candidates(candidates: list[dict], user_ids: list[str], preds: dict) ->
     per_cat: dict[str, int] = {}
     for r in picked.values():
         per_cat[r["category"]] = per_cat.get(r["category"], 0) + 1
+    fresh = [r for r in sorted(candidates, key=group, reverse=True) if r["id"] in unseen]
+    reserve = 1 if fresh and not any(r in unseen for r in picked) else 0
     for r in sorted(candidates, key=group, reverse=True):
-        if len(picked) >= MAX_CANDIDATES:
+        if len(picked) >= MAX_CANDIDATES - reserve:
             break
         if r["id"] not in picked and per_cat.get(r["category"], 0) < PER_CATEGORY:
             picked[r["id"]] = r
             per_cat[r["category"]] = per_cat.get(r["category"], 0) + 1
+    if reserve:  # 남겨 둔 자리: 그새 새로운 곳이 들어왔으면 그룹 점수 다음 곳으로 채운다
+        rest = fresh if not any(r in unseen for r in picked) else sorted(candidates, key=group, reverse=True)
+        if nxt := next((r for r in rest if r["id"] not in picked), None):
+            picked[nxt["id"]] = nxt
     return sorted(picked.values(), key=group, reverse=True)
 
 
@@ -192,13 +214,16 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
             raise ValueError("거리·하드 제약을 만족하는 식당이 없다")
         preds = predictor.predict(user_ids, [r["id"] for r in candidates],
                                   context | {"notes": notes, "answers": answers})
-        candidates = pick_candidates(candidates, user_ids, preds)
+        day = context.get("date") or features_today()
+        rated = {r for _, r in confirmed_visits(conn, user_ids, day, 0)}
+        scores = recommend_scores(conn, preds, user_ids, day)
+        candidates = pick_candidates(candidates, user_ids, scores, {r["id"] for r in candidates} - rated)
         log_predictions(conn, nid, predictor, source, user_ids, [r["id"] for r in candidates], preds,
                         context | {"notes": notes, "answers": answers})
         # 시작할 때 적은 버전은 예상이다. 예측 서비스가 규칙 기반으로 대신했거나 그사이 champion이 바뀌면 다르다
         with conn:
             conn.execute("UPDATE negotiations SET predictor_version = ? WHERE id = ?", (predictor.version, nid))
-        s = State(users, {r["id"]: r for r in candidates}, preds, recent_points(conn, user_ids, context.get("date")), notes,
+        s = State(users, {r["id"]: r for r in candidates}, scores, recent_points(conn, user_ids, context.get("date")), notes,
                   answers, ratings=rating_details(conn, context.get("date")))
         # 1라운드 전에는 그룹 점수 상위로 임시 압축. 1라운드가 끝나면 제안을 반영해 다시 정한다.
         s.shortlist = sorted(s.candidates, key=s.group_score, reverse=True)[:SHORTLIST]
@@ -208,6 +233,8 @@ def _run_negotiation(conn, user_ids, notes, context, source, predictor, on_messa
                 s.shortlist = list(dict.fromkeys(s.shortlist + [compromise(s)]))
             said = []
             for uid in user_ids:
+                if source == "real":  # 진행 중에 주인이 보낸 귓속말 (협상은 기다리지 않는다). 가상 팀은 보낼 사람이 없다
+                    s.whispers[uid] = take_whisper(conn, nid, uid, rnd)
                 msg, usage = agent_message(uid, rnd, s)
                 log(msg, usage)
                 said.append(msg)

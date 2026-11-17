@@ -10,7 +10,7 @@ import random
 from datetime import date, timedelta
 from pathlib import Path
 
-from server.negotiation.engine import run_negotiation
+from server.negotiation.engine import filter_candidates, load_users, run_negotiation
 from server.predictor.rule_based import RuleBasedPredictor
 from server.preferences import AVOID_CATEGORIES, QUESTIONS, avoided, wanted_tags
 from server.storage.db import DEFAULT_TEAM, connect, db_name, recreate_database, seed, team_restaurants
@@ -154,6 +154,7 @@ def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 
         predictor = RuleBasedPredictor(conn)  # 환경 변수(LUNCH_PREDICTOR)와 상관없이 이 시뮬레이션 DB를 본다
     last_visit: dict[tuple[str, str], int] = {}
     skipped = 0
+    hits, regrets, revisits, visits = [], [], 0, 0  # 후보 품질: 숨은 정답으로 잰다 (실제 서비스에는 정답이 없다)
     for i, d in enumerate(weekdays_until_yesterday(days)):
         day, weather = d.isoformat(), rng.choice(WEATHER)
         if i == drift_at:
@@ -174,9 +175,21 @@ def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 
             continue
         r = by_id[res["restaurant"]["id"]]
         stamp = f"{day} 12:00:00"
+        # 오늘 갈 수 있던 곳 중 숨은 효용 합이 가장 큰 곳이 후보 9곳에 들었나, 결과는 그보다 1인당 몇 점 아쉬웠나
+        team_u = lambda rr: sum(utility(p, rr, quality[rr["id"]], answers.get(p["id"], {}), weather,
+                                        i - last_visit[(p["id"], rr["id"])] if (p["id"], rr["id"]) in last_visit else None)
+                                for p in members)
+        eligible = [by_id[e["id"]] for e in filter_candidates(conn, load_users(conn, ids), answers, day) if e["id"] in by_id]
+        cands = {row[0] for row in conn.execute("SELECT DISTINCT restaurant_id FROM predictions WHERE negotiation_id = ? "
+                                                "AND role = 'serve'", (res["id"],))}
+        best = max(eligible, key=team_u)
+        hits.append(best["id"] in cands)
+        regrets.append((team_u(best) - team_u(r)) / len(members))
         with conn:
             for p in members:
                 gap = i - last_visit[(p["id"], r["id"])] if (p["id"], r["id"]) in last_visit else None
+                visits += 1
+                revisits += gap is not None and gap <= 5  # 영업일 5일 ≈ 일주일 안에 또 감
                 u = utility(p, r, quality[r["id"]], answers.get(p["id"], {}), weather, gap)
                 sat = max(1, min(5, round(u + rng.gauss(0, NOISE))))
                 conn.execute("INSERT INTO feedback (negotiation_id, user_id, satisfaction, source) "
@@ -190,7 +203,9 @@ def simulate(db="lunch_sim", days: int = 2000, team_size: int = 6, seed_: int = 
                 conn.execute(f"UPDATE {table} SET created_at = ? WHERE negotiation_id = ?", (stamp, res["id"]))
     summary = report(conn, source)
     conn.close()
-    return summary | {"skipped": skipped, "db": db_name(db), "predictor": predictor.version}
+    quality_of_picks = {"candidate_hit": sum(hits) / len(hits), "regret": sum(regrets) / len(regrets),
+                        "revisit_7d": revisits / max(1, visits)} if hits else {}
+    return summary | quality_of_picks | {"skipped": skipped, "db": db_name(db), "predictor": predictor.version}
 
 
 def report(conn, source: str = "sim") -> dict:

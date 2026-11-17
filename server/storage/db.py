@@ -2,7 +2,7 @@ import json
 import os
 import secrets
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -11,7 +11,7 @@ from server.storage.pg import PgConnection as Connection, Row
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
 TABLES = ["teams", "users", "profiles", "restaurants", "team_restaurants", "negotiations", "daily_notes",
-          "messages", "predictions", "feedback", "concessions", "daily_inputs", "menu_items"]
+          "messages", "predictions", "feedback", "concessions", "daily_inputs", "menu_items", "whispers", "weekly_quotes"]
 DEFAULT_TEAM = "t_default"  # 여러 팀 이전부터 있던 데이터의 팀 (마이그레이션 0007), 시뮬레이션·테스트의 기본 팀
 MAX_MENU_NAME = 40
 MAX_PRICE = 1_000_000
@@ -329,8 +329,40 @@ def negotiation_on(conn: Connection, day: str, team: str = DEFAULT_TEAM) -> Row 
                         "ORDER BY id DESC LIMIT 1", (team, day)).fetchone()
 
 
+def confirmed_visits(conn: Connection, user_ids: list[str], day: str, days: int) -> dict[tuple[str, str], str]:
+    """(사람, 식당) → 그 사람이 마지막으로 실제로 간 날짜. 실제로 간 것은 그 협상에 별점을 남긴 경우다
+    (추천만 받고 안 갔을 수 있다). day 전날까지 days일. days가 0이면 기간 제한 없이."""
+    start = (date.fromisoformat(day) - timedelta(days=days)).isoformat() if days else ""
+    return {(r[0], r[1]): r[2] for r in conn.execute(
+        "SELECT f.user_id, n.result_restaurant_id, MAX(n.context::jsonb ->> 'date') FROM feedback f "
+        "JOIN negotiations n ON n.id = f.negotiation_id WHERE f.user_id = ANY(?) AND n.result_restaurant_id IS NOT NULL "
+        "AND (n.context::jsonb ->> 'test') IS DISTINCT FROM 'true' "
+        "AND n.context::jsonb ->> 'date' >= ? AND n.context::jsonb ->> 'date' < ? GROUP BY 1, 2",
+        (list(user_ids), start, day))}
+
+
+def add_whisper(conn: Connection, negotiation_id: int, user_id: str, kind: str, text: str | None = None) -> None:
+    with conn:
+        conn.execute("INSERT INTO whispers (negotiation_id, user_id, kind, text) VALUES (?, ?, ?, ?)",
+                     (negotiation_id, user_id, kind, text))
+
+
+def take_whisper(conn: Connection, negotiation_id: int, user_id: str, rnd: int) -> dict | None:
+    """이번 차례에 반영할 귓속말: {kind, text}. 버튼(양보·버티기)은 마지막 것, 글은 모두 이어 붙인다.
+    1라운드는 각자 제안만 하므로 버튼은 2라운드까지 남겨 둔다. 읽은 귓속말에는 반영한 라운드를 적는다."""
+    rows = conn.execute("SELECT id, kind, text FROM whispers WHERE negotiation_id = ? AND user_id = ? "
+                        "AND used_round IS NULL ORDER BY id", (negotiation_id, user_id)).fetchall()
+    rows = [r for r in rows if r["kind"] == "text" or rnd > 1]
+    if not rows:
+        return None
+    with conn:
+        conn.executemany("UPDATE whispers SET used_round = ? WHERE id = ?", [(rnd, r["id"]) for r in rows])
+    buttons = [r["kind"] for r in rows if r["kind"] != "text"]
+    return {"kind": buttons[-1] if buttons else None, "text": " / ".join(r["text"] for r in rows if r["kind"] == "text")}
+
+
 def list_negotiations(conn: Connection, team: str = DEFAULT_TEAM, limit: int = 50) -> list[Row]:
-    return conn.execute("SELECT n.*, r.name AS restaurant FROM negotiations n "
+    return conn.execute("SELECT n.*, r.name AS restaurant, r.category FROM negotiations n "
                         "LEFT JOIN restaurants r ON r.id = n.result_restaurant_id WHERE n.team_id = ? "
                         "ORDER BY n.id DESC LIMIT ?", (team, limit)).fetchall()
 

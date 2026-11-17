@@ -135,6 +135,12 @@ def rule_message(uid: str, rnd: int, s: State, st: Stance | None = None) -> Mess
     leader = s.leader(rnd)
     n = name(leader)
     st = st or stance(s, uid, rnd)
+    if st.hold:  # 주인이 끝까지 버티라고 했다: 압축 후보 중 내 최선을 민다
+        best = best_in_shortlist(s, uid)
+        b = name(best)
+        if best == leader:
+            return msg("support", leader, pick(f"저는 {josa(b, '이/가')} 제일 좋아요.", f"{b} 그대로 가요."))
+        return msg("counter_propose", best, pick(f"그래도 저는 {josa(b, '이/가')} 좋아요.", f"저는 {josa(b, '으로/로')} 가고 싶어요."))
     if alt := st.move_to:
         a = name(alt)
         return msg("support", alt, pick(f"듣고 보니 {josa(a, '이/가')} 다 같이 가기 더 낫겠네요.",
@@ -177,6 +183,10 @@ def private_terms(user: dict) -> list[str]:
             text = str(text)
             terms += [text] + [w for w in text.split() if len(w) >= 2]
     return terms
+
+
+def best_in_shortlist(s: State, uid: str) -> str:
+    return max(s.shortlist, key=lambda r: s.preds[(uid, r)])
 
 
 def may_object(style: str, rnd: int, mine: list[Message]) -> bool:
@@ -285,6 +295,8 @@ def make_check(uid: str, rnd: int, s: State, st: Stance | None = None):
             raise CheckError("persuaded", f"이번 라운드에 설득됐다 (근거: {'; '.join(st.reasons)}). "
                              f"선두 {s.leader(rnd)}에 support 또는 concede 하고, 무엇에 설득됐는지 말해라" if st.reasons else
                              f"선두 {s.leader(rnd)}와 내 최선의 차이가 받아들일 만하다. support 또는 concede 해라")
+        if st.hold and (best := best_in_shortlist(s, uid)) != s.leader(rnd) and m.action not in ("object", "counter_propose"):
+            raise CheckError("whisper", f"주인이 끝까지 버티라고 했다. {best}을(를) counter_propose 하거나 선두에 object 해라")
         mine = [h for h in s.history if h.agent == uid]
         # 예상 만족도와 어긋나는 반대·절충안은 LLM의 논리 실수다. 점수는 코드가 계산하므로 코드가 막는다.
         mine_score = lambda r: s.preds[(uid, r)]
@@ -294,11 +306,11 @@ def make_check(uid: str, rnd: int, s: State, st: Stance | None = None):
         if (rnd > 1 and m.action == "counter_propose"
                 and mine_score(m.target_restaurant_id) < mine_score(s.leader(rnd))):
             raise CheckError("score_logic", "지금 선두보다 내 예상 만족도가 낮은 곳을 절충안으로 내지 마라")
-        if m.action == "object" and not may_object(s.users[uid]["negotiation_style"], rnd, mine):
+        if m.action == "object" and not st.hold and not may_object(s.users[uid]["negotiation_style"], rnd, mine):
             raise CheckError("repeat", "이미 반대했다. 이번엔 counter_propose로 절충안을 내거나 concede로 양보해라")
         pushed = {h.target_restaurant_id for h in mine if h.action == "counter_propose"}
         if (m.action == "counter_propose" and m.target_restaurant_id in pushed and m.target_restaurant_id != s.leader(rnd)
-                and not (s.users[uid]["negotiation_style"] == "stubborn" and rnd <= STUBBORN_UNTIL)):
+                and not st.hold and not (s.users[uid]["negotiation_style"] == "stubborn" and rnd <= STUBBORN_UNTIL)):
             raise CheckError("repeat", "같은 절충안을 이미 냈다. 다른 절충안을 내거나 support·concede 해라")
         if repeats_myself(uid, m.reason, s):
             raise CheckError("repeat", "지난 내 발언을 그대로 반복하지 마라. 문장 틀부터 바꿔 새 근거나 앞사람에 대한 반응으로 말해라")
@@ -331,6 +343,11 @@ def make_check(uid: str, rnd: int, s: State, st: Stance | None = None):
 def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
     u = s.users[uid]
     st = stance(s, uid, rnd)  # 이 차례의 입장을 한 번 정해 지시문·규칙 발언·검사·기록이 같이 쓴다
+    w = s.whispers.get(uid) or {}
+    if w.get("kind") == "concede":  # 주인의 귓속말 버튼은 코드가 행동을 정한다 (LLM은 말만)
+        st = Stance(accepts=True)
+    elif w.get("kind") == "hold":
+        st = Stance(hold=True)
     if rnd == 1:
         rids, actions = list(s.candidates), "propose"
         instruction = "후보를 검토하고 가장 원하는 곳 하나를 propose 한다."
@@ -348,7 +365,11 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
                        + ", ".join(f"{i}위 {s.candidates[r]['name']}"
                                    for i, r in enumerate(sorted(s.shortlist, key=s.group_score, reverse=True), 1)))
         alt = st.move_to
-        instruction += (f"\n지난 라운드에 나온 절충안 {s.candidates[alt]['name'] if alt else ''}이(가) 선두보다 더 공평하고 "
+        instruction += (f"\n주인({u['name']} 본인)이 귓속말로 끝까지 버티라고 했다. 압축 후보 중 내 최선인 "
+                        f"{s.candidates[best_in_shortlist(s, uid)]['name']}을(를) 계속 민다 (선두가 바로 그곳이면 support)." if st.hold else
+                        f"\n주인({u['name']} 본인)이 귓속말로 이번엔 양보해도 된다고 했다. 선두에 concede 하고, 이번엔 맞추겠다고 말한다."
+                        if w.get("kind") == "concede" else
+                        f"\n지난 라운드에 나온 절충안 {s.candidates[alt]['name'] if alt else ''}이(가) 선두보다 더 공평하고 "
                         f"나에게도 손해가 크지 않다 (근거: {'; '.join(st.move_why)}). 그 절충안에 support 하고, "
                         "누구의 어떤 말에 마음이 움직였는지 말한다. 점수 숫자는 말하지 않는다." if alt else
                         "\n당신은 이번 라운드에 설득됐다 (근거: " + "; ".join(st.reasons)
@@ -377,7 +398,10 @@ def agent_message(uid: str, rnd: int, s: State) -> tuple[Message, dict]:
         today=describe(s.answers.get(uid, {}) | ({"note": s.notes[uid]} if s.notes.get(uid) else {})),
         candidates=candidate_lines(s, rids, uid), fits=menu_fit_lines(s, rids), history=history_lines(s),
         avoid=overused(s),
-        round=rnd, instruction=instruction, actions=actions, allowed=", ".join(rids))
+        round=rnd, instruction=instruction, actions=actions, allowed=", ".join(rids),
+        whisper=(f"주인({u['name']} 본인)이 방금 귓속말로 부탁했다: \"{w['text']}\"\n"
+                 "이번 발언에 반영하되, 위의 규칙·비공개 정보·사실 확인은 그대로 지킨다. 귓속말을 받았다는 말은 하지 않는다."
+                 if w.get("text") else ""))
     msgs = [{"role": "system", "content": prompt},
             {"role": "user", "content": f"{rnd}라운드 {u['name']}의 발언을 JSON 하나로 출력해."}]
     rule = rule_message(uid, rnd, s, st)

@@ -47,6 +47,7 @@ class State:
     ratings: dict[tuple[str, str], dict] = field(default_factory=dict)  # (사람, 식당) → 내 지난 평가 (판단용, 비공개)
     shortlist: list[str] = field(default_factory=list)
     history: list[Message] = field(default_factory=list)
+    whispers: dict[str, dict] = field(default_factory=dict)  # 이번 차례에 반영할 주인의 귓속말 {kind, text} (엔진이 차례마다 채움)
     api_down: bool = False  # API가 한 번 실패하면 남은 차례는 기다리지 않고 규칙 발언으로 (협상 시간 제한 안에 끝나게)
 
     def ranked(self, uid: str) -> list[str]:

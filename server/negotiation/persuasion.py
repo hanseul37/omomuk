@@ -175,6 +175,7 @@ class Stance:
     reasons: list[str] = field(default_factory=list)  # 근거 때문에 받아들였으면 그 근거들 (없으면 양보)
     gap: float = 0.0             # 선두가 내 최선보다 낮은 정도
     tolerance: float = 0.0       # 받아들일 수 있는 차이
+    hold: bool = False           # 주인이 귓속말로 "끝까지 버텨": 내 최선을 계속 민다 (반대 횟수 제한을 이번에 풀어 준다)
 
     def persuaded_by(self, target: str) -> str | None:
         """기록할 설득 근거: 절충안으로 옮겼거나, 근거로 선두를 받아들였을 때만."""

@@ -109,10 +109,16 @@ def negotiate(users: list[str] | None, day: str | None, force: bool = False, tea
             note(message=f"참여하는 사람이 {len(people)}명이라 협상하지 않았어요 (2명 이상 필요).")
             return None
         test = force or bool(users)  # 사람을 골라 돌린 협상도 그날 실제 결과를 덮지 않게 테스트로 남긴다
+
+        def started(nid: int) -> None:
+            note(negotiation_id=nid)
+            if not test:  # 지금 들어오면 진행 중인 협상을 보며 내 에이전트에게 귓속말할 수 있다
+                notify("team", f"🍱 {day} 점심 협상 시작", [f"{len(people)}명 · 1~3분 걸려요. 지금 들어오면 내 에이전트에게 귓속말할 수 있어요."]
+                       + ([f"[협상 보러 가기]({url})"] if (url := os.environ.get("LUNCH_UI_URL")) else []), team=team)
         try:
             # 테스트 협상은 표시를 남겨 그날 실제 협상·별점·양보 포인트·최근 간 곳에서 뺀다
             res = run_negotiation(conn, people, answers=answers, context={"date": day} | ({"test": True} if test else {}),
-                                  on_start=lambda nid: note(negotiation_id=nid))
+                                  on_start=started)
         except Exception as e:
             notify("ops", "⚠️ 협상 실패", [f"{day} · 참여 {len(people)}명", f"{type(e).__name__}: {e}"[:500]], level="error")
             raise

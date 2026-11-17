@@ -76,6 +76,24 @@ def db_backup() -> dict:
     return r
 
 
+@flow(name="weekly-quote", log_prints=True, **ON_FAIL)
+def weekly_quote() -> dict:
+    """팀마다 이번 주 발언 중 명대사 하나를 LLM으로 골라 둔다 (팀 기록 화면). 발언이 없는 팀은 건너뛴다."""
+    from server.daily import today
+    from server.stats import pick_quote, week_of
+    from server.storage.db import connect
+    conn = connect()
+    try:
+        week, out = week_of(today()), {}
+        for t in active_teams(conn):
+            if q := pick_quote(conn, t, week):
+                out[t] = q
+                print(f"{t} 명대사: {q['name']} \"{q['reason']}\"")
+        return out
+    finally:
+        conn.close()
+
+
 @flow(name="cleanup", log_prints=True, **ON_FAIL)
 def cleanup_flow() -> dict:
     """30일 지난 드리프트 리포트와 남은 임시 데이터베이스를 지운다."""
@@ -112,7 +130,8 @@ def schedule_check() -> list[str]:
 
 
 def run(today_cron: str = "0 11 * * 1-5", retrain_cron: str = "0 2 * * *", sync_cron: str = "0 6 * * 1",
-        check_cron: str = "0 9 * * *", backup_cron: str = "0 3 * * *", cleanup_cron: str = "0 5 * * 0") -> None:
+        check_cron: str = "0 9 * * *", backup_cron: str = "0 3 * * *", cleanup_cron: str = "0 5 * * 0",
+        quote_cron: str = "0 14 * * 5") -> None:
     db = db_url()
     serve(
         today_negotiation.to_deployment(name="today", schedules=[Cron(today_cron, timezone=TZ)]),
@@ -122,4 +141,5 @@ def run(today_cron: str = "0 11 * * 1-5", retrain_cron: str = "0 2 * * *", sync_
         restaurants_sync.to_deployment(name="weekly", schedules=[Cron(sync_cron, timezone=TZ)]),
         schedule_check.to_deployment(name="daily", schedules=[Cron(check_cron, timezone=TZ)]),
         cleanup_flow.to_deployment(name="weekly", schedules=[Cron(cleanup_cron, timezone=TZ)]),
+        weekly_quote.to_deployment(name="friday", schedules=[Cron(quote_cron, timezone=TZ)]),
     )

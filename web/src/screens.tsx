@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, ApiError, type Answers, type Day, type Meta, type Menu, type Pending, type Restaurant, type Style, type User } from './api'
 import { AVATARS, dayLabel, parseJSON, untilRun } from './lib'
-import { Transcript, useNegotiation } from './Negotiation'
-import { Button, Chip, Empty, Section, useToast } from './ui'
+import { CategoryIcon, Transcript, useNegotiation } from './Negotiation'
+import { Button, Chip, Empty, Seal, Section, useToast } from './ui'
 
 type Names = Record<string, string>
 const STYLE_WORD: Record<Style, string> = { peacemaker: '잘 양보함', negotiator: '적당히 맞춤', stubborn: '잘 안 물러섬' }
@@ -15,8 +15,8 @@ export const faces = (users: User[], day: Day | null) => {
 }
 
 // ---------- 오늘 ----------
-function TableRing({ people, inputs, me, names, face, runAt, done }: {
-  people: string[]; inputs: Day['inputs']; me: string; names: Names; face: Record<string, string>; runAt: string; done: boolean
+function TableRing({ people, inputs, me, names, face, runAt, done, running }: {
+  people: string[]; inputs: Day['inputs']; me: string; names: Names; face: Record<string, string>; runAt: string; done: boolean; running?: boolean
 }) {
   const [left, setLeft] = useState(() => untilRun(runAt))
   useEffect(() => { const t = setInterval(() => setLeft(untilRun(runAt)), 30_000); return () => clearInterval(t) }, [runAt])
@@ -26,7 +26,7 @@ function TableRing({ people, inputs, me, names, face, runAt, done }: {
     <div className="relative mx-auto aspect-square w-full max-w-[21rem]" role="img" aria-label={`오늘 ${runAt} 협상, 참여 ${people.length}명, ${left}`}>
       <div className="absolute inset-[30%] grid place-content-center rounded-full bg-gradient-to-br from-[#FFC4A0] to-[#FF8A4C] text-center text-white shadow-[0_10px_30px_rgba(255,107,44,.35)]">
         <b className="text-[2.1rem] font-extrabold leading-none tracking-tight">{runAt}</b>
-        <span className="mt-1 text-sm opacity-95">{done ? '점심 정해짐' : left}</span>
+        <span className="mt-1 text-sm opacity-95">{done ? '점심 정해짐' : running ? '지금 정하는 중' : left}</span>
       </div>
       {everyone.map((u, i) => {
         const a = (2 * Math.PI * i) / Math.max(1, everyone.length) - Math.PI / 2 // 12시 방향부터 시계 방향
@@ -50,7 +50,7 @@ export function Home({ meta, me, users, names, face, day, reload }: {
   const [live, setLive] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [history, setHistory] = useState<Answers[]>([])
-  const nid = live ?? day.negotiation_id
+  const nid = live ?? day.negotiation_id ?? day.running_id ?? null // 11시 협상이 도는 중이면 바로 실시간으로
   const { d } = useNegotiation(nid)
   const prev = day.inputs[me] ?? {}
   useEffect(() => { api.pastInputs(meta.today).then(setHistory).catch(() => {}) }, [me, meta.today])
@@ -77,6 +77,7 @@ export function Home({ meta, me, users, names, face, day, reload }: {
 
   const people = day.participants
   const decided = day.negotiation_id != null
+  const running = !decided && day.running_id != null // 11시 협상이 도는 중: 입력·시작 버튼 대신 진행 상황
   return (
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <div className="min-w-0">
@@ -87,10 +88,10 @@ export function Home({ meta, me, users, names, face, day, reload }: {
       </div>
       <aside className="space-y-5 lg:sticky lg:top-24">
         <div className="card px-5 pb-6 pt-8">
-          <TableRing people={people} inputs={day.inputs} me={me} names={names} face={face} runAt={meta.run_at} done={decided} />
-          <p className="text-center text-muted">{decided ? `오늘은 ${people.length}명이 함께 정했어요.` : `${meta.run_at}에 ${people.length}명이 함께 정해요.`}</p>
+          <TableRing people={people} inputs={day.inputs} me={me} names={names} face={face} runAt={meta.run_at} done={decided} running={running} />
+          <p className="text-center text-muted">{decided ? `오늘은 ${people.length}명이 함께 정했어요.` : running ? `지금 ${people.length}명이 함께 정하는 중이에요.` : `${meta.run_at}에 ${people.length}명이 함께 정해요.`}</p>
         </div>
-        {!decided && (prev.skip ? (
+        {!decided && !running && (prev.skip ? (
           <div className="card p-5 text-center">
             <p className="font-semibold">오늘은 빠지기로 했어요.</p>
             <Button className="mt-3 w-full" onClick={() => quick({}, '다시 참여해요. 평소 프로필로 협상해요.')}>다시 참여할게요</Button>
@@ -103,7 +104,7 @@ export function Home({ meta, me, users, names, face, day, reload }: {
             <QuickCard icon="🙅" label="오늘 빠져요" onClick={() => quick({ skip: true }, '오늘은 빠질게요.')} />
           </div>))}
         <div className="flex flex-col items-start gap-1 border-t border-line pt-4">
-          {!decided && <Button kind="text" className="-ml-4" disabled={busy || people.length < 2} onClick={() => start({ date: meta.today })}>
+          {!decided && !running && <Button kind="text" className="-ml-4" disabled={busy || people.length < 2} onClick={() => start({ date: meta.today })}>
             {busy ? '협상 준비 중…' : '기다리지 않고 지금 협상하기'}</Button>}
           <TestNegotiation users={users} names={names} onStart={(picked) => start({ users: picked, date: meta.today, force: true })} />
         </div>
@@ -225,9 +226,17 @@ export function History({ me, names, face }: { me: string; names: Names; face: R
           return (
             <li key={n.id}><button onClick={() => setPick(n.id)}
               className={`card w-full px-5 py-4 text-left transition hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(16,24,40,.1)] ${n.status === 'failed' ? 'opacity-60' : ''}`}>
-              <p className="text-sm text-muted">{dayLabel(day)}{ctx.test && <span className="ml-2 font-semibold text-mine">🧪 테스트</span>}</p>
-              <p className={`mt-1 text-lg font-bold ${n.status === 'failed' ? 'text-muted' : ''}`}>{n.restaurant ?? (n.status === 'running' ? '협상 중…' : '결과 없음')}</p>
-              <p className="mt-1 text-sm text-muted">{n.status === 'agreed' ? '전원 합의' : n.status === 'decided' ? '중재자 판정' : n.status === 'failed' ? '중간에 멈춤' : '진행 중'} · {n.rounds ?? 0}라운드</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-muted">{dayLabel(day)}{ctx.test && <span className="ml-2 font-semibold text-mine">🧪 테스트</span>}</p>
+                {(n.status === 'agreed' || n.status === 'decided') && <Seal action={n.status === 'agreed' ? 'agreed' : 'decide'} size="sm" />}
+              </div>
+              <div className="mt-2 flex items-center gap-3">
+                {n.category ? <CategoryIcon category={n.category} /> : <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-fill text-xl">{n.status === 'running' ? '⏳' : '·'}</span>}
+                <div className="min-w-0">
+                  <p className={`truncate text-lg font-bold ${n.status === 'failed' ? 'text-muted' : ''}`}>{n.restaurant ?? (n.status === 'running' ? '협상 중…' : '결과 없음')}</p>
+                  <p className="text-sm text-muted">{n.category ? `${n.category} · ` : ''}{n.status === 'failed' ? '중간에 멈춤' : n.status === 'running' ? '진행 중' : `${n.rounds ?? 0}라운드`}</p>
+                </div>
+              </div>
             </button></li>)
         })}
       </ul>

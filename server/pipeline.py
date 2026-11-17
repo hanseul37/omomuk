@@ -19,6 +19,7 @@ SHADOW_MIN = 30   # shadow를 판정하려면 실제 별점이 이만큼 쌓여�
 TOLERANCE = 0.02  # 시스템 관문: champion보다 이만큼까지 낮아도 같은 것으로 본다 (시뮬레이션 노이즈)
 # 가장 낮은 사람의 평균은 사람별 표본이 적어 크게 흔들린다. 크게 무너진 모델만 막고 최종 판정은 shadow가 실제 별점으로 한다.
 MIN_PERSON_TOLERANCE = 0.3
+HIT_TOLERANCE = 0.1  # 후보 적중률이 비교 대상보다 이만큼 넘게 떨어지면 탈락 (관문 시뮬레이션 길이가 짧아 흔들린다)
 # 드리프트가 감지되면 바뀐 뒤 별점이 이만큼 쌓일 때까지 재학습을 미룬다. 앞 절반으로 배우고 뒤 절반으로 champion과 같이 채점한다.
 # 감지 직후(약 20일 치)에 바로 재학습하면 새 분포 데이터가 시험 문제로만 쓰여 배울 것이 없다 (docs/troubleshooting.md 11번).
 DRIFT_MIN_LABELS = 150
@@ -82,9 +83,12 @@ def system_gate(source: str, challenger_version: str, days: int, seed: int, team
     finally:
         for n in names.values():
             drop_database(n)
-    score = lambda s: {"mean": s["mean"], "min_person": min(s["per_user"].values())}
+    score = lambda s: {"mean": s["mean"], "min_person": min(s["per_user"].values()), "candidate_hit": s.get("candidate_hit")}
     new, old = score(new), score(old)
-    passed = bool(new["mean"] >= old["mean"] - tolerance
+    # 후보 적중률: 숨은 정답으로 가장 좋았을 곳이 후보 9곳에 든 비율. 협상이 못 고르는 곳을 후보에서 놓치면 안 된다
+    hit_ok = (new["candidate_hit"] is None or old["candidate_hit"] is None
+              or new["candidate_hit"] >= old["candidate_hit"] - HIT_TOLERANCE)
+    passed = bool(new["mean"] >= old["mean"] - tolerance and hit_ok
                   and new["min_person"] >= old["min_person"] - max(tolerance, MIN_PERSON_TOLERANCE))
     return {"passed": passed, "challenger": new, "baseline": old,
             "baseline_version": champion[1] if champion else "rule"}
@@ -201,7 +205,8 @@ def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margi
               if offline["passed"] else {"passed": False, "skipped": "오프라인 관문 탈락"})
     if "challenger" in system:
         print(f"시스템 관문: 평균 {system['challenger']['mean']:.2f} vs {system['baseline']['mean']:.2f}, "
-              f"최저 {system['challenger']['min_person']:.2f} vs {system['baseline']['min_person']:.2f} "
+              f"최저 {system['challenger']['min_person']:.2f} vs {system['baseline']['min_person']:.2f}, "
+              f"후보 적중 {system['challenger']['candidate_hit'] or 0:.0%} vs {system['baseline']['candidate_hit'] or 0:.0%} "
               f"→ {'통과' if system['passed'] else '탈락'}")
     passed = offline["passed"] and system["passed"]
     has_champion = review.get("status") == "promoted" or champion_exists(source)
