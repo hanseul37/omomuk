@@ -19,7 +19,7 @@ def two_models(tmp_path, monkeypatch, mlflow_db):
     versions = []
     for db, seed in zip(dbs, (2, 5)):
         simulate(db, days=80, team_size=4, seed_=seed)
-        versions.append(ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns")["version"])
+        versions.append(ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns", report_dir=tmp_path)["version"])
     monkeypatch.setenv("DATABASE_URL", db_url(dbs[0]))
     return dbs[0], versions
 

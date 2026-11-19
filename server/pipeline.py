@@ -49,8 +49,9 @@ def monitor(db: str, source: str, report_dir=None) -> dict:
 
 
 @task
-def train_challenger(db: str, source: str, artifact_dir=None, test_from: str | None = None, tune: int = 0) -> dict:
-    return train(db, source, artifact_dir=artifact_dir, test_from=test_from, tune=tune)
+def train_challenger(db: str, source: str, artifact_dir=None, test_from: str | None = None, tune: int = 0,
+                     report_dir=None) -> dict:
+    return train(db, source, artifact_dir=artifact_dir, test_from=test_from, tune=tune, report_dir=report_dir)
 
 
 @task
@@ -187,7 +188,7 @@ def retrain(db: str = "lunch_sim", source: str = "sim", min_new: int = 50, margi
         print(f"만족도 기록 {now}건 (학습에 {MIN_ROWS}건 필요) → 재학습 안 함")
         return {"status": "skipped", "labels": now, "champion_labels": before, "monitor": drift,
                 "shadow_review": review}
-    m = train_challenger(db, source, artifact_dir, test_from, tune)
+    m = train_challenger(db, source, artifact_dir, test_from, tune, report_dir)
     version = m["version"]
     if "tune_val_mae" in m:
         print(f"튜닝 {m['tune_trials']}회: 검증 오차 기본 설정 {m['tune_val_mae_default']:.3f} → 고른 설정 {m['tune_val_mae']:.3f}")

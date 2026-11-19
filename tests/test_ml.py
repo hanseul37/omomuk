@@ -5,6 +5,7 @@ from mlflow import MlflowClient
 
 from server.ml import train as ml_train
 from server.ml.features import History
+from server.ml.validate import DataCheckError, champion_training_data
 from server.predictor.interface import get_predictor
 from server.simulate import simulate
 from conftest import sim_name
@@ -15,7 +16,7 @@ from server.storage.db import connect
 def trained(tmp_path, monkeypatch, mlflow_db):
     db = sim_name()
     simulate(db, days=80, team_size=4, seed_=2)
-    m = ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns")
+    m = ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns", report_dir=tmp_path)
     MlflowClient().set_registered_model_alias("lunch-sim", ml_train.CHAMPION, m["version"])  # 승격은 파이프라인 몫
     return db, m
 
@@ -42,8 +43,27 @@ def test_train_logs_metrics_and_registers(trained):
 
 def test_same_data_gives_same_fingerprint(trained, tmp_path):
     db, m = trained
-    again = ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns")
+    again = ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns", report_dir=tmp_path)
     assert again["data"] == m["data"]  # 데이터가 그대로면 지문도 같다: 재학습이 새 데이터를 봤는지 이걸로 안다
+    # champion이 학습한 표를 다시 꺼낼 수 있고, 다음 학습의 데이터 검사가 그 표를 기준으로 빈 값 비율을 비교한다
+    table = champion_training_data("sim")
+    assert len(table) == m["train_rows"] + m["test_rows"] and "satisfaction" in table
+    assert MlflowClient().get_run(m["run_id"]).data.tags["data_check_reference"] == "False"  # 첫 모델은 기준 없음
+    assert MlflowClient().get_run(again["run_id"]).data.tags["data_check_reference"] == "True"
+
+
+def test_broken_table_stops_training(trained, tmp_path, monkeypatch):
+    db, _ = trained
+    real = ml_train.build_dataset
+
+    def broken(conn, source):  # 피처 계산이 고장 나 한 칸이 통째로 비고, 걷는 시간이 음수가 된 상황
+        X, y, days, share = real(conn, source)
+        return X.assign(u_mean=float("nan"), walk_min=-X["walk_min"]), y, days, share
+    monkeypatch.setattr(ml_train, "build_dataset", broken)
+    with pytest.raises(DataCheckError, match="u_mean.*walk_min|walk_min.*u_mean"):
+        ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns", report_dir=tmp_path)
+    assert len(MlflowClient().search_model_versions("name='lunch-sim'")) == 1  # 새 모델을 만들지 않았다
+    assert list(tmp_path.glob("data-check-sim-*.html"))  # 무엇이 걸렸는지 리포트가 남는다
 
 
 def test_tune_picks_params_without_seeing_test_days(trained, tmp_path, monkeypatch):
@@ -51,7 +71,7 @@ def test_tune_picks_params_without_seeing_test_days(trained, tmp_path, monkeypat
     seen = []
     real_tune = ml_train.tune_params
     monkeypatch.setattr(ml_train, "tune_params", lambda X, y, days, trials: seen.append(days) or real_tune(X, y, days, trials))
-    t = ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns", tune=5)
+    t = ml_train.train(db, "sim", artifact_dir=tmp_path / "mlruns", tune=5, report_dir=tmp_path)
     assert max(seen[0]) < m["data"]["evaluation"]["from"]  # 튜닝은 평가 구간(관문)을 보지 않는다
     assert t["tune_trials"] == 5 and t["tune_val_mae"] <= t["tune_val_mae_default"]  # 첫 시도가 기본 설정이라 그보다 나쁘지 않다
     assert MlflowClient().get_run(t["run_id"]).data.params["num_leaves"] == str(t["params"]["num_leaves"])

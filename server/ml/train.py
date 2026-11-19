@@ -5,6 +5,7 @@ champion 승격은 여기서 하지 않는다. 재학습 파이프라인(pipelin
 """
 import json
 import math
+import tempfile
 from collections import defaultdict
 from itertools import combinations, groupby
 from pathlib import Path
@@ -17,6 +18,7 @@ from server.ml import registry
 from server.ml.registry import CHAMPION, model_name, tracking_uri  # noqa: F401 (예전 import 경로)
 from server.ml.features import (FEATURE_VERSION, FEATURES, History, eaten_tags, frame, labeled, load_restaurants,
                                 load_row, walks)
+from server.ml.validate import TRAINING_FILE, validate
 from server.predictor.rule_based import RuleBasedPredictor
 from server.storage.db import ROOT, connect, db_name, init_db
 from server.storage.pg import PgConnection as Connection
@@ -160,7 +162,7 @@ def tune_params(X, y, days: list[str], trials: int, seed: int = 0) -> tuple[dict
 
 
 def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int = MIN_ROWS, test_from: str | None = None,
-          tune: int = 0) -> dict:
+          tune: int = 0, report_dir=None) -> dict:
     """test_from: 평가 구간 시작일 (없으면 날짜순 뒤 20%). 드리프트 뒤에는 바뀐 뒤 구간 안에서 나눠야
     새 분포로 채점된다. 뒤 20%에 옛 분포가 섞이면 새 분포를 잘 배운 모델이 오히려 진다.
     tune: Optuna 시도 횟수 (0이면 PARAMS 그대로)."""
@@ -170,6 +172,9 @@ def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int 
     conn.close()
     if len(y) < min_rows:
         raise ValueError(f"만족도 기록이 {len(y)}건이라 학습하지 않았어요 ({min_rows}건 이상 필요).")
+    mlflow.set_tracking_uri(tracking_uri())
+    table = X.assign(satisfaction=y, day=days)
+    check = validate(table, source, max(days), report_dir)  # 망가진 학습 표면 DataCheckError로 여기서 멈춘다
     # 날짜순 분할: 뒤 20% 날짜를 평가용으로 남긴다 (같은 날 기록이 학습·평가로 갈라지지 않게).
     cut = test_from or sorted(set(days))[int(len(set(days)) * 0.8)]
     train_idx, test_idx = split_by_day(days, cut)
@@ -188,7 +193,6 @@ def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int 
     pairs = {"pair_acc": pair_accuracy(users, yte, pred), "rule_pair_acc": pair_accuracy(users, yte, rule)}
     metrics |= {k: v for k, v in pairs.items() if v is not None}
 
-    mlflow.set_tracking_uri(tracking_uri())
     champion = champion_on(source, Xte)  # 같은 평가 구간에서 현재 champion도 잰다 (오프라인 관문용)
     if champion:
         metrics |= {"champion_mae": mae(champion[1], yte), "champion_version": int(champion[0])}
@@ -205,15 +209,29 @@ def train(db="lunch_sim", source: str = "sim", artifact_dir=None, min_rows: int 
         mlflow.log_metrics(metrics)
         importance = dict(sorted(zip(FEATURES, map(int, model.feature_importances_)), key=lambda kv: -kv[1]))
         mlflow.log_dict(importance, "feature_importance.json")
-        data = log_datasets(X.assign(satisfaction=y, day=days), train_idx, test_idx, f"{db_name(db)}-{source}")
+        data = log_datasets(table, train_idx, test_idx, f"{db_name(db)}-{source}")
+        log_table(table, check)
         info = mlflow.lightgbm.log_model(model, name="model", registered_model_name=model_name(source))
     version = info.registered_model_version
+    registry.tag(source, version, "feature_version", FEATURE_VERSION)  # 다음 데이터 검사가 이 표를 기준으로 써도 되는지
     # 모델 버전 → 학습 데이터: 지문이 같으면 같은 데이터로 학습한 것이다 (재학습이 실제로 새 데이터를 봤는지, 롤백 근거)
     registry.tag(source, version, "train_data", json.dumps(data["training"]))
     # 다음 재학습 때 "새 데이터가 얼마나 쌓였나"를 이 값과 비교한다.
     registry.tag(source, version, "labels", str(len(y)))
     return metrics | {"version": version, "labels": len(y), "run_id": run.info.run_id, "importance": importance,
                       "data": data, "params": params}
+
+
+def log_table(table, check: dict) -> None:
+    """학습 표 자체(parquet)와 데이터 검사 결과. 표는 다음 재학습의 검사 기준이 되고, 이 모델의 학습 데이터를 그대로 다시 꺼낼 수 있다."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / TRAINING_FILE
+        table.to_parquet(path)
+        mlflow.log_artifact(str(path))
+    if check.get("report"):
+        mlflow.log_artifact(check["report"], "data_check")
+    mlflow.log_metrics({"data_check_tests": check["tests"]})
+    mlflow.set_tag("data_check_reference", str(check["reference"]))
 
 
 def log_datasets(df, train_idx: list[int], test_idx: list[int], name: str) -> dict:
