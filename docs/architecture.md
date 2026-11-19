@@ -287,7 +287,8 @@ flowchart LR
   subgraph Prefect["lunch-retrain flow (매일 02:00)"]
     SR[shadow_review<br/>대기 중인 shadow 판정] --> N
     N[new_labels<br/>새 별점 수] --> M[monitor<br/>드리프트·skew 감시]
-    M --> T[train_challenger<br/>Optuna 30회로 설정 고르기]
+    M --> D{학습 데이터 검사<br/>Evidently}
+    D --> T[train_challenger<br/>Optuna 30회로 설정 고르기]
     T --> G1{오프라인 관문}
     G1 --> G2{시스템 관문}
     G2 --> R[record<br/>관문 결과 태그·shadow 별칭]
@@ -300,6 +301,7 @@ flowchart LR
 |---|---|---|
 | 1. 감시 | 최근 20일 오차를 같은 모델의 앞 60일과 비교. 1.25배 초과, 또는 별점·잔차 분포 변화(Evidently) + 오차 증가면 재학습. 리포트 `data/reports/`, MLflow `lunch-monitoring` | |
 | 2. 재학습 조건 | 새 별점 `--min-new`(기본 50)건 이상 또는 감시 요구 | 새 별점 63건 → Optuna 30회로 v5 학습 |
+| 2-1. 학습 데이터 검사 | 학습 표를 만든 직후. 값 범위(평균 별점 1~5, 걷는 시간 ≥ 0 등)·중복 0건은 고정 기준, 빈 값 비율은 champion 학습 표보다 20%p 넘게 늘면 실패. 실패하면 학습을 멈추고 예약 실패 알림. 리포트 `data/reports/data-check-*.html` ([트러블슈팅 47번](troubleshooting.md#47-학습-데이터-검사를-evidently-자동-기준으로-하면-정상-데이터도-막힘)) | 89개 검사 통과 |
 | 3. 오프라인 관문 | MAE < min(champion, 규칙 기반). 순서 맞히기가 champion(없으면 규칙 기반)보다 0.02 넘게 낮으면 탈락(짝이 적으면 흔들려 여유를 둠). MLflow `mae`·`rule_mae`·`champion_mae`·`pair_acc`·`rule_pair_acc`·`champion_pair_acc`, 태그 `gate` | v5 0.51, v4 0.54, 규칙 0.72, 순서도 v4 이상 → 통과 |
 | 4. 시스템 관문 (sim만) | 고정 seed 가상 팀으로 협상까지. 그룹 평균 만족도 ≥ champion − 0.02, 최저 사람은 표본이 적어 0.3까지 허용(크게 무너진 모델만 막음). 숨은 정답이 있어 실제 만족을 바로 앎. real은 건너뜀 | |
 | 5. shadow 배포 | `shadow` 별칭만(champion이 없으면 바로 승격). shadow 점수는 predictions `role='shadow'`로 기록만 | 협상은 v4, v5는 기록만 |
@@ -313,7 +315,7 @@ flowchart LR
 
 **관문과 협상이 같은 점수**: 협상 점수(1~5로 자름, 별점 `MIN_LABELS`건 미만은 규칙 점수)는 `ml.train.served_scores` 하나가 계산하고 예측기와 관문이 같이 씁니다. 기준이 10건일 때 별점 3건인 준호를 관문이 모델 점수로 채점하면, 협상에 쓰이지 않는 점수로 평가하게 됩니다. 지금 기준은 0입니다.
 
-**학습 데이터 지문**: 데이터 전체의 해시라 "v5와 v6은 같은 데이터로 학습했나?"를 바로 답합니다. MLflow 데이터셋(`mlflow.log_input`, 지문·행 수·스키마)과 버전 태그 `train_data`(지문·날짜 범위)에 남깁니다. 데이터는 Postgres에 두고 매일 백업하며, 파일 버전 관리 대신 지문으로 연결합니다.
+**학습 데이터 지문**: 데이터 전체의 해시라 "v5와 v6은 같은 데이터로 학습했나?"를 바로 답합니다. MLflow 데이터셋(`mlflow.log_input`, 지문·행 수·스키마)과 버전 태그 `train_data`(지문·날짜 범위)에 남깁니다. 학습 표 자체도 parquet으로 run에 남겨(`training_data.parquet`, MinIO) 그 모델의 학습 데이터를 그대로 다시 꺼내고, 다음 재학습의 데이터 검사 기준으로 씁니다. 원본은 Postgres라 DVC 같은 파일 버전 관리는 쓰지 않습니다.
 
 **피처 기록**
 - 예측 때 쓴 피처를 predictions.features(JSON)에 피처 목록 해시(feature_version)와 함께 저장합니다. `ml/features.py`의 `FeatureBuilder` 하나를 예측기와 협상 엔진(기록)이 같이 씁니다.
