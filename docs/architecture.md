@@ -2,9 +2,9 @@
 
 ## 한눈에 보기
 
-![아키텍처](images/architecture.svg)
+![아키텍처](images/architecture.png)
 
-다시 그리기: `uv run python docs/diagrams/architecture_svg.py`. 아래는 모듈 단위 구성입니다.
+원본은 `docs/diagrams/architecture.drawio`(draw.io)입니다. 아래는 모듈 단위 구성입니다.
 
 ```mermaid
 flowchart TB

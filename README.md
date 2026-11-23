@@ -27,7 +27,7 @@
 
 ## 구조
 
-![아키텍처: docker compose의 컨테이너와 실시간·MLOps·LLMOps 흐름](docs/images/architecture.svg)
+![아키텍처: 점심 협상(11:00), 저장소, 모델 학습(02:00)](docs/images/architecture.png)
 
 화면은 요청만 보내고 협상은 워커가 큐에서 꺼내 돌립니다. 예측 모델은 밤마다 따로 재학습되고, 두 흐름은 DB와 모델 레지스트리로만 이어집니다.
 

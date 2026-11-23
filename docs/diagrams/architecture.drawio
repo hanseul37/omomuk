@@ -1,0 +1,144 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="arch" name="아키텍처">
+    <mxGraphModel dx="1280" dy="720" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- 구역 -->
+        <mxCell id="laneA" value="점심 협상 · 매일 11:00" style="rounded=1;arcSize=3;whiteSpace=wrap;html=1;fillColor=#EEF4FF;strokeColor=#9DB7E8;verticalAlign=top;align=left;spacingLeft=12;spacingTop=6;fontStyle=1;fontSize=14;fontColor=#2F4F8F;" vertex="1" parent="1">
+          <mxGeometry x="200" y="30" width="860" height="250" as="geometry" />
+        </mxCell>
+        <mxCell id="laneB" value="저장소" style="rounded=1;arcSize=5;whiteSpace=wrap;html=1;fillColor=#F4F4F4;strokeColor=#BBBBBB;verticalAlign=top;align=left;spacingLeft=12;spacingTop=6;fontStyle=1;fontSize=14;fontColor=#555555;" vertex="1" parent="1">
+          <mxGeometry x="200" y="310" width="860" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="laneC" value="모델 학습 · 매일 02:00" style="rounded=1;arcSize=4;whiteSpace=wrap;html=1;fillColor=#EEF8F0;strokeColor=#97CBA3;verticalAlign=top;align=left;spacingLeft=12;spacingTop=6;fontStyle=1;fontSize=14;fontColor=#2E6B3D;" vertex="1" parent="1">
+          <mxGeometry x="200" y="460" width="860" height="160" as="geometry" />
+        </mxCell>
+
+        <!-- 바깥 -->
+        <mxCell id="user" value="&lt;b&gt;팀원&lt;/b&gt;&lt;br&gt;브라우저" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;strokeColor=#333333;fillColor=#FFFFFF;" vertex="1" parent="1">
+          <mxGeometry x="85" y="85" width="30" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="kakao" value="&lt;b&gt;카카오&lt;/b&gt;&lt;br&gt;로그인 · 근처 식당" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;fillColor=#FFFBE6;strokeColor=#D6B656;" vertex="1" parent="1">
+          <mxGeometry x="30" y="335" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="llm" value="&lt;b&gt;LLM&lt;/b&gt;&lt;br&gt;NVIDIA Build&lt;br&gt;대화 · 설득" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;fillColor=#FFFBE6;strokeColor=#D6B656;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="80" width="150" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="langfuse" value="&lt;b&gt;Langfuse&lt;/b&gt;&lt;br&gt;LLM 호출 추적" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;fillColor=#FFFFFF;strokeColor=#999999;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="190" width="150" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="teams" value="&lt;b&gt;Teams 알림&lt;/b&gt;&lt;br&gt;결과 · 실패" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;fillColor=#FFFFFF;strokeColor=#999999;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="510" width="150" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- 점심 협상 -->
+        <mxCell id="web" value="&lt;b&gt;화면&lt;/b&gt;&lt;br&gt;React · nginx" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#6C8EBF;" vertex="1" parent="1">
+          <mxGeometry x="230" y="80" width="140" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="api" value="&lt;b&gt;앱 API&lt;/b&gt;&lt;br&gt;FastAPI" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#6C8EBF;" vertex="1" parent="1">
+          <mxGeometry x="410" y="80" width="140" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="queue" value="&lt;b&gt;작업 큐&lt;/b&gt;&lt;br&gt;Redis" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#6C8EBF;" vertex="1" parent="1">
+          <mxGeometry x="590" y="80" width="130" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="worker" value="&lt;b&gt;협상 워커&lt;/b&gt;&lt;br&gt;후보 · 점수 · 합의는 코드&lt;br&gt;말은 LLM" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;" vertex="1" parent="1">
+          <mxGeometry x="760" y="75" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="pred" value="&lt;b&gt;예측 서비스&lt;/b&gt;&lt;br&gt;FastAPI · LightGBM" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DAE8FC;strokeColor=#6C8EBF;" vertex="1" parent="1">
+          <mxGeometry x="760" y="195" width="180" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- 저장소 -->
+        <mxCell id="pg" value="&lt;b&gt;Postgres&lt;/b&gt;&lt;br&gt;팀 · 취향 · 협상 · 예측 · 별점" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=10;fillColor=#FFFFFF;strokeColor=#888888;" vertex="1" parent="1">
+          <mxGeometry x="380" y="340" width="220" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="minio" value="&lt;b&gt;MinIO&lt;/b&gt;&lt;br&gt;모델 파일 · 학습 표 · 백업" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;size=10;fillColor=#FFFFFF;strokeColor=#888888;" vertex="1" parent="1">
+          <mxGeometry x="760" y="340" width="220" height="75" as="geometry" />
+        </mxCell>
+
+        <!-- 모델 학습 -->
+        <mxCell id="sched" value="&lt;b&gt;예약&lt;/b&gt;&lt;br&gt;Prefect" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#82B366;" vertex="1" parent="1">
+          <mxGeometry x="230" y="520" width="110" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="check" value="&lt;b&gt;데이터 검사&lt;/b&gt;&lt;br&gt;Evidently" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#82B366;" vertex="1" parent="1">
+          <mxGeometry x="380" y="520" width="130" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="train" value="&lt;b&gt;학습&lt;/b&gt;&lt;br&gt;LightGBM · Optuna" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#82B366;" vertex="1" parent="1">
+          <mxGeometry x="550" y="520" width="140" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="gate" value="&lt;b&gt;관문 → shadow&lt;/b&gt;&lt;br&gt;더 나을 때만 교체" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D5E8D4;strokeColor=#82B366;" vertex="1" parent="1">
+          <mxGeometry x="730" y="520" width="140" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="reg" value="&lt;b&gt;모델 등록&lt;/b&gt;&lt;br&gt;MLflow" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#82B366;" vertex="1" parent="1">
+          <mxGeometry x="910" y="520" width="120" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- 화살표 -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#555555;" edge="1" parent="1" source="user" target="web">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#555555;" edge="1" parent="1" source="web" target="api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#555555;fontSize=11;labelBackgroundColor=#EEF4FF;" edge="1" parent="1" source="api" target="queue">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#555555;" edge="1" parent="1" source="queue" target="worker">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="발언" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;startArrow=block;strokeColor=#555555;fontSize=11;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="worker" target="llm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="예상 만족도" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;startArrow=block;strokeColor=#555555;fontSize=11;labelBackgroundColor=#EEF4FF;" edge="1" parent="1" source="worker" target="pred">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=none;dashed=1;strokeColor=#999999;exitX=1;exitY=0.85;exitDx=0;exitDy=0;" edge="1" parent="1" source="worker" target="langfuse">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="취향 · 별점" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;startArrow=block;strokeColor=#555555;fontSize=11;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="api" target="pg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="팀 · 식당" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#555555;fontSize=11;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.25;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="kakao" target="api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="100" y="250" /><mxPoint x="445" y="250" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e10" value="협상 · 예측 기록" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#555555;fontSize=11;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.3;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="pred" target="pg">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="680" y="225" /><mxPoint x="680" y="362" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" value="별점 · 예측 기록" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#2E6B3D;fontSize=11;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="pg" target="check">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#2E6B3D;" edge="1" parent="1" source="sched" target="check">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#2E6B3D;" edge="1" parent="1" source="check" target="train">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#2E6B3D;" edge="1" parent="1" source="train" target="gate">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#2E6B3D;" edge="1" parent="1" source="gate" target="reg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" value="파일" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#2E6B3D;fontSize=11;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.85;entryY=1;entryDx=0;entryDy=0;entryPerimeter=0;" edge="1" parent="1" source="reg" target="minio">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" value="새 모델 반영" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#2E6B3D;fontSize=11;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="reg" target="pred">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="1080" y="552" /><mxPoint x="1080" y="225" /></Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;dashed=1;strokeColor=#999999;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="reg" target="teams">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="970" y="605" /><mxPoint x="1185" y="605" /></Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
