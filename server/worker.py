@@ -113,7 +113,7 @@ def negotiate(users: list[str] | None, day: str | None, force: bool = False, tea
         def started(nid: int) -> None:
             note(negotiation_id=nid)
             if not test:  # 지금 들어오면 진행 중인 협상을 보며 내 에이전트에게 귓속말할 수 있다
-                notify("team", f"🍱 {day} 점심 협상 시작", [f"{len(people)}명 · 1~3분 걸려요. 지금 들어오면 내 에이전트에게 귓속말할 수 있어요."]
+                notify("team", f"🍱 {day} 점심 협상 시작", [f"{len(people)}명 · 1~3분 걸려요. 지금 들어오면 내 대리인에게 귓속말할 수 있어요."]
                        + ([f"[협상 보러 가기]({url})"] if (url := os.environ.get("LUNCH_UI_URL")) else []), team=team)
         try:
             # 테스트 협상은 표시를 남겨 그날 실제 협상·별점·양보 포인트·최근 간 곳에서 뺀다

@@ -510,7 +510,7 @@ def create_app() -> FastAPI:
                 try:
                     parsed, usage = parse_note(note)
                 except Exception as e:
-                    warning = f"한마디를 해석하지 못했어요 ({e}). 글은 에이전트에게 그대로 전달돼요."
+                    warning = f"한마디를 해석하지 못했어요 ({e}). 글은 대리인에게 그대로 전달돼요."
                 else:
                     answers = merge(answers, parsed) | {"note_parsed": parsed, "note_usage": usage}
                     understood = describe(parsed) if parsed else ""

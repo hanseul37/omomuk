@@ -151,7 +151,7 @@ function WhisperBox({ nid, waiting }: { nid: number; waiting: number }) {
     <div className="card overflow-hidden">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-5 py-3" style={{ background: bg }}>
         <span aria-hidden className="text-xl">🤫</span>
-        <p className="font-bold" style={{ color: fg }}>내 에이전트에게 귓속말</p>
+        <p className="font-bold" style={{ color: fg }}>내 대리인에게 귓속말</p>
         <p className="ml-auto text-xs" style={{ color: fg, opacity: 0.85 }}>
           다음 내 차례에 한 번 반영돼요 · 내용은 나만 봐요{waiting > 0 && ` · 기다리는 귓속말 ${waiting}개`}</p>
       </div>

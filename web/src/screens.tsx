@@ -403,7 +403,7 @@ export function ProfileForm({ meta, onSaved }: { meta: Meta; onSaved: (id: strin
       <p className="mt-1 text-muted">매일 이 프로필로 협상에 참여해요. 알레르기와 메모는 나만 볼 수 있어요.</p>
       <label className="mt-5 block font-bold" htmlFor="pname">이름</label>
       <input id="pname" value={name} onChange={(e) => setName(e.target.value)} className="mt-2 w-full rounded-xl border-2 border-transparent bg-fill px-4 py-3 outline-none focus:border-brand focus:bg-white" />
-      <Section title="내 에이전트 캐릭터" aside={<span className="text-sm text-muted">협상에서 이런 말투로 말해요</span>}>
+      <Section title="내 대리인 캐릭터" aside={<span className="text-sm text-muted">협상에서 이런 말투로 말해요</span>}>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" role="radiogroup">
           {meta.characters.map((c) => (
             <button key={c.name} role="radio" aria-checked={character === c.name} onClick={() => setCharacter(c.name)}
@@ -423,7 +423,7 @@ export function ProfileForm({ meta, onSaved }: { meta: Meta; onSaved: (id: strin
             <div className="flex gap-1">{['좋아요', '모름', '싫어요'].map((v) => <Chip key={v} on={(polar[f] ?? '모름') === v} onClick={() => setPolar({ ...polar, [f]: v })}>{v}</Chip>)}</div>
           </div>))}</div>
       </Section>
-      <Section title="에이전트만 아는 메모" aside={<span className="text-sm text-muted">판단에만 쓰고 말하지 않아요</span>}>
+      <Section title="대리인만 아는 메모" aside={<span className="text-sm text-muted">판단에만 쓰고 말하지 않아요</span>}>
         <textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={3} className="w-full rounded-xl border-2 border-transparent bg-fill px-4 py-3 outline-none focus:border-brand focus:bg-white" />
       </Section>
       <div className="sticky bottom-4 mt-8 flex gap-2">
