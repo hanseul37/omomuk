@@ -93,7 +93,7 @@ function Frame({ meta, team, me, nav, children }: {
       <header className="sticky top-0 z-30 bg-white/90 shadow-[0_1px_0_rgba(16,24,40,.06)] backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-8">
           <span className="flex items-baseline gap-3">
-            <span className="whitespace-nowrap text-xl font-extrabold tracking-tight">🍱 점심 뭐 먹지</span>
+            <span className="whitespace-nowrap text-xl font-extrabold tracking-tight">🍱 오모먹</span>
             {meta && <span className="hidden whitespace-nowrap text-sm text-muted xl:inline">{team ? `${team} · ` : ''}{dayLabel(meta.today)}</span>}
           </span>
           {nav && <nav aria-label="메뉴" className="flex h-full gap-1">

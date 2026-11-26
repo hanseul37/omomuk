@@ -1,7 +1,7 @@
 [project]
 name = "lunch"
 version = "0.1.0"
-description = "점심 협상 에이전트"
+description = "오모먹: 점심 협상 에이전트"
 readme = "README.md"
 authors = [
     { name = "hanseul37", email = "hanseul37@daum.net" }

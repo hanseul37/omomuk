@@ -30,7 +30,7 @@ docker compose down                                                # 끄기 (데
 
 | 화면 | 주소 |
 |---|---|
-| 점심 협상 | http://localhost:8501 (팀원: `http://<이 PC IP>:8501`) |
+| 오모먹 화면 | http://localhost:8501 (팀원: `http://<이 PC IP>:8501`) |
 | API 문서 | http://localhost:8700/docs |
 | MLflow (실험·모델 레지스트리) | http://localhost:5050 |
 | Prefect (예약·재학습 실행 기록) | http://localhost:4200 |

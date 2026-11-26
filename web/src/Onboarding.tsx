@@ -21,7 +21,7 @@ export function Login({ meta, onDone }: { meta: Meta; onDone: () => void }) {
   const join = new URLSearchParams(location.search).get('join')
   return (
     <div className="mx-auto max-w-md pt-10">
-      <Hero title="점심 뭐 먹지" sub={join ? '초대받은 팀에 들어가려면 먼저 로그인해 주세요.' : '팀원마다 AI 대리인이 협상해서 오늘 점심을 정해요.'} />
+      <Hero title="오모먹" sub={join ? '초대받은 팀에 들어가려면 먼저 로그인해 주세요.' : '오늘 점심 모 먹지? 고민은 AI 대리인들이 대신 싸워 드려요.'} />
       {/* 카카오 로그인 버튼 디자인 가이드: 노란 배경(#FEE500), 검은 말풍선 심볼, 85% 검은 글자 */}
       <a href={api.loginUrl()} className="mt-8 flex w-full items-center justify-center gap-2 rounded-xl bg-[#FEE500] py-3.5 text-lg font-semibold text-black/85 hover:brightness-95">
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden><path fill="#000" d="M12 3C6.48 3 2 6.48 2 10.77c0 2.77 1.86 5.2 4.66 6.57-.2.75-.74 2.72-.85 3.14-.13.52.19.51.4.37.17-.11 2.64-1.79 3.71-2.52.68.1 1.37.15 2.08.15 5.52 0 10-3.48 10-7.71S17.52 3 12 3z" /></svg>

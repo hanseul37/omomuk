@@ -1,4 +1,4 @@
-# 점심 협상
+# 오모먹 용어집
 
 팀원마다 대리인(에이전트)이 있고, 대리인들이 라운드마다 발언하며 오늘 점심 식당을 정합니다.
 계산과 예시: [협상 프로토콜](docs/negotiation_protocol.md), [아키텍처](docs/architecture.md)
