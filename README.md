@@ -92,5 +92,5 @@ http://localhost:8501 → 카카오로 로그인 → 새 팀 만들기(회사 �
 | [운영](docs/operations.md) | 환경 변수, 화면 주소, 하루 예약 일정, 백업·복원, 모델·롤백, LLM 평가·품질, 알림, AWS |
 | [데이터 스키마](docs/data_schema.md) | 테이블 관계도, 테이블 설계 |
 | [로드맵](docs/roadmap.md) | 단계별 목표와 결과 |
-| [트러블슈팅](docs/troubleshooting.md) | 47건을 분야별로: 처음 방식 → 문제 → 원인 → 해결, 되돌린 결정과 실패한 시도 |
+| [트러블슈팅](docs/troubleshooting.md) | 48건을 분야별로: 처음 방식 → 문제 → 원인 → 해결, 되돌린 결정과 실패한 시도 |
 | [시나리오](docs/scenarios.md) | 사용 흐름, 회귀 테스트 |

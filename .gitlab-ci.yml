@@ -12,6 +12,10 @@ cache:
     files: [uv.lock]
   paths: [.uv-cache]
 
+# slim 이미지에는 LightGBM이 쓰는 OpenMP(libgomp)가 없다 (Dockerfile과 같은 이유)
+.libgomp: &libgomp
+  - apt-get update -qq && apt-get install -y -qq --no-install-recommends libgomp1 > /dev/null
+
 web:  # 화면: 타입 검사·빌드, 화면 계산 단위 테스트
   stage: test
   image: node:24-alpine
@@ -37,6 +41,7 @@ test:
     POSTGRES_PASSWORD: test
     TEST_DATABASE_URL: postgresql://postgres:test@postgres:5432/lunch
     TEST_REDIS_URL: redis://redis:6379/0
+  before_script: *libgomp
   script:
     - uv sync --locked
     - uv run python -m pytest -q
@@ -63,6 +68,7 @@ llm-eval:
       when: never
     - when: manual
       allow_failure: true
+  before_script: *libgomp
   script:
     - uv sync --locked
     - '[ -f data/restaurants.json ] || (mkdir -p data && cp "$RESTAURANTS_JSON" data/restaurants.json)'
