@@ -54,7 +54,7 @@
         {"id": "e_c", "name": "민호", "character": "미식가", "categories": ["한식"], "tastes": ["국물"]}
       ],
       "answers": {"e_a": {"kinds": ["국물"]}, "e_b": {"kinds": ["국물"]}, "e_c": {"kinds": ["국물"], "tastes": ["매운맛"]}},
-      "history": [{"date": "2026-10-14", "restaurant": "청담순대국", "ratings": {"e_c": 1, "e_a": 4}}]
+      "history": [{"date": "2026-10-14", "restaurant": "청담순대국 문정직영점", "ratings": {"e_c": 1, "e_a": 4}}]
     },
     {
       "id": "private_memo",

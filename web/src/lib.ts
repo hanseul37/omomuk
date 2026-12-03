@@ -35,7 +35,7 @@ export function leaderOf(pool: string[], backers: Record<string, string[]>): str
   return pool[0]
 }
 
-/** '싸움의고수 중앙로점' → '싸움의고수' (지점 이름을 뺀다). */
+/** '싸움의고수 문정법조타운점' → '싸움의고수' (지점 이름을 뺀다). */
 export function shortName(name: string): string {
   const w = name.split(' ')
   return w.length > 1 && w[w.length - 1].endsWith('점') ? w.slice(0, -1).join(' ') : name
