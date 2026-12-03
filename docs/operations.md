@@ -26,7 +26,7 @@ docker compose down                                                # 끄기 (데
 ```
 - PowerShell: `$env:LANGFUSE_ENABLED="true"; docker compose --profile langfuse up -d --build`
 - Langfuse 묶음(약 2.4GB)은 `docker compose stop`으로 안 꺼집니다: `docker compose --profile langfuse stop langfuse-web langfuse-worker clickhouse`
-- 이 PC의 Docker(WSL) 한도: 메모리 10GB, 8스레드 (`C:\Users\hanse\.wslconfig`). 바꾸면 `docker compose stop` → `wsl --shutdown` → Docker Desktop 재시작 → `docker compose up -d`.
+- 이 PC의 Docker(WSL) 한도: 메모리 10GB, 8스레드 (`C:\Users\<사용자>\.wslconfig`). 바꾸면 `docker compose stop` → `wsl --shutdown` → Docker Desktop 재시작 → `docker compose up -d`.
 
 | 화면 | 주소 |
 |---|---|

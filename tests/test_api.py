@@ -141,7 +141,7 @@ def test_team_creation_and_invite(db, monkeypatch):
     monkeypatch.setattr(worker, "enqueue_import", lambda team: imported.append(team) or "job-1")
     boss = client(as_user=None, kakao_id="kakao:1")
     assert boss.get("/me").json()["user"] is None and boss.get("/users").status_code == 403  # 아직 팀 없음
-    made = boss.post("/teams", json={"name": "판교팀", "company": "어느회사", "address": "판교역로 1",
+    made = boss.post("/teams", json={"name": "점심팀", "company": "어느회사", "address": "중앙로 1",
                                      "profile": PROFILE | {"name": "팀장"}}).json()
     team, code = made["team"]["id"], made["team"]["invite_code"]
     assert imported == [team] and made["job_id"] == "job-1"
@@ -152,7 +152,7 @@ def test_team_creation_and_invite(db, monkeypatch):
     new = client(as_user=None, kakao_id="kakao:2")
     info = new.get(f"/invites/{code}").json()
     assert info == {"team": {k: info["team"][k] for k in ("id", "name", "company", "address")}}  # 팀원 목록·초대 코드는 안 보임
-    assert info["team"]["name"] == "판교팀"
+    assert info["team"]["name"] == "점심팀"
     assert new.post(f"/invites/{code}/join", json={"profile": PROFILE | {"name": "새팀원"}}).json()["user_id"]
     assert {u["name"] for u in boss.get("/users").json()} == {"팀장", "새팀원"}
     assert new.get("/invites/nope").status_code == 404
@@ -175,11 +175,11 @@ def test_team_settings(db, monkeypatch):
     c = client()
     before = c.get("/team").json()
     assert before["name"] == "우리 팀" and before["restaurants"] > 0 and before["notify"] is False
-    assert c.put("/team", json={"name": "플랫폼팀", "company": "플래티어", "address": "판교역로 1"}).json()["job_id"] == "job-2"
-    assert imported == [("t_default", True)] and c.get("/team").json()["name"] == "플랫폼팀"  # 주소가 바뀌면 식당 다시
-    assert c.put("/team", json={"name": "플랫폼개발팀", "company": "플래티어", "address": "판교역로 1"}).json() == {"job_id": None}
+    assert c.put("/team", json={"name": "점심팀", "company": "어느회사", "address": "중앙로 1"}).json()["job_id"] == "job-2"
+    assert imported == [("t_default", True)] and c.get("/team").json()["name"] == "점심팀"  # 주소가 바뀌면 식당 다시
+    assert c.put("/team", json={"name": "점심개발팀", "company": "어느회사", "address": "중앙로 1"}).json() == {"job_id": None}
     assert len(imported) == 1  # 주소가 그대로면 식당을 다시 가져오지 않는다
-    assert c.put("/team", json={"name": " ", "company": "x", "address": "판교역로 1"}).status_code == 422
+    assert c.put("/team", json={"name": " ", "company": "x", "address": "중앙로 1"}).status_code == 422
 
     old = before["invite_code"]
     new = c.post("/team/invite").json()["invite_code"]

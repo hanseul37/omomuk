@@ -63,11 +63,11 @@ describe('협상 화면', () => {
 describe('팀 들어가기와 취향', () => {
   it('초대 링크로 들어오면 이름을 넣고 그 팀에 새 프로필로 들어간다', async () => {
     history.replaceState(null, '', '/?join=abc')
-    vi.spyOn(api, 'invite').mockResolvedValue({ team: { id: 't', name: '판교팀', company: '어느회사', address: '판교역로' } })
+    vi.spyOn(api, 'invite').mockResolvedValue({ team: { id: 't', name: '점심팀', company: '어느회사', address: '중앙로' } })
     const join = vi.spyOn(api, 'join').mockResolvedValue({ user_id: 'u_new' })
     const done = vi.fn()
     render(<ToastHost><Onboarding nickname="맛집탐험가" onDone={done} /></ToastHost>)
-    expect(await screen.findByRole('heading', { name: '판교팀에 들어가기' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: '점심팀에 들어가기' })).toBeTruthy()
     fireEvent.change(screen.getByLabelText('팀에서 쓸 이름'), { target: { value: '하늘' } })
     fireEvent.click(screen.getByRole('button', { name: '이 팀으로 시작하기' }))
     await waitFor(() => expect(join).toHaveBeenCalledWith('abc', expect.objectContaining({ name: '하늘' })))

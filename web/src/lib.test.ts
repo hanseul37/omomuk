@@ -30,8 +30,8 @@ describe('lib', () => {
   })
 
   it('가게·사람 이름을 표시한다 (지점 이름 뺀 것도)', () => {
-    expect(shortName('싸움의고수 문정법조타운점')).toBe('싸움의고수')
-    const p = markNames('수아님, 싸움의고수보다 담옥이 좋아요', ['수아'], ['싸움의고수 문정법조타운점', '담옥'])
+    expect(shortName('싸움의고수 중앙로점')).toBe('싸움의고수')
+    const p = markNames('수아님, 싸움의고수보다 담옥이 좋아요', ['수아'], ['싸움의고수 중앙로점', '담옥'])
     expect(p.filter((x) => x.kind).map((x) => [x.text, x.kind])).toEqual(
       [['수아님', 'person'], ['싸움의고수', 'place'], ['담옥', 'place']])
   })

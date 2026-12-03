@@ -55,7 +55,8 @@ def prepare(case: dict, spec: dict) -> tuple[object, list[str], dict]:
     """케이스용 데이터베이스: 음식점(실제 회사 근처), 가상 팀원 프로필, 과거 협상·별점·양보, 오늘의 취향."""
     conn = connect(recreate_database(DB))
     seed(conn)  # data/restaurants.json (테스트는 LUNCH_DATA_DIR의 샘플)
-    names = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM restaurants")}
+    # 케이스에는 지점 이름 없이 적는다 ("청담순대국 ○○점" → "청담순대국")
+    names = {r["name"].split()[0]: r["id"] for r in conn.execute("SELECT id, name FROM restaurants")}
     for u in case["users"]:
         char = u["character"]
         save_profile(conn, u["id"], u["name"], CHARACTER_STYLE[char],
