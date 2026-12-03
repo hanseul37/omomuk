@@ -171,6 +171,7 @@ champion(지금 쓰는 모델)·shadow(점수만 기록하는 시험 모델)·�
 - **판정 불가**(종료 코드 3, API 사정): 발언 차례 10% 넘게 API 한도·장애로 규칙 발언(`api_error_rate`), 또는 `--timeout`(초) 초과. 관문 판정·기준값 갱신을 하지 않습니다.
 - **언제**: 프롬프트·에이전트·LLM·협상 코드를 바꾸면 개발 PC에서 `lunch eval --runs 2 --gate` 후 커밋합니다. 24회에 약 70분 걸립니다.
 - **CI**: GitLab 수동 버튼(`llm-eval`)으로만 돌립니다. 1시간 넘게 걸려 무료 CI 시간(월 400분)을 아낍니다. CI 변수 `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL`이 있어야 버튼이 생기고, 2시간이면 끊깁니다. 판정 불가는 경고로만 남습니다.
+  GitHub Actions에서는 **Actions → CI → Run workflow**로 돌립니다. 저장소 Secrets에 같은 세 값과 `RESTAURANTS_JSON`(파일 내용)을 넣습니다. 결과는 실행 화면의 `eval-results`로 받습니다.
 
 ## 9. 로컬 개발 (Docker 없이)
 - `DATABASE_URL`이 없으면 compose의 postgres(`127.0.0.1:5432`, `lunch` DB)에 붙습니다.

@@ -50,7 +50,7 @@
 - 파이프라인: Prefect (6단계~, 11:00 협상·02:00 재학습 예약), Evidently 드리프트 감지 (7단계~)
 - 배포: docker compose (web, api, worker, predictor, scheduler, mlflow, prefect-server, postgres, redis, minio, langfuse)
 - 협상 실행: API가 Redis 큐(RQ)에 넣고 워커가 돌린다. LLM 추적은 Langfuse (llm/tracing.py, LANGFUSE_ENABLED)
-- CI: GitLab CI (.gitlab-ci.yml)
+- CI: GitLab CI (.gitlab-ci.yml), GitHub Actions (.github/workflows/ci.yml). 같은 검사이므로 한쪽을 바꾸면 다른 쪽도 고친다
 
 ## 폴더 구조 (목표)
 ```

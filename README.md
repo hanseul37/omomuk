@@ -62,7 +62,7 @@
 - **LLM**: NVIDIA Build (OpenAI 호환), Langfuse
 - **ML**: LightGBM, Optuna, MLflow, Prefect, Evidently
 - **데이터**: PostgreSQL, Alembic, MinIO
-- **배포·CI**: Docker Compose, GitLab CI
+- **배포·CI**: Docker Compose, GitLab CI, GitHub Actions
 
 ## 실행
 
