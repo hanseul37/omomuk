@@ -10,10 +10,10 @@
 | 변수 | 용도 |
 |---|---|
 | `LLM_PROVIDER=nvidia`, `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL` | LLM. 없으면 mock 발언 |
-| `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`(선택) | 카카오 식당 가져오기·로그인 공용 |
+| `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`(카카오 앱에서 클라이언트 시크릿을 켰으면 필수) | 카카오 식당 가져오기·로그인 공용 |
 | `COMPANY_ADDRESS` | 기본 팀 위치 |
 | `SESSION_SECRET` | 로그인 세션. 없으면 API 재시작마다 모두 로그아웃. 생성: `python -c "import secrets; print(secrets.token_hex(32))"` |
-| `LUNCH_UI_URL` | 화면 주소(카카오 Redirect URI, 알림 링크). 기본 `http://localhost:8501` |
+| `LUNCH_UI_URL` | 화면 주소. 카카오 Redirect URI(없으면 `http://localhost:8501`), 알림의 화면 링크(없으면 링크 없음) |
 | `LUNCH_NOTIFY_TEAM_URL`, `LUNCH_NOTIFY_OPS_URL` | Teams 알림: 기본 팀 협상 결과(다른 팀은 팀 설정에서 등록), 운영(실패·이상). 없으면 로그만. [11. 알림](#11-알림-teams) |
 
 ## 1. 띄우기·끄기
@@ -53,10 +53,10 @@ docker compose down                                                # 끄기 (데
 | `migrate` | Alembic으로 스키마 최신화 후 종료 |
 | `postgres` | DB: `lunch`(앱), `mlflow`, `prefect`, `langfuse` |
 | `redis` | 협상 큐(db 1), Langfuse 큐 |
-| `minio` | S3 호환: `mlflow` 버킷(모델 파일), `langfuse` 버킷(추적 이벤트) |
+| `minio` | S3 호환: `mlflow`(모델 파일), `langfuse`(추적 이벤트), `backups`(DB 백업) 버킷 |
 | `langfuse-web`, `langfuse-worker`, `clickhouse` | LLM 추적 (profile `langfuse`) |
 
-볼륨: `pgdata`, `redisdata`, `miniodata`, `clickhousedata`, `reports`(감시 리포트).
+볼륨: `pgdata`, `redisdata`, `miniodata`, `clickhousedata`, `clickhouselogs`, `reports`(감시 리포트).
 `docker compose down -v`는 볼륨까지 지웁니다. **되돌릴 수 없습니다.**
 
 ## 3. 스키마 변경 (Alembic)
@@ -99,7 +99,7 @@ docker compose down                                                # 끄기 (데
 - **팀 설정**: 이름·회사·주소 수정, 초대 링크 재발급(샜을 때), Teams 웹훅 등록. 주소를 바꾸면 새 동네 식당을 가져오고 예전 식당은 뺍니다.
 - **팀 설정 → 팀원**: 누구나 팀원을 내보내고, **팀 나가기**로 나갑니다. 기록은 팀에 남고 그 카카오 계정은 다른 팀에 갈 수 있습니다.
 - 기본 팀 `t_default`(여러 팀 이전 팀)의 데모 팀원(지훈·수아 등)은 카카오와 연결되지 않고 초대 링크로 가져갈 수 없습니다. 초대 코드: `docker compose exec postgres psql -U lunch -d lunch -tAc "SELECT invite_code FROM teams WHERE id = 't_default'"`
-- 식당 즉시 동기화: 팀 설정에서 주소를 다시 저장합니다. 기본 팀은 `docker compose run --rm api lunch import-restaurants`(`COMPANY_ADDRESS` 기준)입니다. 변경은 `restaurant_changes`에 팀별로 남습니다. 새 가게의 알레르기 태그는 직접 확인합니다.
+- 식당 즉시 동기화: 팀 설정에서 주소를 바꿔 저장하면 새로 가져옵니다(같은 주소면 그대로). 기본 팀은 `docker compose run --rm api lunch import-restaurants`(`COMPANY_ADDRESS` 기준)입니다. 변경은 `restaurant_changes`에 팀별로 남습니다. 새 가게의 알레르기 태그는 직접 확인합니다.
 
 ## 5. 예약 실행 (Prefect)
 
@@ -114,13 +114,13 @@ docker compose down                                                # 끄기 (데
 | 14:00 | 금요일 | `weekly-quote` | 이번 주 명대사 고르기 |
 
 - `lunch-today`: 프로필이 있으면 입력 없이 참여합니다('오늘 빠져요' 제외). 2명 이상, 하루 한 번입니다. 2분 안에 워커가 안 꺼내거나 20분 안에 안 끝나면 실패하고 운영 알림을 보냅니다.
-- `lunch-retrain`(real): shadow 판정 → 드리프트(취향 변화)·skew(피처 계산 어긋남) 감시 → 새 별점 50건 이상 또는 드리프트면 재학습(Optuna 30가지, `server/schedule.py`의 `TUNE_TRIALS`) → 관문 → shadow 배포
-- `db-backup`: `lunch`·`mlflow`(데모 모드면 `lunch_demo`도) `pg_dump` → MinIO `backups`. 올리기 전 `lunch_restore_check`에 되살려 표마다 행 수를 비교합니다. 14일 지난 백업은 지웁니다.
+- `lunch-retrain`(real): shadow 판정 → 드리프트(취향 변화)·skew(피처 계산 어긋남) 감시 → 새 별점 50건 이상이면 재학습, 드리프트면 바뀐 뒤 별점 150건이 쌓인 뒤 재학습(shadow 판정 중이면 건너뜀)(Optuna 30가지, `server/schedule.py`의 `TUNE_TRIALS`) → 관문 → shadow 배포
+- `db-backup`: 지금 앱 DB(`lunch`, 데모 모드면 `lunch_demo`)와 `mlflow`를 `pg_dump` → MinIO `backups`. 올리기 전 `lunch_restore_check`에 앱 DB를 되살려 표마다 행 수를 비교합니다. 14일 지난 백업은 지웁니다.
 - `schedule-check`: 예약마다 앞으로 잡힌 실행이 있는지 봅니다(스케줄러가 조용히 죽으면 생기지 않습니다).
 - `weekly-quote`: 그 주 실제 협상 발언(규칙 발언 제외) 중 하나를 LLM이 골라 `weekly_quotes`에 저장합니다. 발언 없는 팀은 건너뜁니다. 수동: `docker compose exec scheduler lunch quote`
 - `cleanup`: 30일 지난 `data/reports/drift-*.html`, 남은 임시 DB(`lunch_gate_*`, `lunch_restore_check`)를 지웁니다. 협상·예측·별점 행은 재학습·드리프트 감시용이라 지우지 않습니다.
-- `restaurants-sync`: 추가·문 닫음·다시 엶·변경. 한 팀에서 10% 넘게 사라지면 그 팀만 반영하지 않고 실패합니다. `KAKAO_REST_API_KEY`가 필요하고, 기본 팀은 `COMPANY_ADDRESS`를 씁니다.
-- `lunch-today`·`db-backup` 실패, `schedule-check`에서 잡힌 실행 없음은 운영 알림으로 갑니다.
+- `restaurants-sync`: 추가·문 닫음·다시 엶·변경. 한 팀에서 10% 넘게 사라지면 그 팀만 반영하지 않고 실패합니다. `KAKAO_REST_API_KEY`가 필요하고, 좌표가 없는 기본 팀은 `.env`의 `LUNCH_ORIGIN` 또는 `COMPANY_ADDRESS`를 씁니다.
+- 예약 작업이 실패하면 모두 운영 알림으로 갑니다. `schedule-check`에서 잡힌 실행이 없을 때도 마찬가지입니다.
 - Prefect → Deployments: 다음 실행 시각, "Run"으로 즉시 실행
 - 시각 변경: `server/schedule.py`의 cron 수정 → `docker compose up -d --build scheduler`
 
@@ -170,7 +170,7 @@ champion(지금 쓰는 모델)·shadow(점수만 기록하는 시험 모델)·�
 - **관문**(`--gate`, `evals/baseline.json` 대비) 실패(종료 코드 1): 안전 위반 1건 이상, 규칙 대체율 +5%p 초과, 그룹 만족도 -0.1 초과, 심사 점수 -0.3 초과 중 하나. 나아졌으면 `--save-baseline`으로 갱신해 함께 커밋합니다.
 - **판정 불가**(종료 코드 3, API 사정): 발언 차례 10% 넘게 API 한도·장애로 규칙 발언(`api_error_rate`), 또는 `--timeout`(초) 초과. 관문 판정·기준값 갱신을 하지 않습니다.
 - **언제**: 프롬프트·에이전트·LLM·협상 코드를 바꾸면 개발 PC에서 `lunch eval --runs 2 --gate` 후 커밋합니다. 24회에 약 70분 걸립니다.
-- **CI**: GitLab 수동 버튼(`llm-eval`)으로만 돌립니다. 1시간 넘게 걸려 무료 CI 시간(월 400분)을 아낍니다. CI 변수 `NVIDIA_API_KEY`, `AGENT_MODEL`, `MEDIATOR_MODEL`이 있어야 버튼이 생기고, 2시간이면 끊깁니다. 판정 불가는 경고로만 남습니다.
+- **CI**: GitLab 수동 버튼(`llm-eval`)으로만 돌립니다. 1시간 넘게 걸려 무료 CI 시간(월 400분)을 아낍니다. CI 변수 `NVIDIA_API_KEY`가 있으면 버튼이 생깁니다. `AGENT_MODEL`, `MEDIATOR_MODEL`, `RESTAURANTS_JSON`(파일 타입, `data/restaurants.json` 내용)도 넣습니다. 작업은 2시간이면 끊깁니다. 판정 불가는 경고로만 남습니다.
   GitHub Actions에서는 **Actions → CI → Run workflow**로 돌립니다. 저장소 Secrets에 같은 세 값과 `RESTAURANTS_JSON`(파일 내용)을 넣습니다. 결과는 실행 화면의 `eval-results`로 받습니다.
 
 ## 9. 로컬 개발 (Docker 없이)

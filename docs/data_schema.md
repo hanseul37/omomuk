@@ -66,23 +66,23 @@ team_id, restaurant_id, walk_min (그 팀 회사에서 걷는 시간), is_active
 - **저녁 위주 식당**(카카오 분류 삼겹살·곱창·양꼬치·갈비·장어·오리·회, 이름에 숯불·화로·갈매기·포차 등)은 `저녁` 태그로 점심 후보에서 뺍니다. 메뉴판에 구이가 아닌 점심 메뉴(예: 점심특선 김치찌개)가 등록되면 다시 넣습니다.
 
 ## negotiations
-id, team_id, created_at, participants (json, 모두 같은 팀), context (json: 날짜, 요일, 날씨, 팀, 테스트 협상이면 `test: true`), prompt_version, predictor_version, llm_models (json), status (running | agreed | decided | failed), result_restaurant_id, rounds, total_tokens, cost_usd, source (real | sim)
+id, team_id, created_at, participants (json, 모두 같은 팀), context (json: 날짜, 요일, 날씨(시뮬레이터·CLI 지정 시), 팀, 테스트 협상이면 `test: true`), prompt_version, predictor_version, llm_models (json), status (running | agreed | decided | failed), result_restaurant_id, rounds, total_tokens, cost_usd, source (real | sim)
 
 ## daily_inputs: 출근 후 점심 전까지 입력하는 오늘의 취향
-date (팀 시간 KST, YYYY-MM-DD), user_id, answers (json: 종류, 맛, 양, 피할 음식, 오늘 거리, 한마디), updated_at. PK (date, user_id). 질문 목록은 `server/preferences.py`에 있습니다.
+date (팀 시간 KST, YYYY-MM-DD), user_id, answers (json: 종류·맛과 그 정도, 양, 피할 음식과 정도, 오늘 거리, 오늘 캐릭터, 한마디), updated_at. PK (date, user_id). 질문 목록은 `server/preferences.py`에 있습니다.
 
 ## daily_notes
 negotiation_id, user_id, note (오늘의 한마디)
 
 ## messages
 id, negotiation_id, round, agent (user_id | mediator), action, target_restaurant_id, score, reason, concession, raw (json), tokens_in, tokens_out, latency_ms, created_at,
-attempts (LLM 시도 횟수, mock·규칙 발언은 비어 있음), fallback (규칙 발언 대체 이유: format | api), violation (format 대체 때 마지막 위반 종류: repeat, stock 등)
+attempts (LLM 시도 횟수. format 대체는 5, api 대체는 0, mock은 비어 있음), fallback (규칙 발언 대체 이유: format | api), violation (format 대체 때 마지막 위반 종류: repeat, stock 등)
 
 ## predictions: 모든 예측을 기록
 id, negotiation_id, user_id, restaurant_id, predicted_score, model_version, features (예측에 쓴 피처 JSON), feature_version (피처 목록 해시), role (serve: 협상에 쓴 점수 | shadow: 비교용), created_at
 - 참여자 × 후보(9곳)마다 한 행입니다. 5명이면 serve 45행, shadow 모델이 있으면 shadow 45행이 더 남습니다.
 - 별점(feedback)을 같은 협상·사람의 결과 식당 행과 이어 붙여 예측 정확도를 잽니다.
-- messages·predictions·concessions는 negotiation_id에 인덱스가 있습니다.
+- messages·predictions·concessions·whispers는 negotiation_id에 인덱스가 있습니다.
 
 ## feedback
 id, negotiation_id, user_id, satisfaction (1~5), menu_item_id (먹은 메뉴, 선택), source (real | sim), created_at

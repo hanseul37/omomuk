@@ -22,10 +22,10 @@ LLM은 대리인 발언, 한마디 해석, 중재 이유, 이번 주 명대사�
 ## 호출과 검사
 
 - 호출은 `llm/` 한 곳에서만 합니다. OpenAI 호환 클라이언트 하나를 쓰고, `LLM_PROVIDER`(mock | nvidia)로 바꿉니다.
-- NVIDIA Build 무료 등급은 분당 약 40회라, 모든 프로세스가 Redis로 같은 속도 제한을 나눠 씁니다. 429·5xx는 지수 백오프로 다시 부릅니다.
+- NVIDIA Build 무료 등급은 분당 약 40회라, 모든 프로세스가 Redis로 같은 속도 제한(기본 분당 35회, `LLM_MAX_RPM`)을 나눠 씁니다. 429·5xx는 지수 백오프로 다시 부릅니다.
 - 발언은 JSON으로 받아 pydantic으로 확인합니다. 형식·존댓말·비공개·근거 사실 여부 검사에 걸리면 위반 종류를 붙여 최대 4번 다시 쓰게 하고, 끝내 못 넘으면 규칙 발언으로 대신합니다.
 - 호출마다 토큰·지연 시간·시도 횟수를 messages에 남기고, Langfuse로 추적합니다.
-- 프롬프트는 `prompts/` 파일이고, 내용 해시가 prompt_version으로 협상마다 남습니다.
+- 프롬프트는 `prompts/` 파일입니다. 협상 프롬프트(`agent.md`·`mediator.md`) 내용 해시 앞 8자리가 prompt_version으로 협상마다 남습니다.
 
 ## LLM 평가 (LLMOps, `lunch eval`)
 
@@ -34,7 +34,7 @@ LLM은 대리인 발언, 한마디 해석, 중재 이유, 이번 주 명대사�
 | 바꾸는 것 | 학습 데이터·피처·알고리즘 | 프롬프트(`prompts/`)·모델 ID·검사 코드 |
 | 평가 데이터 | 날짜순 뒤 20% 별점 + 가상 팀 협상 시뮬레이션 | 고정 케이스 12개 (`evals/cases.json`) |
 | 지표 | MAE, 그룹·최저 만족도 | 규칙 대체율, 검사 위반, 안전 위반, 결과 만족도, LLM 심사 점수 |
-| 관문 | 오프라인 → 시스템 → shadow | `evals/baseline.json` 대비 (`--gate`), 프롬프트가 바뀐 커밋마다 CI에서 |
+| 관문 | 오프라인 → 시스템 → shadow | `evals/baseline.json` 대비 (`--gate`), CI에서 수동 실행 (GitLab 수동 버튼, GitHub Actions Run workflow) |
 | 기록 | MLflow `lunch-satisfaction`·레지스트리 | MLflow `lunch-llm-eval`, Langfuse 데이터셋 `lunch-eval`·trace |
 
 - **규칙 대체율**: 검사를 끝내 통과하지 못해 정해진 문장("저도 ○○로 가는 걸로 할게요")으로 대신한 차례의 비율 ([용어](../GLOSSARY.md)). **첫 시도 통과율**: 다시 쓰기 없이 통과한 발언의 비율

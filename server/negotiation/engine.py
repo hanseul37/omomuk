@@ -18,7 +18,7 @@ MAX_ROUNDS = 5       # 1라운드(선호 제출) 뒤 협상 라운드 수
 MAX_CANDIDATES = 9
 PER_CATEGORY = 2     # 후보가 짬뽕집 여섯 곳처럼 한 분류로 쏠리지 않게
 SHORTLIST = 3
-FRESH_DAYS = 14      # 실제로 간 곳은 이 기간 동안 덜 추천한다 (어제 −FRESH_PENALTY, 날이 갈수록 줄어 14일 뒤 0)
+FRESH_DAYS = 14      # 실제로 간 곳은 이 기간 동안 덜 추천한다 (FRESH_PENALTY × (1 − 지난 날/14): 어제 −1.39, 14일 뒤 0)
 FRESH_PENALTY = 1.5
 AGREE_ACTIONS = {"propose", "support", "concede", "counter_propose"}  # 모두 같은 곳을 가리키면 합의
 

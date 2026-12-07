@@ -68,7 +68,7 @@ flowchart TB
 | API 권한 | 로그인한 사람의 팀으로 좁힘. 다른 팀 협상·기록 404, 다른 팀 사람 참여·남의 협상 별점 403. 프로필(알레르기, 대리인만 아는 메모)은 본인만(`/me/profile`), 팀원 목록엔 이름만. 취향·별점·메뉴 추가는 본인 이름으로만 |
 | 식당 | `restaurants`(이름·분류·태그·메뉴판·휴무)는 공용, 겹치는 가게는 메뉴판도 공유. `team_restaurants`(걷는 시간·동네 목록 여부)는 팀별, 후보·규칙 점수·학습 피처가 씀 |
 | 협상·알림 | 11:00 예약이 팀마다 큐에 넣고 끝날 때까지 지켜봄. "오늘 협상했나"·동시 실행 잠금은 팀·날짜 단위, 참여자는 같은 팀만. 결과는 팀 Teams 웹훅으로 (미등록 팀은 앱 안에서만, 기본 팀은 `LUNCH_NOTIFY_TEAM_URL`) |
-| 팀 설정 | 웹훅은 서버가 호출하므로 `*.logic.azure.com`, `*.powerplatform.com`만 받고 다시 내보내지 않음. 나가도 지난 별점은 학습에 남음. 나머지: [운영](operations.md#팀-만들기와-초대) |
+| 팀 설정 | 웹훅은 서버가 호출하므로 `*.logic.azure.com`, `*.powerplatform.com`, `*.webhook.office.com`(예전 커넥터)만 받고 다시 내보내지 않음. 나가도 지난 별점은 학습에 남음. 나머지: [운영](operations.md#팀-만들기와-초대) |
 | 모델은 하나 | 모든 팀 별점으로 하나를 학습해 공통 규칙("샐러드 평균이 높고 오늘 가볍게를 고른 사람은 포케집에 높게 준다")을 배움. 사람별 차이는 과거 별점 피처가 냄. 팀별 학습은 별점 수백 건뿐이라 새 팀이 첫날 덕을 못 봄 |
 
 ## 배포 (docker compose)
@@ -76,7 +76,7 @@ flowchart TB
 컨테이너: [운영: 구성](operations.md#2-구성), 예약: [운영: 예약 실행](operations.md#5-예약-실행-prefect)
 
 - 밖에 여는 포트는 `web`(8501) 하나입니다. nginx가 화면 파일을 내보내고 `/api/`를 앱 API로 넘깁니다.
-- `api`: `POST /negotiations` → Redis 큐, `GET /jobs/{id}`, SSE `/events`(발언을 받는 대로 말풍선).
+- `api`: `POST /negotiations` → Redis 큐, `GET /jobs/{id}`, SSE `/negotiations/{id}/events`(발언을 받는 대로 말풍선).
 - `worker`(RQ): 협상 id가 생기면 바로 작업 정보에 적어 API가 따라옵니다. 화면을 닫아도 협상은 끝까지 돕니다. `running`으로 1시간 넘게 멈춘 협상(워커가 죽음)은 다음 작업이 `failed`로 정리합니다.
 - `mlflow`: 메타데이터는 Postgres, 모델 파일은 MinIO. `--serve-artifacts`라 클라이언트에 S3 키가 필요 없습니다.
 - `redis`: 협상 큐, 모든 프로세스가 공유하는 LLM 속도 제한, Langfuse 큐. `minio` 버킷: `mlflow`, `langfuse`, `backups`
@@ -125,11 +125,11 @@ sequenceDiagram
   participant L as LLM
   participant D as DB
   U->>E: 참여자, 오늘의 취향
-  E->>E: 후보 거르기 (도보·알레르기·피할 음식·저녁 전용)
+  E->>E: 후보 거르기 (도보·정기 휴무·알레르기·피할 음식·저녁 전용)
   E->>P: 참여자 × 후보 예상 만족도
   P-->>E: 점수 (model_version과 함께 predictions에 기록)
   E->>E: 추천 점수 = 예상 만족도 − 최근 실제 방문 감점
-  E->>E: 후보 최대 9곳 (사람별 1·2위 + 그룹 점수, 분류당 2곳, 새로운 곳 한 자리)
+  E->>E: 후보 최대 9곳 (사람별 1위(3명 이하면 1·2위) + 그룹 점수, 분류당 2곳, 새로운 곳 한 자리)
   loop 1라운드: 각자 제안
     E->>A: 후보·내 점수·대화 기록
     A->>L: 프롬프트
@@ -139,7 +139,7 @@ sequenceDiagram
   end
   E->>E: 압축 후보 (제안 상위 2곳 + 그룹 1위)
   loop 2~6라운드
-    U-->>D: (선택) 내 에이전트에게 귓속말
+    U-->>D: (선택) 내 에이전트에게 귓속말 (글은 1라운드부터, 버튼은 2라운드부터)
     E->>D: 차례마다 안 읽은 귓속말 확인
     E->>A: 지난 라운드 근거로 설득됐는지 (코드 계산, 귓속말 버튼이 있으면 그대로)
     A->>L: 프롬프트 (설득됐으면 찬성·양보해야 함)
@@ -158,7 +158,7 @@ sequenceDiagram
 ## 저장소
 
 - **Postgres 하나**에 용도별 데이터베이스: `lunch`(운영), `lunch_sim`(가상 팀), `lunch_gate_*`(재학습 관문, 쓰고 지움), `mlflow`, `prefect`, `langfuse`
-- `lunch`·`mlflow`는 매일 MinIO `backups`에 백업합니다. 올리기 전 임시 DB에 되살려 행 수를 확인하고 14일치를 남깁니다.
+- 앱 DB(`lunch`)와 `mlflow`는 매일 MinIO `backups`에 백업합니다. 앱 DB는 올리기 전 임시 DB에 되살려 행 수를 확인하고, 14일치를 남깁니다.
 - 테스트도 Postgres에서, 테스트마다 템플릿을 복사한 새 데이터베이스로 돕니다.
 - `storage/pg.py`가 `?` 자리표시, `row["col"]`·`row[0]`, `with conn:`(트랜잭션)을 맞춰 줍니다. 날짜 계산은 파이썬(`ts()`)에서 합니다.
 - 스키마 원본은 Alembic 마이그레이션(`storage/migrations`)뿐이고 `migrate` 컨테이너가 적용합니다. 테이블 설계: [data_schema.md](data_schema.md)
