@@ -1,7 +1,7 @@
 # 오모먹 용어집
 
 팀원마다 대리인(에이전트)이 있고, 대리인들이 라운드마다 발언하며 오늘 점심 식당을 정합니다.
-계산과 예시: [협상 프로토콜](docs/negotiation_protocol.md), [아키텍처](docs/architecture.md)
+계산과 예시: [협상 프로토콜](docs/negotiation_protocol.md), [만족도 모델](docs/ml.md), [LLM](docs/llm.md)
 
 ## 발언과 검사
 - **발언**: 대리인 하나가 한 라운드에 내는 행동(제안·찬성·반대·절충안·양보)과 이유. _Avoid_: 메시지, 응답

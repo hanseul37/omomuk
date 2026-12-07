@@ -125,7 +125,7 @@ docker compose down                                                # 끄기 (데
 - 시각 변경: `server/schedule.py`의 cron 수정 → `docker compose up -d --build scheduler`
 
 ## 6. 모델
-champion(지금 쓰는 모델)·shadow(점수만 기록하는 시험 모델)·관문: [아키텍처: MLOps 구성](architecture.md#mlops-구성)
+champion(지금 쓰는 모델)·shadow(점수만 기록하는 시험 모델)·관문: [만족도 모델: MLOps 구성](ml.md#mlops-구성)
 - 실제 협상 모델은 `lunch-real`. 별점이 쌓이기 전에는 규칙 기반입니다.
 - 가상 팀 시험: `docker compose run --rm api sh -c "lunch simulate --days 400 && lunch pipeline run"` (`lunch_sim` DB, 관문용 임시 DB는 쓰고 지웁니다)
 - 별칭: MLflow → Models → `lunch-real` / `lunch-sim`. 관문·shadow 판정: 버전 태그 `gate`, `shadow_review`
