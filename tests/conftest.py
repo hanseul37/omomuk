@@ -5,6 +5,7 @@ import socket
 import subprocess
 import time
 import uuid
+from datetime import date
 from pathlib import Path
 
 import psycopg
@@ -17,6 +18,18 @@ from server.storage.db import drop_database, recreate_database
 def sample_data(monkeypatch):
     # 실제 data/restaurants.json(카카오 가져오기 결과) 대신 고정 샘플로 테스트한다.
     monkeypatch.setenv("LUNCH_DATA_DIR", str(Path(__file__).parent / "data"))
+
+
+class _SimDay(date):
+    @classmethod
+    def today(cls):
+        return date(2026, 12, 2)
+
+
+@pytest.fixture(autouse=True)
+def fixed_sim_day(monkeypatch):
+    # 가상 팀 날짜는 "오늘"부터 거꾸로 만든다. 돌리는 날마다 요일·동점 순서가 바뀌어 관문 결과가 흔들리지 않게 고정한다.
+    monkeypatch.setattr("server.simulate.date", _SimDay)
 
 
 def free_port() -> int:

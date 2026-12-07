@@ -90,6 +90,6 @@ http://localhost:8501 → 카카오로 로그인 → 새 팀 만들기(회사 �
 | 만족도 모델과 재학습 | [만족도 모델](docs/ml.md) |
 | LLM 평가와 발언 품질 | [LLM](docs/llm.md) |
 | 띄우기와 운영 | [운영](docs/operations.md) |
-| 만들면서 겪은 문제 | [트러블슈팅](docs/troubleshooting.md): 48건, 문제 → 원인 → 해결 → 결과 (실패한 시도 포함) |
+| 만들면서 겪은 문제 | [트러블슈팅](docs/troubleshooting.md): 49건, 문제 → 원인 → 해결 → 결과 (실패한 시도 포함) |
 | 단계별 진행 | [로드맵](docs/roadmap.md) |
 | 용어 | [용어집](GLOSSARY.md) |
